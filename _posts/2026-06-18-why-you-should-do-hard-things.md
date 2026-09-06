@@ -3,8 +3,9 @@ layout: post
 author: "Travis Wingo"
 title:  "Why You Should Do Hard Things"
 date:   2026-06-18 07:00:00
-thumbnail: assets/images/clearing-overgrown-brush.jpg
 ---
+
+![Why You Should Do Hard Things](/assets/images/clearing-overgrown-brush.jpg)
 
 We, as a society, are becoming more and more lazy. The content we consume is shorter, the dopamine hits are harder, and everything (including our own thinking) is being automated away. There's no way this is healthy or positive in the long term, and I've come to realize that there's a secret hack to life that puts you ahead most people without having to do anything special - doing hard things.
 

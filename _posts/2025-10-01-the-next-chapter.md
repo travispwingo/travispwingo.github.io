@@ -3,8 +3,9 @@ layout: post
 author: "Travis Wingo"
 title:  "Onto the Next Chapter..."
 date:   2025-10-01 07:00:00
-thumbnail: assets/images/pablo-heimplatz-EAvS-4KnGrk-unsplash.jpg
 ---
+
+![Onto the Next Chapter...](/assets/images/pablo-heimplatz-EAvS-4KnGrk-unsplash.jpg)
 
 September 29, 2025 marked my last day at Splunk (now Cisco). After 8 rewarding years of learning, growing, friendships, and problem solving, I decided that it was the right time to leave in order to pursue the next chapter of my life.
 

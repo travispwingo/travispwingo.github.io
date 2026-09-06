@@ -3,8 +3,9 @@ layout: post
 author: "Travis Wingo"
 title:  "Here's What Happens When You Hit the Front Page on Hacker News"
 date:   2016-09-12 07:00:00 -0700
-thumbnail: assets/images/hn_2.png
 ---
+
+![Here's What Happens When You Hit the Front Page on Hacker News](/assets/images/hn_2.png)
 
 On September 4, 2016 at about 7:00 PM Pacific time, I decided to share my latest
 side project, Postacard (now Postcard Bot), with the Hacker News

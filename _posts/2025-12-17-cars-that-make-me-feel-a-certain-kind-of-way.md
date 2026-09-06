@@ -3,8 +3,9 @@ layout: post
 author: "Travis Wingo"
 title:  "Cars that Make Me Feel a Certain Kind of Way"
 date:   2025-12-17 07:00:00
-thumbnail: assets/images/2023-lamborghini-huracan-sterrato.jpg
 ---
+
+![Cars that Make Me Feel a Certain Kind of Way](/assets/images/2023-lamborghini-huracan-sterrato.jpg)
 
 These cars all make me feel something that other cars just don't. There is no rhyme or reason to it, it's just the way it is. Here's the list in no particular order...
 

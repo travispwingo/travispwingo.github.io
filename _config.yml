@@ -20,23 +20,16 @@
 
 title: Travis Wingo
 description: >- # this means to ignore newlines until "baseurl:"
-  Father, Software Engineer, Mountain Biker, Rower, Finance Nerd
+  Whatever's on my mind at the time
 baseurl: "" # the subpath of your site, e.g. /blog
 url: "https://traviswingo.com" # the base hostname & protocol for your site, e.g. http://example.com
 
 timezone: America/Los_Angeles
 
-show_excerpts: true
-
-sass:
-  silence_deprecations:
-    - import
-
 # Build settings
+theme: minima
 plugins:
-  - jekyll-redirect-from
   - jekyll-feed
-  - jekyll-seo-tag
 
 # Exclude from processing.
 # The following items will not be processed, by default.

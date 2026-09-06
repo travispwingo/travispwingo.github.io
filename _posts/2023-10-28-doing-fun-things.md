@@ -3,8 +3,9 @@ layout: post
 author: "Travis Wingo"
 title:  "Doing Things for Fun, Not Profit."
 date:   2023-10-28 07:00:00
-thumbnail: assets/images/bryan-goff-RF4p4rTM-2s-unsplash.jpg
 ---
+
+![Doing Things for Fun, Not Profit.](/assets/images/bryan-goff-RF4p4rTM-2s-unsplash.jpg)
 
 As I've gotten older, I've been catching myself passing on fun things more and more in the pursuit of making money. I'm 34 now, and, since graduating college in 2014 (I was a late bloomer!), I've spent the majority of my time _only_ focusing on things that can be financially profitable. Should we travel to Europe? Nope, not profitable. Wanna see a movie? Nope, not profitable. Wanna try this new place for dinner? Nope, I have work to do...
 
