@@ -1,33 +1,42 @@
 import Phaser from '../../lib/phaser.esm.min.js';
-import { VIEW_W } from '../config.js';
+import { VIEW_W, VIEW_H } from '../config.js';
 
-/**
- * Score / coins / time, in the SMW status-bar font.
- *
- * Runs as its own scene layered over the level so it never moves with the
- * camera and never needs a scroll factor.
- */
 export default class HudScene extends Phaser.Scene {
     constructor() {
         super({ key: 'hud', active: false });
     }
 
     create() {
-        const y = 10;
-        this.scoreText = this.add.bitmapText(16, y, 'smw', '', 16);
-        this.coinText = this.add.bitmapText(VIEW_W * 0.45, y, 'smw', '', 16);
-        this.timeText = this.add.bitmapText(VIEW_W - 16, y, 'smw', '', 16).setOrigin(1, 0);
-        this.message = this.add.bitmapText(VIEW_W / 2, y + 26, 'smw', '', 12)
-            .setOrigin(0.5, 0).setAlpha(0);
-
-        for (const t of [this.scoreText, this.coinText, this.timeText]) {
-            t.setDropShadow?.(2, 2, 0x000000, 0.8);
+        this.add.rectangle(0, 0, VIEW_W, 34, 0x13131c).setOrigin(0);
+        const label = x => this.add.bitmapText(x, 9, 'smw', '', 14);
+        this.scoreText = label(12);
+        this.livesText = label(148);
+        this.coinText = label(268);
+        this.timeText = label(VIEW_W - 12).setOrigin(1, 0);
+        this.message = this.add.bitmapText(VIEW_W / 2, 54, 'smw', '', 16)
+            .setOrigin(0.5).setAlpha(0);
+        this.pauseCard = this.add.container(VIEW_W / 2, VIEW_H / 2, [
+            this.add.rectangle(0, 0, 320, 112, 0x13131c).setStrokeStyle(4, 0xffffff),
+            this.add.bitmapText(0, -18, 'smw', 'PAUSED', 24).setOrigin(0.5),
+            this.add.bitmapText(0, 22, 'smw', 'PRESS START', 14).setOrigin(0.5),
+        ]).setVisible(false);
+        this.flashMessage(this.level.checkpoint ? 'CHECKPOINT' : this.level.course.name.toUpperCase());
+        if (!this.level.index && !this.level.checkpoint) {
+            const mobile = document.getElementById('jump').offsetWidth > 0;
+            this.time.delayedCall(1600, () => {
+                if (!this.level.finishing && !this.level.dying) {
+                    this.flashMessage(mobile ? 'HOLD A TO JUMP HIGHER' : 'HOLD Z TO JUMP HIGHER');
+                }
+            });
         }
     }
 
-    /** Called by the Level scene once it is up. */
     bind(level) {
         this.level = level;
+    }
+
+    setPaused(paused) {
+        this.pauseCard?.setVisible(paused);
     }
 
     flashMessage(text) {
@@ -38,11 +47,11 @@ export default class HudScene extends Phaser.Scene {
     }
 
     update() {
-        const s = this.level?.state;
-        if (!s) return;
-        this.scoreText.setText(`MARIO ${String(s.score).padStart(6, '0')}`);
-        this.coinText.setText(`x${String(s.coins).padStart(2, '0')}`);
-        this.timeText.setText(`TIME ${String(s.time).padStart(3, '0')}`);
+        const s = this.level.state;
+        this.scoreText.setText(String(s.score).padStart(6, '0'));
+        this.livesText.setText('LIFE ' + s.lives);
+        this.coinText.setText('x' + String(s.coins).padStart(2, '0'));
+        this.timeText.setText('TIME ' + String(s.time).padStart(3, '0'));
         this.timeText.setTint(s.time <= 60 ? 0xff6b6b : 0xffffff);
     }
 }

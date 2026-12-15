@@ -1,6 +1,9 @@
 import Phaser from '../../lib/phaser.esm.min.js';
 import { TILE, VIEW_W, VIEW_H, RULES, PHYSICS } from '../config.js';
-import { buildLevel, ROWS } from '../level1.js';
+import { ROWS, TILES } from '../level1.js';
+import { buildCourse, courses } from '../courses.js';
+import { recordClear } from '../progress.js';
+import { release, status, touch, consumeJump } from '../controls.js';
 import { createAnimations, SMALL, BIG } from '../frames.js';
 import { playSfx, startMusic, stopMusic } from '../audio.js';
 import Player from '../entities/Player.js';
@@ -23,6 +26,13 @@ export default class LevelScene extends Phaser.Scene {
      * the player infinite lives).
      */
     init(data) {
+        this.index = data?.index ?? 0;
+        this.course = courses[this.index];
+        this.checkpoint = data?.checkpoint ?? false;
+        this.collected = data?.collected ?? new Set();
+        this.dismiss = null;
+        this.paused = false;
+        this.playTime = 0;
         this.carried = {
             lives: data?.lives ?? 3,
             score: data?.score ?? 0,
@@ -32,6 +42,8 @@ export default class LevelScene extends Phaser.Scene {
 
     create() {
         createAnimations(this);
+        // Count only active scene frames, before physics checks any deadlines.
+        this.events.on('preupdate', this.advanceClock, this);
 
         this.state = {
             coins: this.carried.coins,
@@ -43,13 +55,14 @@ export default class LevelScene extends Phaser.Scene {
         this.finishing = false;
         this.dying = false;
 
-        const { grid, spawns, width } = buildLevel();
+        const { grid, spawns, width } = buildCourse(this.index);
         this.levelWidth = width * TILE;
         this.levelHeight = ROWS * TILE;
 
         this.createBackground();
         this.createTerrain(grid);
         this.createEntities(spawns);
+        this.createLifts();
         this.createCamera();
         this.createInput();
         this.createColliders();
@@ -57,6 +70,7 @@ export default class LevelScene extends Phaser.Scene {
         this.scene.launch('hud');
         this.hud = this.scene.get('hud');
         this.hud.bind(this);
+        this.showStatus('playing');
 
         startMusic(this);
 
@@ -71,8 +85,12 @@ export default class LevelScene extends Phaser.Scene {
         });
 
         this.events.once('shutdown', () => {
+            this.events.off('preupdate', this.advanceClock, this);
             this.timeEvent?.remove();
             this.game.events.off('mute-changed', this.onMuteChanged);
+            this.game.events.off('control', this.control);
+            release();
+            stopMusic(this);
             this.scene.stop('hud');
         });
     }
@@ -80,17 +98,33 @@ export default class LevelScene extends Phaser.Scene {
     // -- construction --------------------------------------------------------
 
     createBackground() {
-        // Two parallax layers. tileSprite repeats horizontally, and a scroll
-        // factor below 1 makes them drift slower than the camera.
-        this.bgClouds = this.add.tileSprite(0, 0, VIEW_W, VIEW_H, 'bg-clouds')
-            .setOrigin(0).setScrollFactor(0).setDepth(-20);
+        const sky = 'sky' + this.course.sky;
+        this.cameras.main.setBackgroundColor(0x112138);
+        this.background = this.add.tileSprite(0, 0, VIEW_W, VIEW_H, sky)
+            .setOrigin(0).setScrollFactor(0).setDepth(-20).setTileScale(0.6);
+        this.background.tilePositionY = this.textures.get(sky).getSourceImage().height - VIEW_H / 0.6;
+        this.clouds = null;
+        if (this.index === 0) {
+            this.clouds = this.add.tileSprite(0, 0, VIEW_W, 180, 'sky6')
+                .setOrigin(0).setScrollFactor(0).setDepth(-10);
+        }
+    }
 
-        // 01.png is 1024x864 and mostly sky, with the hills along its bottom
-        // edge, so scroll the source up to show the interesting part.
-        const hillsH = 300;
-        this.bgHills = this.add.tileSprite(0, VIEW_H - hillsH, VIEW_W, hillsH, 'bg-hills')
-            .setOrigin(0).setScrollFactor(0).setDepth(-10);
-        this.bgHills.tilePositionY = this.textures.get('bg-hills').getSourceImage().height - hillsH;
+    createLifts() {
+        this.lifts = this.physics.add.group({ allowGravity: false, immovable: true });
+        for (const [x, y, travel] of this.course.lifts ?? []) {
+            const lift = this.add.rectangle((x + 1.5) * TILE, y * TILE + 8, TILE * 3, 16, 0xffdb6d)
+                .setStrokeStyle(4, 0x181522);
+            this.lifts.add(lift);
+            lift.start = lift.x;
+            lift.end = lift.x + travel * TILE;
+            lift.body.setVelocityX(76);
+            // Transfer horizontal motion to the rider while the top faces touch.
+            lift.body.friction.x = 1;
+            lift.body.checkCollision.down = false;
+            lift.body.checkCollision.left = lift.body.checkCollision.right = false;
+        }
+        this.physics.add.collider(this.player, this.lifts);
     }
 
     createTerrain(grid) {
@@ -106,6 +140,13 @@ export default class LevelScene extends Phaser.Scene {
         const tiles = map.addTilesetImage('tiles', 'tileset', TILE, TILE, 1, 2, 1);
         this.layer = map.createLayer(0, tiles, 0, 0);
         this.layer.setCollisionByExclusion([-1]);
+        // Freestanding shelves can be reached from below. Keep stacked
+        // stairs, the ground, and all brick and item blocks solid.
+        this.layer.forEachTile(tile => {
+            if (tile.index === TILES.S && grid[tile.y + 1]?.[tile.x] === -1) {
+                tile.properties.shelf = true;
+            }
+        });
         this.map = map;
     }
 
@@ -119,6 +160,7 @@ export default class LevelScene extends Phaser.Scene {
         let spawnPoint = { x: TILE * 3, y: TILE * 11 };
 
         for (const { ch, x, y } of spawns) {
+            const id = y + ':' + x;
             const wx = x * TILE + TILE / 2;
             const wy = y * TILE + TILE;      // bottom edge of the cell
 
@@ -127,11 +169,19 @@ export default class LevelScene extends Phaser.Scene {
                     spawnPoint = { x: wx, y: wy };
                     break;
                 case 'o':
-                    this.coins.add(new Coin(this, wx, wy - TILE / 2));
+                    if (!this.collected.has(id)) {
+                        const coin = new Coin(this, wx, wy - TILE / 2);
+                        coin.id = id;
+                        this.coins.add(coin);
+                    }
                     break;
-                case '?':
-                    this.blocks.add(new QBlock(this, wx, wy - TILE / 2, 'coin'));
+                case '?': {
+                    const block = new QBlock(this, wx, wy - TILE / 2, 'coin');
+                    block.id = id;
+                    if (this.collected.has(id)) block.markSpent();
+                    this.blocks.add(block);
                     break;
+                }
                 case 'M':
                     this.blocks.add(new QBlock(this, wx, wy - TILE / 2, 'mushroom'));
                     break;
@@ -157,7 +207,19 @@ export default class LevelScene extends Phaser.Scene {
         }
 
         this.blocks.refresh();
+        this.itemCells = new Set(spawns.filter(({ ch }) => ch === '?' || ch === 'M')
+            .map(({ x, y }) => y * this.map.width + x));
+        const markerX = (this.course.checkpoint + 0.5) * TILE;
+        const floor = this.groundYAt(this.course.checkpoint);
+        this.marker = new Flagpole(this, markerX, floor, 3);
+        this.marker.flag.y = floor - TILE;
+        if (this.checkpoint) {
+            spawnPoint = { x: markerX, y: floor };
+            this.marker.flag.y = this.marker.topY + 10;
+        }
         this.player = new Player(this, spawnPoint.x, spawnPoint.y);
+        this.player.setDepth(3);
+        if (this.checkpoint) this.player.invulnUntil = this.playTime + 1800;
         this.spawnPoint = spawnPoint;
     }
 
@@ -195,8 +257,40 @@ export default class LevelScene extends Phaser.Scene {
             this.hud?.flashMessage(muted ? 'SOUND OFF' : 'SOUND ON');
         this.game.events.on('mute-changed', this.onMuteChanged);
 
-        this.input.keyboard.on('keydown-R', () => this.scene.restart());
+        this.game.events.on('control', this.control);
+        this.input.on('pointerdown', () => {
+            if (this.dismiss) this.control('start');
+        });
     }
+
+    showStatus(mode) {
+        status(mode, (this.index + 1) + ' / ' + courses.length + ' · ' + this.course.name);
+    }
+
+    control = action => {
+        if (this.dismiss && ['start', 'jump'].includes(action)) {
+            const next = this.dismiss;
+            this.dismiss = null;
+            next();
+        } else if (action === 'menu') {
+            this.scene.start('title', { index: this.index });
+        } else if (action === 'restart' && !this.finishing) {
+            this.scene.restart({ index: this.index });
+        } else if (!this.dying && !this.finishing && !this.dismiss &&
+            (['pause', 'start'].includes(action) || (action === 'blur' && !this.paused))) {
+            this.paused = !this.paused;
+            release();
+            this.showStatus(this.paused ? 'paused' : 'playing');
+            if (this.paused) {
+                this.scene.pause();
+                this.sound.get('overworld')?.pause();
+            } else {
+                this.scene.resume();
+                this.sound.get('overworld')?.resume();
+            }
+            this.hud.setPaused(this.paused);
+        }
+    };
 
     createColliders() {
         // ORDER MATTERS, and only for this one line.
@@ -210,9 +304,16 @@ export default class LevelScene extends Phaser.Scene {
         // eats the hit. Blocks first; the tilemap pass then finds nothing to do.
         // The same trap is waiting for `solids` if a pipe ever abuts a block.
         this.physics.add.collider(this.player, this.blocks,
-            (player, block) => this.onBlockHit(player, block));
+            (player, block) => this.onBlockHit(player, block),
+            (player, block) => !this.clearCorner(player.body, block.body.left, block.body.top));
 
-        this.physics.add.collider(this.player, this.layer);
+        this.physics.add.collider(this.player, this.layer, null, (player, tile) => {
+            const body = player.body;
+            if (tile.properties.shelf) {
+                return body.velocity.y >= 0 && body.prev.y + body.height <= tile.pixelY + 1;
+            }
+            return tile.index !== TILES.B || !this.clearCorner(body, tile.pixelX, tile.pixelY);
+        });
         this.physics.add.collider(this.player, this.solids);
         this.physics.add.collider(this.enemies, this.layer);
         this.physics.add.collider(this.enemies, this.solids);
@@ -239,6 +340,21 @@ export default class LevelScene extends Phaser.Scene {
 
     // -- interactions --------------------------------------------------------
 
+    // Skimming the outer edge of a brick on the way up should let the
+    // player slide past it. A hit beneath the block still triggers the item.
+    clearCorner(body, left, top) {
+        if (body.velocity.y >= 0 || body.top < top + TILE / 2) return false;
+        const fromLeft = body.center.x < left;
+        const overlap = fromLeft ? body.right - left : left + TILE - body.left;
+        if (overlap <= 0 || overlap > 8) return false;
+        const x = left / TILE + (fromLeft ? -1 : 1);
+        const y = top / TILE;
+        if (this.layer.hasTileAt(x, y) || this.itemCells.has(y * this.map.width + x)) return false;
+        body.position.x = fromLeft ? left - body.width : left + TILE;
+        body.updateCenter();
+        return true;
+    }
+
     onBlockHit(player, block) {
         // Only a hit from underneath counts.
         if (!player.body.blocked.up && !player.body.touching.up) return;
@@ -250,7 +366,7 @@ export default class LevelScene extends Phaser.Scene {
         if (item instanceof Mushroom) {
             this.powerups.add(item);
         } else {
-            this.state.coins += 1;
+            this.collectCoin(block.id);
             this.addScore(RULES.coinScore, block.x, block.y);
         }
     }
@@ -258,9 +374,19 @@ export default class LevelScene extends Phaser.Scene {
     onCoin(coin) {
         if (!coin.body || !coin.body.enable) return;
         coin.collect();
-        this.state.coins += 1;
+        this.collectCoin(coin.id);
         playSfx(this, 'coin');
         this.addScore(RULES.coinScore, coin.x, coin.y);
+    }
+
+    collectCoin(id) {
+        this.collected.add(id);
+        this.state.coins++;
+        if (this.state.coins % 50 === 0) {
+            this.state.lives++;
+            playSfx(this, '1up');
+            this.hud.flashMessage('EXTRA LIFE');
+        }
     }
 
     onPowerup(item) {
@@ -288,7 +414,7 @@ export default class LevelScene extends Phaser.Scene {
         if (falling && above) {
             if (enemy.stomp(this.player.x, vx)) {
                 playSfx(this, resting ? 'kick' : 'stomp');
-                this.player.bounce(this.keys.jump.isDown || this.altKeys.jump.isDown);
+                this.player.bounce(this.isHeld('jump'));
                 this.addScore(RULES.stompScore, enemy.x, enemy.y - TILE);
             }
             return;
@@ -303,7 +429,7 @@ export default class LevelScene extends Phaser.Scene {
         // cannot hurt you until you are clear of it" rather than "for N
         // milliseconds" -- a fixed window is a coin flip when a shell slides
         // away at barely more than running speed.
-        if (this.time.now < enemy.contactGraceUntil) {
+        if (this.playTime < enemy.contactGraceUntil) {
             enemy.holdContact();
             return;
         }
@@ -352,7 +478,7 @@ export default class LevelScene extends Phaser.Scene {
      * ever scheduled, and dying to an enemy soft-locked the game.
      */
     killPlayer() {
-        if (this.dying) return;
+        if (this.dying || this.finishing) return;
         this.dying = true;
         this.player.die();
         stopMusic(this);
@@ -362,19 +488,22 @@ export default class LevelScene extends Phaser.Scene {
         this.time.delayedCall(RULES.respawnDelayMs, () => {
             if (this.state.lives > 0) {
                 this.scene.restart({
+                    index: this.index,
+                    checkpoint: this.checkpoint,
+                    collected: this.collected,
                     lives: this.state.lives,
                     score: this.state.score,
                     coins: this.state.coins,
                 });
             } else {
                 playSfx(this, 'gameover');
-                this.showEndCard('GAME OVER', () => this.scene.start('title'));
+                this.showEndCard('GAME OVER', 'RETRY COURSE', () => this.scene.restart({ index: this.index }));
             }
         });
     }
 
     finishLevel() {
-        if (this.finishing) return;
+        if (this.finishing || this.dying) return;
         this.finishing = true;
         this.state.finished = true;
 
@@ -432,17 +561,25 @@ export default class LevelScene extends Phaser.Scene {
                         this.addScore(bonus);
                         const timeBonus = this.state.time * 50;
                         this.addScore(timeBonus);
+                        recordClear(this.index, this.state.score);
+                        const last = this.index === courses.length - 1;
+                        const title = last ? 'ALL COURSES CLEAR' : 'COURSE CLEAR';
                         this.showEndCard(
-                            `COURSE CLEAR\n\nFLAG ${bonus}\nTIME ${timeBonus}\n` +
-                            `SCORE ${this.state.score}`,
-                            () => this.scene.start('title'));
+                            `${title}\n\nFLAG ${bonus}\nTIME ${timeBonus}\nSCORE ${this.state.score}`,
+                            last ? 'COURSE SELECT' : 'NEXT COURSE', () => {
+                                if (last) this.scene.start('title', { index: 0 });
+                                else this.scene.restart({
+                                    index: this.index + 1, lives: this.state.lives,
+                                    score: this.state.score, coins: this.state.coins,
+                                });
+                            });
                     },
                 });
             },
         });
     }
 
-    showEndCard(text, onDismiss) {
+    showEndCard(text, prompt, onDismiss) {
         const cam = this.cameras.main;
         const cx = cam.scrollX + VIEW_W / 2;
         const cy = cam.scrollY + VIEW_H / 2;
@@ -450,46 +587,67 @@ export default class LevelScene extends Phaser.Scene {
         this.add.rectangle(cx, cy, VIEW_W, VIEW_H, 0x000000, 0.72).setDepth(50);
         this.add.bitmapText(cx, cy - 20, 'smw', text, 20)
             .setOrigin(0.5).setCenterAlign().setDepth(51);
-        const hint = this.add.bitmapText(cx, cy + VIEW_H * 0.3, 'smw', 'PRESS ENTER', 12)
+        const hint = this.add.bitmapText(cx, cy + VIEW_H * 0.3, 'smw', prompt, 16)
             .setOrigin(0.5).setDepth(51);
         this.tweens.add({ targets: hint, alpha: 0.2, duration: 600, yoyo: true, repeat: -1 });
 
-        this.input.keyboard.once('keydown-ENTER', onDismiss);
-        this.input.keyboard.once('keydown-SPACE', onDismiss);
+        this.dismiss = onDismiss;
+        this.showStatus('end');
     }
 
     // -- frame loop ----------------------------------------------------------
 
-    update(time) {
-        const keys = this.mergedKeys();
-        this.player.update(time, keys);
+    advanceClock(_time, delta) {
+        this.playTime += delta;
+    }
 
-        for (const enemy of this.enemies.getChildren()) enemy.patrol(this.layer);
+    update() {
+        const keys = this.mergedKeys();
+        this.player.update(this.playTime, keys);
+
+        for (const enemy of this.enemies.getChildren()) {
+            // Keep distant enemies from walking into pits before they enter view.
+            if (enemy.x < this.cameras.main.scrollX + VIEW_W + TILE * 2) enemy.patrol(this.layer);
+        }
+        for (const lift of this.lifts.getChildren()) {
+            if (lift.x >= lift.end) lift.body.setVelocityX(-76);
+            if (lift.x <= lift.start) lift.body.setVelocityX(76);
+        }
+        if (!this.checkpoint && !this.dying && this.player.x >= this.marker.x) {
+            this.checkpoint = true;
+            this.tweens.add({ targets: this.marker.flag, y: this.marker.topY + 10, duration: 350 });
+            this.hud.flashMessage('CHECKPOINT');
+            playSfx(this, 'powerup');
+        }
         for (const item of this.powerups.getChildren()) item.patrol?.();
 
         // Parallax: tie the layers to the camera at a fraction of its speed.
         const sx = this.cameras.main.scrollX;
-        this.bgClouds.tilePositionX = sx * 0.12;
-        this.bgHills.tilePositionX = sx * 0.35;
+        if (this.clouds) this.clouds.tilePositionX = sx * 0.12;
+        this.background.tilePositionX = sx * 0.35;
 
         if (!this.player.dead && this.player.y > this.levelHeight + TILE * 3) {
             this.killPlayer();
         }
     }
 
-    /** Treat arrow keys and WASD/space as the same controls. */
+    isHeld(name) {
+        return this.keys[name].isDown || this.altKeys[name].isDown || touch[name];
+    }
+
     mergedKeys() {
         const a = this.keys;
         const b = this.altKeys;
-        const or = (x, y) => ({ isDown: x.isDown || y.isDown });
+        const jump = { isDown: this.isHeld('jump') };
+        jump.pressed = [Phaser.Input.Keyboard.JustDown(a.jump),
+            Phaser.Input.Keyboard.JustDown(b.jump), consumeJump()].some(Boolean);
         return {
-            left: or(a.left, b.left),
-            right: or(a.right, b.right),
+            left: { isDown: this.isHeld('left') },
+            right: { isDown: this.isHeld('right') },
             up: a.up,
             down: a.down,
-            // JustDown needs the real Key object, so pick whichever is pressed.
-            jump: b.jump.isDown && !a.jump.isDown ? b.jump : a.jump,
-            run: or(a.run, b.run),
+            jump,
+            run: { isDown: this.isHeld('run') },
         };
     }
 }

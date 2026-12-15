@@ -1,5 +1,5 @@
 ---
-layout: page
+layout: projects
 title: Projects
 permalink: /projects/
 description: Projects I've built over the years and what I'm working on now.
@@ -30,6 +30,10 @@ Plain lets you write programs in plain English. I got the idea from the plain la
 ## [agentenv](https://github.com/UseHandoff/agentenv)
 
 A per-project environment manager for Claude and Codex accounts. Easily manage multiple logins (e.g. personal and work) across multiple projects on the same computer without running /login every time you switch.
+
+## [Super Mario World]({{ '/mario/' | relative_url }})
+
+A Mario game you can play right in your browser.
 
 ## Mine Cart Mayhem
 

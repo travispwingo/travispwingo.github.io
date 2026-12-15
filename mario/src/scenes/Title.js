@@ -1,66 +1,76 @@
 import Phaser from '../../lib/phaser.esm.min.js';
 import { VIEW_W, VIEW_H } from '../config.js';
-import { startMusic, playSfx, isMuted } from '../audio.js';
+import { playSfx } from '../audio.js';
+import { courses } from '../courses.js';
+import { progress } from '../progress.js';
+import { release, status } from '../controls.js';
 
-/**
- * Title screen.
- *
- * It exists for a practical reason as much as a cosmetic one: browsers will not
- * let a page produce sound until the user has interacted with it, so the music
- * has to be kicked off from a real keypress. "PRESS ENTER" is that keypress.
- */
 export default class TitleScene extends Phaser.Scene {
     constructor() {
         super('title');
     }
 
-    create() {
-        this.add.image(0, 0, 'bg-clouds').setOrigin(0).setScrollFactor(0)
-            .setDisplaySize(VIEW_W, VIEW_H);
-        this.add.image(0, VIEW_H, 'bg-hills').setOrigin(0, 1).setScrollFactor(0)
-            .setDisplaySize(VIEW_W, VIEW_H * 0.75);
+    create(data) {
+        this.index = data?.index ?? Math.min(progress.cleared, courses.length - 1);
+        const cx = VIEW_W / 2;
+        this.sky = this.add.tileSprite(0, 0, VIEW_W, VIEW_H, 'sky1').setOrigin(0);
+        this.sky.setTileScale(0.54);
+        const logo = this.add.image(cx, 110, 'atlas', 'title_logo');
+        logo.setScale(Math.min(1, (VIEW_W - 70) / logo.width));
+        this.tweens.add({ targets: logo, y: 104, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
 
-        const logo = this.add.image(VIEW_W / 2, VIEW_H * 0.32, 'atlas', 'title_logo');
-        logo.setScale(Math.min(1, (VIEW_W - 48) / logo.width));
-
-        this.tweens.add({
-            targets: logo,
-            y: logo.y - 6,
-            duration: 1600,
-            yoyo: true,
-            repeat: -1,
-            ease: 'Sine.inOut',
+        const label = (x, y, text, size = 16) =>
+            this.add.bitmapText(x, y, 'smw', text, size).setOrigin(0.5);
+        this.add.rectangle(cx, 270, 376, 106, 0x161622).setStrokeStyle(4, 0xfffada);
+        this.nameLabel = label(cx, 245, '');
+        this.nodes = courses.map((_, i) => {
+            const x = cx + (i - (courses.length - 1) / 2) * 55;
+            const box = this.add.rectangle(x, 287, 36, 32, 0x161622)
+                .setInteractive({ useHandCursor: true });
+            box.on('pointerdown', () => this.select(i));
+            label(x, 287, String(i + 1));
+            return box;
         });
-
-        const prompt = this.add.bitmapText(
-            VIEW_W / 2, VIEW_H * 0.62, 'smw', 'PRESS ENTER', 24).setOrigin(0.5);
-        this.tweens.add({
-            targets: prompt, alpha: 0.15, duration: 620, yoyo: true, repeat: -1,
-        });
-
-        this.add.bitmapText(VIEW_W / 2, VIEW_H * 0.75, 'smw',
-            'ARROWS MOVE   Z JUMP   X RUN', 12).setOrigin(0.5).setAlpha(0.85);
-        this.muteLabel = this.add.bitmapText(VIEW_W / 2, VIEW_H * 0.82, 'smw', '', 12)
-            .setOrigin(0.5).setAlpha(0.85);
-        this.refreshMuteLabel();
-
-        // The M key itself is bound once in main.js.
-        const onMute = () => this.refreshMuteLabel();
-        this.game.events.on('mute-changed', onMute);
-        this.events.once('shutdown', () => this.game.events.off('mute-changed', onMute));
-
-        const start = () => {
-            // First real user gesture: safe to unlock and start audio here.
-            startMusic(this);
-            playSfx(this, 'pause');
-            this.scene.start('level');
+        this.add.rectangle(cx, 366, 264, 46, 0x161622).setStrokeStyle(4, 0xfffada)
+            .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.start());
+        this.prompt = label(cx, 366, '', 20);
+        this.best = label(cx, 414, progress.best ? 'BEST ' + progress.best : 'SELECT COURSE', 12);
+        this.select(this.index);
+        const control = action => {
+            if (action === 'left') this.select(this.index - 1);
+            if (action === 'right' || action === 'menu') this.select(this.index + 1);
+            if (action === 'jump' || action === 'start') this.start();
         };
-        this.input.keyboard.once('keydown-ENTER', start);
-        this.input.keyboard.once('keydown-SPACE', start);
-        this.input.once('pointerdown', start);
+        this.game.events.on('control', control);
+        this.events.once('shutdown', () => this.game.events.off('control', control));
     }
 
-    refreshMuteLabel() {
-        this.muteLabel.setText(`M ${isMuted() ? 'UNMUTE' : 'MUTE'}`);
+    select(index) {
+        this.index = (index + courses.length) % courses.length;
+        const course = courses[this.index];
+        this.sky.setTexture('sky' + course.sky);
+        this.sky.tilePositionY = this.sky.texture.getSourceImage().height - VIEW_H / 0.54;
+        this.nameLabel.setText(course.name.toUpperCase());
+        this.nodes.forEach((box, i) => {
+            box.setFillStyle(i === this.index ? 0x4080ff : 0x161622);
+            box.setStrokeStyle(i === this.index ? 4 : 2, i <= progress.cleared ? 0xfffada : 0x686878);
+        });
+        const locked = this.index > progress.cleared;
+        this.prompt.setText(locked ? 'LOCKED' : 'PRESS START');
+        status('title', locked ? 'Clear course ' + this.index + ' to unlock' : 'Course ' + (this.index + 1) + ' of ' + courses.length);
+    }
+
+    start() {
+        if (this.index > progress.cleared) {
+            playSfx(this, 'bump');
+            return;
+        }
+        release();
+        playSfx(this, 'pause');
+        this.scene.start('level', { index: this.index });
+    }
+
+    update(time) {
+        this.sky.tilePositionX = time / 90;
     }
 }

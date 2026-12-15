@@ -17,8 +17,9 @@ export default class BootScene extends Phaser.Scene {
         this.load.bitmapFont('smw', 'assets/gen/font.png', 'assets/gen/font.xml');
 
         // Parallax layers, straight from the original rips.
-        this.load.image('bg-hills', 'assets/src/01.png');
-        this.load.image('bg-clouds', 'assets/src/06.png');
+        for (const id of [1, 2, 3, 5, 6, 7, 8]) {
+            this.load.image('sky' + id, 'assets/src/0' + id + '.png');
+        }
 
         preloadAudio(this);
     }

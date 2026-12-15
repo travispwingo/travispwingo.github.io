@@ -1,0 +1,32 @@
+---
+layout: default
+title: Hacker News
+permalink: /hacker-news/
+description: Travis Wingo’s submissions and comments on Hacker News.
+---
+{% assign hn = site.data.hacker_news %}
+<header class="intro hn-intro">
+  <h1>Hacker News</h1>
+  <p class="lead">My submissions and comments as <a href="https://news.ycombinator.com/user?id={{ hn.user | default: 'traviswingo' | url_encode }}">{{ hn.user | default: 'traviswingo' | escape }}</a>.</p>
+</header>
+
+{% if hn.items.size > 0 %}
+<div class="hn-controls" hidden>
+  <div role="group" aria-label="Show activity">
+    <button type="button" data-kind="all" aria-pressed="true">All</button>
+    <button type="button" data-kind="submission" aria-pressed="false">Submissions</button>
+    <button type="button" data-kind="comment" aria-pressed="false">Comments</button>
+  </div>
+  <input type="search" aria-label="Search Hacker News activity" placeholder="Search activity">
+</div>
+<p id="hn-count" role="status"></p>
+<section aria-label="Hacker News activity" id="hn-activity">
+  {% for item in hn.items %}
+    {% include hn-item.html %}
+  {% endfor %}
+</section>
+<button type="button" id="hn-more" hidden>Show older activity</button>
+<script src="{{ '/assets/hacker-news.js' | relative_url }}" defer></script>
+{% else %}
+<p>Browse my <a href="https://news.ycombinator.com/submitted?id=traviswingo">submissions</a> and <a href="https://news.ycombinator.com/threads?id=traviswingo">comments</a> directly on Hacker News.</p>
+{% endif %}

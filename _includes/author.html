@@ -1,0 +1,7 @@
+<p>I'm a software engineer and entrepreneur. I write about software, technology, investing, and whatever else is on my mind.</p>
+<nav aria-label="Site">
+  <a href="{{ '/projects/' | relative_url }}"{% if page.url == '/projects/' %} aria-current="page"{% endif %}>Projects</a>
+  <a href="{{ '/resume/' | relative_url }}"{% if page.url == '/resume/' %} aria-current="page"{% endif %}>Resume</a>
+  <a href="{{ '/feed.xml' | relative_url }}">RSS feed</a>
+  <a href="{{ '/hacker-news/' | relative_url }}"{% if page.url == '/hacker-news/' %} aria-current="page"{% endif %}>Hacker News</a>
+</nav>

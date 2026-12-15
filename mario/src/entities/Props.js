@@ -42,11 +42,15 @@ export class QBlock extends Phaser.Physics.Arcade.Sprite {
         this.play('qblock-idle');
     }
 
-    bump(player) {
-        if (this.spent) return null;
+    markSpent() {
         this.spent = true;
         this.anims.stop();
         this.setFrame(OBJECT.qblockUsed);
+    }
+
+    bump(player) {
+        if (this.spent) return null;
+        this.markSpent();
 
         // Nudge the block up and back, the classic bump.
         const restY = this.y;
@@ -100,7 +104,7 @@ export class Mushroom extends Phaser.Physics.Arcade.Sprite {
         this.setOrigin(0.5, 1);
         this.setDepth(-1);                       // slide out from behind the block
         this.emerging = true;
-        this.emergeUntil = scene.time.now + 420;
+        this.emergeUntil = scene.playTime + 420;
         this.body.setAllowGravity(false);
         this.body.setVelocityY(-TILE * 0.9 / 0.42);
         this.body.setSize(this.width * 0.8, this.height * 0.8);
@@ -112,7 +116,7 @@ export class Mushroom extends Phaser.Physics.Arcade.Sprite {
     patrol() {
         if (!this.body) return;
         if (this.emerging) {
-            if (this.scene.time.now < this.emergeUntil) return;
+            if (this.scene.playTime < this.emergeUntil) return;
             this.emerging = false;
             this.setDepth(0);
             this.body.setAllowGravity(true);

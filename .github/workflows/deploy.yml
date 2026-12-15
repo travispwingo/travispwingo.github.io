@@ -3,6 +3,8 @@ name: Deploy Jekyll site to GitHub Pages
 on:
   push:
     branches: ["main"]
+  schedule:
+    - cron: "23 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -30,6 +32,16 @@ jobs:
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v5
+
+      - name: Refresh public Hacker News activity
+        id: hn
+        continue-on-error: true
+        timeout-minutes: 3
+        run: ruby scripts/_sync_hacker_news.rb
+
+      - name: Report unavailable Hacker News activity
+        if: steps.hn.outcome == 'failure'
+        run: echo "::warning::Hacker News refresh failed. Building with the available archive or profile links."
 
       - name: Build with Jekyll
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"

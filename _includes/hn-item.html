@@ -1,0 +1,24 @@
+{% assign hn_item_url = "https://news.ycombinator.com/item?id=" %}
+<article class="hn-item" data-kind="{{ item.kind }}" id="hn-{{ item.id }}">
+  <p class="hn-meta">
+    {{ item.kind | capitalize }}
+    <time datetime="{{ item.date }}">{{ item.date | date: "%b %-d, %Y" }}</time>
+  </p>
+  {% capture heading %}<a href="{% if item.url %}{{ item.url | escape }}{% else %}{{ hn_item_url }}{{ item.thread }}{% endif %}">{{ item.title | escape }}</a>{% endcapture %}
+  {% if include.preview %}
+  <h3 class="hn-title">{{ heading }}</h3>
+  {% else %}
+  <h2 class="hn-title">{{ heading }}</h2>
+  {% endif %}
+  {% if item.text != empty %}
+    {% if include.preview %}
+    <p>{{ item.text | truncatewords: 38 | escape }}</p>
+    {% else %}
+    <p class="hn-text">{{ item.text | escape }}</p>
+    {% endif %}
+  {% endif %}
+  <div class="hn-links">
+    {% if item.kind == "comment" %}<a href="{{ hn_item_url }}{{ item.id }}">My comment</a>{% endif %}
+    <a href="{{ hn_item_url }}{{ item.thread }}">Discussion ↗</a>
+  </div>
+</article>

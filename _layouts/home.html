@@ -1,0 +1,38 @@
+---
+layout: default
+---
+<header class="author">
+  <h1>{{ site.title | escape }}</h1>
+  {% include author.html %}
+</header>
+
+{% for post in site.posts %}
+  {% assign url = post.url | relative_url %}
+  <article class="excerpt">
+    <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%B %-d, %Y" }}</time>
+    <h2><a href="{{ url }}">{{ post.title | escape }}</a></h2>
+    {% comment %}Some essays begin with a photograph in its own paragraph.{% endcomment %}
+    {% assign paragraphs = post.content | split: '</p>' %}
+    {% for paragraph in paragraphs %}
+      {% assign intro = paragraph | strip_html | strip | normalize_whitespace %}
+      {% if intro != empty %}
+        {% if intro.size > 310 %}
+          {% assign intro = intro | slice: 0, 310 | split: ' ' | pop | join: ' ' | append: '…' %}
+        {% endif %}
+        <p>{{ intro | escape_once }}</p>
+        {% break %}
+      {% endif %}
+    {% endfor %}
+    <a class="read-more" href="{{ url }}" aria-label="Read more about {{ post.title | escape }}">Read more</a>
+  </article>
+{% endfor %}
+
+{% if site.data.hacker_news.items.size > 0 %}
+<section class="hn-recent">
+  <h2 class="section-title">On Hacker News</h2>
+  {% for item in site.data.hacker_news.items limit:3 %}
+    {% include hn-item.html preview=true %}
+  {% endfor %}
+  <a class="more" href="{{ '/hacker-news/' | relative_url }}">All Hacker News activity →</a>
+</section>
+{% endif %}

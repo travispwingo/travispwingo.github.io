@@ -13,12 +13,11 @@ export const PHYSICS = {
     drag: 1300,
     skidDrag: 2600,
     airAccelScale: 0.65,            // less steering authority mid-air
-    // A tap gets ~2 tiles, a full hold ~3.8. jumpHoldForce must stay well
-    // under `gravity` -- at exactly -gravity it cancels it out and Mario
-    // coasts upward at constant speed, which reads as floaty and overshoots.
-    jumpVelocity: -520,
+    // A tap clears a pipe. Holding clears a four-tile block with headroom
+    // to move onto it from the side before dropping below its top face.
+    jumpVelocity: -560,
     jumpHoldMs: 190,                // how long holding jump keeps lifting
-    jumpHoldForce: -1400,
+    jumpHoldForce: -1650,
     // These two windows make the control forgiving and are what stop the game
     // feeling like it ignores you. They are input design, not a workaround:
     // the blocked.down flicker they were once blamed on was Player.syncBody

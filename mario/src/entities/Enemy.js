@@ -108,7 +108,7 @@ class Walker extends Phaser.Physics.Arcade.Sprite {
      */
     holdContact(ms = 200) {
         this.contactGraceUntil = Math.max(this.contactGraceUntil,
-                                          this.scene.time.now + ms);
+                                          this.scene.playTime + ms);
     }
 
     /** Fall off the bottom of the screen after being flipped or kicked. */

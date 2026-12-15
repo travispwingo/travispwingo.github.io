@@ -1,0 +1,38 @@
+.print-only { display: none; }
+.contact { display: flex; gap: 1.5rem; align-items: center; }
+.contact button { text-decoration: underline; font-weight: 550; }
+.timeline { list-style: none; padding: 0; margin: 0; }
+.timeline li { margin-top: 2rem; }
+.period { color: var(--muted); font-size: .94rem; margin-bottom: .4rem; }
+.period span { display: inline-block; margin-left: .75rem; }
+.job h3, .role { display: inline; }
+.job h3 { font-size: 1.3rem; }
+.role { font-weight: 500; }
+.role::before { content: "/"; margin-inline: .5rem; color: var(--muted); }
+.job p + p, .personal p { margin-top: .65rem; font-size: 1.06rem; }
+.personal h3 { margin-top: 1.25rem; }
+
+@media screen and (max-width: 36rem) {
+  .role { display: block; margin-top: .25rem; }
+  .role::before { content: none; }
+  .period span { display: block; margin: 0; }
+}
+
+@page { margin: .45in; }
+@media print {
+  :root { line-height: 1.35; }
+  .contact button, .contact .more, h1 span:first-child { display: none; }
+  .profile { position: relative; margin-bottom: 1rem; }
+  .profile h1 { font-size: 3rem; }
+  .profile p, .job p, .personal p { font-size: 1rem; line-height: 1.35; }
+  .lead { margin-top: .65rem; }
+  .contact { position: absolute; right: 0; top: 0; text-align: right; display: block; }
+  .print-only { display: block; text-decoration: none; }
+  .section-title { font-size: 1.55rem; margin: 0 0 .65rem; padding-top: .5rem; }
+  .timeline li { display: grid; grid-template-columns: 12rem 1fr; margin: 0 0 1rem; break-inside: avoid; }
+  .job h3, .personal h3 { font-size: 1.1rem; margin: 0; }
+  .period { margin: 0; font-size: .87rem; }
+  .period span { display: block; margin: 0; }
+  .job p + p, .personal p { margin-top: .15rem; font-size: 1rem; }
+  .personal { display: grid; grid-template-columns: 1fr 1fr; gap: 6%; break-inside: avoid; }
+}

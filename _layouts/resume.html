@@ -1,0 +1,46 @@
+---
+layout: default
+---
+<header class="intro profile">
+  <div>
+    <h1><span>{{ page.title }}</span><span class="print-only">{{ site.title | escape }}</span></h1>
+    <div class="lead">{{ content }}</div>
+  </div>
+  <div class="contact">
+    <button onclick="window.print()">Print / PDF</button>
+    <a class="more" href="{{ page.linkedin }}">LinkedIn ↗</a>
+    <a class="print-only" href="https://{{ page.website }}">{{ page.website }}</a>
+    <a class="print-only" href="{{ page.linkedin }}">{{ page.linkedin | remove: "https://www." }}</a>
+  </div>
+</header>
+
+<section>
+  <h2 class="section-title">Experience</h2>
+  <ol class="timeline" role="list">
+    {% for job in page.experience %}
+    <li>
+      <div class="period">
+        {{ job.dates }}
+        {% if job.location %}<span>{{ job.location | escape }}</span>{% endif %}
+      </div>
+      <div class="job">
+        <h3>{{ job.company | escape }}</h3>
+        <p class="role">{{ job.role | escape }}</p>
+        {% if job.summary %}<p>{{ job.summary | escape }}</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="personal">
+  <section>
+    <h2 class="section-title">Education</h2>
+    <h3>{{ page.education.school }}</h3>
+    <p>{{ page.education.summary | escape }}</p>
+  </section>
+  <section>
+    <h2 class="section-title">Interests</h2>
+    <p>{{ page.interests | escape }}</p>
+  </section>
+</div>

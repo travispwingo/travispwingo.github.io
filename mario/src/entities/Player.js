@@ -98,16 +98,16 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     grow() {
         if (this.isBig) return false;
         this.applySize('big');
-        this.invulnUntil = this.scene.time.now + 800;
+        this.invulnUntil = this.scene.playTime + 800;
         return true;
     }
 
     /** @returns {'shrink'|'death'|'ignored'} what the hit did. */
     takeHit() {
-        if (this.dead || this.scene.time.now < this.invulnUntil) return 'ignored';
+        if (this.dead || this.scene.playTime < this.invulnUntil) return 'ignored';
         if (this.isBig) {
             this.applySize('small');
-            this.invulnUntil = this.scene.time.now + 1500;
+            this.invulnUntil = this.scene.playTime + 1500;
             playSfx(this.scene, 'bump');
             return 'shrink';
         }
@@ -154,7 +154,10 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         // Flash while invulnerable so the state is visible.
         this.setAlpha(time < this.invulnUntil && Math.floor(time / 60) % 2 ? 0.35 : 1);
 
-        const onGround = this.body.blocked.down || this.body.touching.down;
+        // An overlap (for example, picking up a coin in midair) can also set
+        // touching.down. Only a landing actually arrests the fall.
+        const onGround = this.body.blocked.down ||
+            (this.body.touching.down && this.body.velocity.y === 0);
         const running = keys.run.isDown;
         const maxSpeed = running ? PHYSICS.runSpeed : PHYSICS.walkSpeed;
         const accel = PHYSICS.accel * (onGround ? 1 : PHYSICS.airAccelScale);
@@ -187,7 +190,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         // `onGround` would throw the press away on any frame the ground flag
         // happened to be false.
         if (onGround) this.lastGroundedAt = time;
-        if (Phaser.Input.Keyboard.JustDown(keys.jump)) this.jumpBufferedAt = time;
+        if (keys.jump.pressed) this.jumpBufferedAt = time;
 
         const grounded = time - this.lastGroundedAt <= PHYSICS.coyoteMs;
         const wantsJump = time - this.jumpBufferedAt <= PHYSICS.jumpBufferMs;
