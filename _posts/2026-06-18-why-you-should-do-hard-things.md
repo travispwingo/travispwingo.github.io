@@ -5,7 +5,7 @@ title:  "Why You Should Do Hard Things"
 date:   2026-06-18 07:00:00
 ---
 
-![Why You Should Do Hard Things](/assets/images/clearing-overgrown-brush.jpg)
+![A man in work gloves drags a freshly cut tree limb across a clearing beside dense brush.](/assets/images/clearing-overgrown-brush.jpg)
 
 We, as a society, are becoming more and more lazy. The content we consume is shorter, the dopamine hits are harder, and everything (including our own thinking) is being automated away. There's no way this is healthy or positive in the long term, and I've come to realize that there's a secret hack to life that puts you ahead most people without having to do anything special - doing hard things.
 
