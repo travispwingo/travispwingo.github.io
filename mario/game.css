@@ -38,6 +38,7 @@ nav {
 }
 #course { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #999ba5 }
 nav button, nav a { height: 100%; display: grid; align-items: center }
+#display { min-width: 44px }
 nav [hidden] { display: none }
 nav :is(button,a):hover { color: white }
 #full span {
@@ -55,7 +56,6 @@ nav :is(button,a):hover { color: white }
     touch-action: none;
 }
 canvas { image-rendering: pixelated; display: block }
-body.lcd canvas { filter: url(#lcd) }
 footer {
     font-size: clamp(11px, 1.9vw, 13px);
     color: #bcbec6;

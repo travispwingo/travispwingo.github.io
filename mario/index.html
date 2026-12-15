@@ -8,21 +8,6 @@
 <link rel="stylesheet" href="game.css">
 </head>
 <body>
-<!-- A display filter only. The game's textures and rendering pipeline stay intact. -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <filter id="lcd" color-interpolation-filters="sRGB">
-        <feColorMatrix type="matrix" values="
-            .48 .46 .06 0 0
-            .48 .46 .06 0 0
-            .48 .46 .06 0 0
-              0   0   0 1 0"/>
-        <feComponentTransfer>
-            <feFuncR type="discrete" tableValues=".07 .22 .55 .80"/>
-            <feFuncG type="discrete" tableValues=".17 .36 .64 .86"/>
-            <feFuncB type="discrete" tableValues=".14 .26 .36 .54"/>
-        </feComponentTransfer>
-    </filter>
-</svg>
 <main>
     <nav aria-label="Game options">
         <a href="../projects/">← Projects</a>

@@ -2,6 +2,7 @@ import Phaser from '../lib/phaser.esm.min.js';
 
 import { VIEW_W, VIEW_H, PHYSICS } from './config.js';
 import { setupControls } from './controls.js';
+import { setupPalette } from './palette.js';
 import { applyStoredMute, toggleMute, isMuted } from './audio.js';
 import BootScene from './scenes/Boot.js';
 import TitleScene from './scenes/Title.js';
@@ -31,20 +32,9 @@ const game = new Phaser.Game({
 });
 
 setupControls(game);
-const display = document.getElementById('display');
 const sound = document.getElementById('sound');
 const full = document.getElementById('full');
 full.hidden = !document.fullscreenEnabled;
-
-function palette(lcd) {
-    document.body.classList.toggle('lcd', lcd);
-    display.textContent = lcd ? 'Mono' : 'Color';
-    display.setAttribute('aria-pressed', lcd);
-}
-
-let lcd = false;
-try { lcd = localStorage.getItem('mario.palette') === 'lcd'; } catch { /* session only */ }
-palette(lcd);
 
 function refreshSound() {
     sound.textContent = isMuted() ? 'Sound off' : 'Sound on';
@@ -52,6 +42,7 @@ function refreshSound() {
 }
 
 game.events.once('ready', () => {
+    setupPalette(game);
     // Some embedded browser panes load assets but withhold animation frames
     // until focused. Use Phaser's timer loop until the first frame arrives.
     const fallback = window.setTimeout(() => {
@@ -74,11 +65,6 @@ game.events.once('ready', () => {
         if (action === 'mute') {
             game.events.emit('mute-changed', toggleMute(game));
             refreshSound();
-        }
-        if (action === 'display') {
-            lcd = !lcd;
-            palette(lcd);
-            try { localStorage.setItem('mario.palette', lcd ? 'lcd' : 'color'); } catch { /* session only */ }
         }
         if (action === 'full') {
             if (document.fullscreenElement) document.exitFullscreen();
