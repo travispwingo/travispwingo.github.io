@@ -35,6 +35,10 @@ A per-project environment manager for Claude and Codex accounts. Easily manage m
 
 A Mario game you can play right in your browser.
 
+## [Parallax]({{ '/parallax/' | relative_url }})
+
+Pilot a ship through four star systems and pick up the trail of a missing expedition. Built with Three.js.
+
 ## Mine Cart Mayhem
 
 Work in progress.

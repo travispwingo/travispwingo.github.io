@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#030609">
+  <title>Parallax — Travis Wingo</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./flight.css">
+  <link rel="modulepreload" href="./lib/three.module.min.js">
+</head>
+<body>
+  <canvas id="space" aria-label="Space flight. Drag to steer, W and S to change speed, Shift to boost."></canvas>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+    <symbol id="collapse" viewBox="0 0 24 24"><path d="M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6l-5 4zm13 0 5 5m0-5-5 5"/></symbol>
+    <symbol id="audio" viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6l-5 4zm13-1q3 3 0 6m3-9q6 6 0 12"/></symbol>
+    <symbol id="keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="scan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 0 0 0 8m8 0a6 6 0 0 0 0-8M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14"/></symbol>
+    <symbol id="jump" viewBox="0 0 24 24"><path d="m3 5 5 7-5 7m6-14 5 7-5 7m6-14 5 7-5 7" stroke-width="2.3"/></symbol>
+  </svg>
+  <div id="hud">
+    <header>
+      <a href="../projects/" aria-label="Parallax, back to Projects" title="Back to Projects">
+        <svg class="logo" viewBox="0 0 40 36"><path fill="#ffac55" d="M0 33 18 2h7L7 33z"/><path fill="currentColor" d="m11 33 15.8-27L40 33h-7.4L26 19.5 22 26h4l3.4 7z"/></svg>
+        <span>Parallax</span>
+      </a>
+      <div id="heading" aria-hidden="true"><div id="scale"></div><b>000°</b></div>
+      <nav aria-label="Flight options">
+        <button id="sound" title="Enable sound" aria-label="Enable sound" aria-pressed="false"><svg><use href="#mute"/></svg></button>
+        <button id="screen" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#expand"/></svg></button>
+        <button id="help" aria-label="Controls"><svg><use href="#keyboard"/></svg><span>Controls</span></button>
+        <a class="exit" href="../projects/" aria-label="Back to Projects" title="Back to Projects"><svg><use href="#cross"/></svg></a>
+      </nav>
+    </header>
+    <div id="reticle" aria-hidden="true"><i></i></div>
+    <button id="home" hidden title="Face the destination">Recenter <kbd>R</kbd></button>
+    <div id="pulse"></div>
+    <div id="note" role="status"></div>
+    <div id="mission" hidden>Fly through the gate <span>·</span> Hold boost</div>
+    <aside id="log" hidden>
+      <button class="close" aria-label="Close scan"><svg><use href="#cross"/></svg></button>
+      <small></small><h2></h2><p></p>
+      <button class="rescue" hidden>Open rescue gate</button>
+    </aside>
+    <footer>
+      <section id="location" aria-live="polite">
+        <small><i></i>Sector <span id="sector">01</span> <em>/ 04</em></small>
+        <h1>Acheron</h1>
+        <div id="type">Supermassive black hole</div>
+      </section>
+      <div id="actions">
+        <button id="survey"><svg><use href="#scan"/></svg>Scan <kbd>F</kbd></button>
+        <button id="drive"><svg><use href="#jump"/></svg>Jump drive <kbd>J</kbd></button>
+      </div>
+      <section id="speed">
+        <small id="state">Cruise</small>
+        <div><span id="velocity">240</span> km/s</div>
+        <input id="throttle" type="range" min="0" max="1200" step="10" value="240" aria-label="Throttle">
+      </section>
+    </footer>
+    <button id="boost" aria-label="Hold to boost"><svg><use href="#jump"/></svg>Boost</button>
+    <div id="hint">Drag to steer <span>·</span> <b>W S</b> throttle <span>·</span> <b>Shift</b> boost</div>
+  </div>
+  <button id="restore" hidden>Show HUD</button>
+  <dialog id="controls">
+    <button class="close" aria-label="Close controls" autofocus><svg><use href="#cross"/></svg></button>
+    <small>Parallax / Flight manual</small><h2>Controls</h2>
+    <dl>
+      <dt>Steer</dt><dd>Drag or arrow keys</dd>
+      <dt>Turn left / right</dt><dd>A / D</dd>
+      <dt>Throttle</dt><dd>W / S or speed bar</dd>
+      <dt>Boost</dt><dd>Hold Shift</dd>
+      <dt>Full stop</dt><dd>Space</dd>
+      <dt>Face destination</dt><dd>R</dd>
+      <dt>Scan sector</dt><dd>F</dd>
+      <dt>Jump drive</dt><dd>J</dd>
+      <dt>Change camera</dt><dd><button id="camera">V · Chase</button></dd>
+      <dt>Hide instruments</dt><dd><button id="hide">H · Hide HUD</button></dd>
+      <dt>Controls / close</dt><dd>? / Esc</dd>
+    </dl>
+    <p>Scan each of the four sectors to piece together a lost expedition’s last transmission.</p>
+    <a href="../projects/">← Back to Projects</a>
+  </dialog>
+  <dialog id="map">
+    <button class="close" aria-label="Close jump drive" autofocus><svg><use href="#cross"/></svg></button>
+    <small>Jump drive</small><h2>Choose a destination</h2>
+    <div id="destinations"></div>
+    <button class="rescue" hidden>Open rescue gate</button>
+    <p id="progress"></p>
+  </dialog>
+  <div id="loading" role="status">Initializing flight systems…</div>
+  <noscript>Enable JavaScript to fly. <a href="../projects/">Back to Projects</a></noscript>
+  <script type="module" src="./flight.js"></script>
+</body>
+</html>

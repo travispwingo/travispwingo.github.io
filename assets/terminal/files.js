@@ -92,6 +92,7 @@ export async function loadSite() {
     }
   }
   add('/mario/', 'Browser game', base + 'mario/', 'Play with open /mario. Move with the arrow keys, jump with Z and run with X.');
+  add('/parallax/', 'Parallax', base + 'parallax/', 'Fly with open /parallax. Drag to steer, F to scan and J to jump.');
   add('/feed.xml', 'RSS feed', base + 'feed.xml', posts.map(p => p.title + '\n' + new URL(p.url, location.origin)).join('\n\n'));
   return entries;
 }
