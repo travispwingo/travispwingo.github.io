@@ -1,10 +1,61 @@
 ---
 layout: default
 ---
+{% assign total = page.projects.size %}
+{% assign cursor = 0.0 %}
+{% capture pie_stops %}{% for cat in page.categories %}{% assign count = page.projects | where: "category", cat.slug | size %}{% assign next = cursor | plus: count %}{% assign start_pct = cursor | times: 100.0 | divided_by: total %}{% assign end_pct = next | times: 100.0 | divided_by: total %}var(--cat-{{ cat.slug }}) {{ start_pct }}% {{ end_pct }}%{% unless forloop.last %}, {% endunless %}{% assign cursor = next %}{% endfor %}{% endcapture %}
+
 <header class="intro">
   <h1>{{ page.title | escape }}</h1>
   <p class="lead">{{ page.description | smartify }}</p>
 </header>
-<div class="project-list">
-  {{ content }}
+
+{% if total > 0 %}
+<section class="project-overview" aria-label="Projects by category">
+  <div class="project-pie" style="background: conic-gradient({{ pie_stops | strip }});" aria-hidden="true"></div>
+  <div class="project-legend-wrap">
+    <ul class="project-legend" role="list">
+      {% for cat in page.categories %}
+        {% assign count = page.projects | where: "category", cat.slug | size %}
+        {% assign pct = count | times: 100.0 | divided_by: total | round %}
+        <li data-category="{{ cat.slug }}" data-name="{{ cat.name | escape }}" data-count="{{ count }}" data-pct="{{ pct }}">
+          <span class="swatch swatch-{{ cat.slug }}" aria-hidden="true"></span><span class="legend-name">{{ cat.name | escape }}</span> <span class="legend-stat">{{ count }} ({{ pct }}%)</span>
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="project-filter-status" role="status" hidden></p>
+  </div>
+</section>
+{% endif %}
+
+<div class="project-list project-timeline">
+  {% assign prev_year = nil %}
+  {% for project in page.projects %}
+    {% assign cat = page.categories | where: "slug", project.category | first %}
+    {% assign classes = "project" %}
+    {% if forloop.first %}{% assign classes = classes | append: " is-first" %}{% endif %}
+    {% if forloop.last %}{% assign classes = classes | append: " is-last" %}{% endif %}
+    {% if project.year == prev_year %}{% assign classes = classes | append: " same-year" %}{% endif %}
+    <article class="{{ classes }}" data-category="{{ project.category }}" data-year="{{ project.year }}">
+      <h2 id="{{ project.id }}">
+        {%- if project.url -%}
+          <a href="{{ project.url }}">{{ project.name | escape }}</a>
+        {%- elsif project.path -%}
+          <a href="{{ project.path | relative_url }}">{{ project.name | escape }}</a>
+        {%- else -%}
+          {{ project.name | escape }}
+        {%- endif -%}
+      </h2>
+      {% if project.year %}
+      <p class="project-year"><time datetime="{{ project.year }}">{{ project.year }}</time></p>
+      {% endif %}
+      {% if cat %}
+      <p class="project-tag"><span class="tag tag-{{ cat.slug }}">{{ cat.name | escape }}</span></p>
+      {% endif %}
+      {{ project.summary | markdownify }}
+    </article>
+    {% assign prev_year = project.year %}
+  {% endfor %}
 </div>
+
+<script src="{{ '/assets/projects.js' | relative_url }}" defer></script>
