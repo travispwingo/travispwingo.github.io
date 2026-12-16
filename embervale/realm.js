@@ -53,6 +53,12 @@ export function random(seed) {
     return n / 4294967296;
   };
 }
+export function roadDistance(x, z, zone = zoneAt(x, z)) {
+  return Math.min(
+    Math.abs(x - zone.x - 2.1 * Math.sin(z * 0.07)),
+    Math.abs(z - zone.z - 2.25 * Math.sin(x * 0.1)),
+  );
+}
 export function landscape(seed) {
   const p = (seed % 1024) * 0.014;
   return (x, z) => {
@@ -63,9 +69,17 @@ export function landscape(seed) {
       Math.sin((x + z) * 0.112 + p) * 1.4 +
       Math.sin(z * 0.175 - x * 0.06) * 0.52;
     const river = Math.hypot(x - zone.x - 25, z - zone.z - 3);
-    const ramp = clamp((d - 20) / 48, 0, 1);
+    const ramp = clamp((d - 20) / 45, 0, 1);
+    // Flatten the town square, then ease into wheel-worn lanes. The same
+    // height field drives the mesh, foot placement and ray-marched clicks.
+    const verge = clamp((roadDistance(x, z, zone) - 0.48) / 3.56, 0, 1);
+    const road = 1 - verge * verge * (3 - 2 * verge);
+    const track = road * clamp((d - 9) / 10, 0, 1) * clamp((river - 9) / 5, 0, 1);
+    const knolls = 0.51 * Math.sin(x * 0.234 + p) * Math.sin(z * 0.208 - p) + 0.21 * Math.sin((x + z) * 0.33);
     return (
-      hills * ramp * ramp * (3 - 2 * ramp) * clamp((river - 10) / 8, 0, 1) - Math.max(0, 1 - river / 9) * 2.1
+      (hills * 1.21 + knolls * verge) * ramp * ramp * (3 - 2 * ramp) * clamp((river - 10) / 8, 0, 1) -
+      Math.max(0, 1 - river / 9) * 2.1 -
+      track * (0.26 + 0.052 * Math.cos((x + z) * 0.61))
     );
   };
 }

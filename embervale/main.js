@@ -72,12 +72,7 @@ async function enter(p, replacing) {
   $('#enter').disabled = true;
   $('#enter').textContent = 'Entering…';
   try {
-    const [{ play }] = await Promise.all([
-      import('./game.js'),
-      $('#materials').decode(),
-      $('#horizon').decode(),
-      $('#moonrise').decode(),
-    ]);
+    const { play } = await import('./game.js');
     // Keep the live game paused and exportable until the handoff is safe.
     if (game && !game.save()) return game.warn(saveWarning(game.hero));
     const saved = store(p, { replacing });

@@ -54,28 +54,66 @@ async function run(browser) {
   if (!offline) {
     const consistent = await page.evaluate(async () => {
       const { scenery } = await import('./terrain.js');
-      const { landscape } = await import('./realm.js');
-      const { Scene, Texture } = await import('./lib/three.module.min.js');
+      const { landscape, zones } = await import('./realm.js');
+      const { Scene, Texture, PerspectiveCamera, Vector3 } = await import('./lib/three.module.min.js');
       window.releasedAtlases = new Set();
+      window.releasedSurfaces = new Set();
       const dispose = Texture.prototype.dispose;
       Texture.prototype.dispose = function () {
         if (this.image?.id === 'materials') window.releasedAtlases.add(this.uuid);
+        if (this.name === 'Embervale portraits' || this.name === 'Embervale relief')
+          window.releasedSurfaces.add(this.uuid);
         return dispose.call(this);
       };
       function placements(seed) {
         const scene = new Scene();
-        scenery(scene, seed, landscape(seed));
-        return scene.children.filter((o) => o.isInstancedMesh).map((o) => o.instanceMatrix.array);
+        const update = scenery(scene, seed, landscape(seed));
+        const matrices = scene.children.filter((o) => o.isInstancedMesh).map((o) => o.instanceMatrix.array);
+        return { scene, update, matrices };
       }
-      const cold = placements(1234);
-      const warm = placements(1234);
-      return (
+      const { matrices: cold } = placements(1234);
+      const { matrices: warm, scene, update } = placements(1234);
+      const identical =
         cold.length > 0 &&
         cold.length === warm.length &&
-        cold.every((a, i) => a.length === warm[i].length && a.every((value, j) => value === warm[i][j]))
-      );
+        cold.every((a, i) => a.length === warm[i].length && a.every((v, j) => v === warm[i][j]));
+      // Exercise the same camera, game clock and sky update used by the renderer.
+      const camera = new PerspectiveCamera(56, 1, 0.12, 310);
+      const sun = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
+      const fill = scene.children.find((o) => o.isDirectionalLight && !o.castShadow);
+      function sample({ x, z }, time, night, yaw = 0) {
+        camera.position.set(x, 3, z + 8);
+        camera.updateMatrixWorld();
+        update(camera, new Vector3(x, 0, z), yaw, { time, night });
+        return scene.userData.terrain.sky.material.uniforms.night.value;
+      }
+      const colors = zones.map((zone, i) => {
+        sample(zone, i, false);
+        if (!Number.isFinite(scene.fog.density) || scene.fog.density <= 0)
+          throw Error('Invalid fog in ' + zone.name);
+        return scene.fog.color.getHex();
+      });
+      sample(zones[0], 6, false);
+      const day = sun.color.getHex(),
+        start = fill.position.x;
+      const dusk = sample(zones[0], 6.05, true, Math.PI / 2);
+      const night = sample(zones[0], 7, true, Math.PI / 2);
+      return {
+        identical,
+        regions: new Set(colors).size,
+        day,
+        dusk,
+        night,
+        turned: fill.position.x !== start,
+      };
     });
-    assert(consistent, 'Prop caching changed seeded instance positions');
+    assert(consistent.identical, 'Prop caching changed seeded instance positions');
+    assert.equal(consistent.regions, 6);
+    assert.equal(consistent.day, 0xffcf87);
+    assert(consistent.dusk > 0 && consistent.dusk < 1);
+    assert.equal(consistent.night, 1);
+    assert(consistent.turned);
+    console.log('Seeded scenery, regional fog, dusk transition and camera fill passed');
   }
   await shot('creator');
   await page.getByText('Wood Elf', { exact: true }).click();
@@ -179,8 +217,14 @@ async function run(browser) {
   await click('Return to Main Menu');
   await page.waitForSelector('#heroes');
   assert(await page.locator('#play').isHidden());
-  if (!offline)
+  if (!offline) {
     assert.equal(await page.evaluate(() => releasedAtlases.size), 2, 'terrain and model textures');
+    assert.equal(
+      await page.evaluate(() => releasedSurfaces.size),
+      3,
+      'portrait and both bump/roughness maps',
+    );
+  }
   await page.click('#create');
   await page.getByText('Dwarf', { exact: true }).click();
   await page.getByText('Cleric', { exact: true }).click();
@@ -195,12 +239,18 @@ async function run(browser) {
   await key('Escape');
   await click('Return to Main Menu');
   await page.waitForSelector('#heroes');
-  if (!offline)
+  if (!offline) {
     assert.equal(
       await page.evaluate(() => releasedAtlases.size),
       4,
       'fresh textures released on second switch',
     );
+    assert.equal(
+      await page.evaluate(() => releasedSurfaces.size),
+      6,
+      'fresh portrait and relief maps released',
+    );
+  }
   await page.reload();
   await page.waitForSelector('#heroes');
   assert.equal(await page.locator('#heroes > div button').count(), 2);

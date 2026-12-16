@@ -1,15 +1,26 @@
 import * as T from './lib/three.module.min.js';
 import { prop } from './models.js';
-import { texture } from './paint.js';
+
 import { zones } from './realm.js';
 
 // One animated fire and local light follow the nearest settlement. The surrounding
 // ring of stones and logs stays in each town even at flight distance.
-export function campsite(scene, g) {
-  const { sky, sun, hemi } = scene.userData.terrain;
-  const day = sky.material.uniforms.horizon.value,
-    moon = texture('moonrise');
-  scene.userData.skyTextures = [day, moon];
+export function campsite(scene, g, emit) {
+  const { sky } = scene.userData.terrain;
+  const sources = scene.userData.terrain.lights.map(([x, y, z]) => ({ x, y, z, tint: 0xff9231 }));
+  for (const e of g.entities)
+    if (e.kind === 'shrine' || e.kind === 'beacon') {
+      sources.push({
+        x: e.x,
+        y: g.height(e.x, e.z) + 2.36,
+        z: e.z,
+        tint: e.kind === 'beacon' ? 0xffb13f : 0x73eafa,
+        entity: e,
+      });
+    }
+  // A fixed-size light pool avoids recompiling materials as landmarks change.
+  const local = [new T.PointLight(0xff9636, 0, 9, 1.74), new T.PointLight(0xff9636, 0, 9, 1.74)];
+  scene.add(...local);
   const fire = new T.Group();
   const flameLight = new T.PointLight(0xff8428, 32, 13, 1.8);
   flameLight.position.y = 1.53;
@@ -43,7 +54,7 @@ export function campsite(scene, g) {
     return pit.position;
   });
   const flames = new T.InstancedMesh(
-    new T.ConeGeometry(0.5, 1, 9),
+    flameShape(),
     new T.MeshBasicMaterial({
       opacity: 0.75,
       transparent: true,
@@ -56,36 +67,53 @@ export function campsite(scene, g) {
     color = new T.Color();
   flames.frustumCulled = false;
   fire.add(flames);
-  const halo = new T.Sprite(
-    new T.SpriteMaterial({
-      map: glow(),
-      color: 0xff6c15,
-      transparent: true,
-      blending: T.AdditiveBlending,
-      depthWrite: false,
-    }),
-  );
-  halo.position.y = 1;
-  fire.add(halo);
-  let night;
-  return (t) => {
-    if (night !== g.night) {
-      night = g.night;
-      sky.material.uniforms.horizon.value = night ? moon : day;
-      sky.material.uniforms.night.value = Number(night);
-      scene.fog.color.setHex(night ? 0x233e83 : 0xffd6ac);
-      scene.fog.density = night ? 0.014 : 0.0089;
-      hemi.color.setHex(night ? 0x89aeff : 0xfff1ed);
-      hemi.groundColor.setHex(night ? 0x6659b2 : 0x9791d1);
-      hemi.intensity = night ? 0.91 : 1.62;
-      sun.color.setHex(night ? 0x95b9ff : 0xffdfa8);
-      sun.intensity = night ? 1.61 : 2.89;
-    }
+  return (t, particle) => {
+    const dusk = sky.material.uniforms.night.value;
     fire.position.copy(locations[g.zone.id]);
     const flicker = Math.sin(t * 7) * 0.068 + Math.sin(t * 14) * 0.043;
-    flameLight.intensity = (night ? 54 : 22) * (1 + flicker);
-    halo.scale.setScalar(4.6 + flicker);
-    halo.material.opacity = night ? 0.68 : 0.33;
+    flameLight.intensity = (11 + 35 * dusk) * (1 + flicker);
+    emit(
+      fire.position.x,
+      fire.position.y + 0.81,
+      fire.position.z,
+      3.1,
+      0xff721b,
+      0.79 + 0.57 * dusk + flicker,
+    );
+    let first, second;
+    for (const s of sources) {
+      if (s.entity && !g.live(s.entity)) continue;
+      const { x, y, z, tint } = s;
+      s.distance = (x - g.p.x) ** 2 + (z - g.p.z) ** 2;
+      if (s.distance > 42 * 42) continue;
+      const phase = t * 3.47 + x + z;
+      s.pulse = 0.95 + 0.06 * Math.cos(phase) + 0.05 * Math.cos(phase * 2.8);
+      emit(x, y, z, s.entity ? 2.68 : 1.86, tint, s.pulse * (0.21 + 0.47 * dusk));
+      if (s.distance > 23 * 23) continue;
+      for (let i = 0; i < 7; i++) {
+        const u = (i * 0.427 + t * 0.44) % 1;
+        particle(
+          x + 0.26 * Math.sin(i * 5 + phase * 0.42),
+          y + 0.19 + u * 1.25,
+          z + 0.27 * Math.cos(i * 3.74 + u),
+          Math.sin(u * Math.PI) * 0.032,
+          tint,
+        );
+      }
+      if (!first || s.distance < first.distance) {
+        second = first;
+        first = s;
+      } else if (!second || s.distance < second.distance) second = s;
+    }
+    for (let i = 0; i < local.length; i++) {
+      const s = i === 0 ? first : second,
+        lamp = local[i];
+      lamp.intensity = s ? s.pulse * (4 + 10 * dusk) * Math.min(1, (529 - s.distance) / 260) : 0;
+      if (s) {
+        lamp.position.set(s.x, s.y - 0.37, s.z + 0.25);
+        lamp.color.setHex(s.tint);
+      }
+    }
     for (let i = 0; i < flames.count; i++) {
       const spark = i >= 14,
         phase = (i * 0.789 + t * (spark ? 0.64 : 1.43)) % 1;
@@ -107,15 +135,24 @@ export function campsite(scene, g) {
     flames.instanceColor.needsUpdate = true;
   };
 }
-function glow() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const c = canvas.getContext('2d'),
-    radial = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-  radial.addColorStop(0, '#fff');
-  radial.addColorStop(0.37, '#ffffff4a');
-  radial.addColorStop(1, '#ffffff00');
-  c.fillStyle = radial;
-  c.fillRect(0, 0, 128, 128);
-  return new T.CanvasTexture(canvas);
+function flameShape() {
+  const points = [
+    [0.04, -0.5],
+    [0.31, -0.39],
+    [0.38, -0.22],
+    [0.32, -0.07],
+    [0.18, 0.16],
+    [0.061, 0.33],
+    [0.002, 0.5],
+  ];
+  const g = new T.LatheGeometry(
+    points.map((q) => new T.Vector2(...q)),
+    6,
+  );
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    p.setX(i, p.getX(i) + 0.11 * Math.sin(y * 8) + y * 0.28);
+  }
+  return g;
 }
