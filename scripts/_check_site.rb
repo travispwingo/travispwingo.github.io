@@ -14,7 +14,7 @@ Dir.mktmpdir("traviswingo-site") do |destination|
   abort "Expected a Read more link for each post" unless read_more == site.posts.docs.reverse.map(&:url)
   projects = File.read(File.join(destination, "projects/index.html"))
   abort "Missing Mario link" unless projects.include?('href="/mario/"')
-  abort "Missing Parallax link" unless projects.include?('href="/parallax/"')
+  abort "Missing Embervale link" unless projects.include?('href="/embervale/"')
   pages = %w[index.html projects/index.html resume/index.html hacker-news/index.html 404.html]
   terminal = JSON.parse(File.read(File.join(destination, "assets/terminal/index.json")))
   abort "Terminal posts out of sync" unless terminal.fetch("posts").map { |p| p["url"] } == read_more
@@ -58,8 +58,8 @@ Dir.mktmpdir("traviswingo-subpath") do |destination|
   game = File.read(File.join(destination, "mario/index.html"))
   link = game[/href="([^"]+)"[^>]*>← Projects/, 1]
   abort "Game link lost the base URL" unless link && URI.join("https://example.org/subdir/mario/", link).path == "/subdir/projects/"
-  flight = File.read(File.join(destination, "parallax/index.html"))
-  abort "Parallax link lost the base URL" unless flight.include?('href="../projects/"') &&
-    File.read(File.join(destination, "projects/index.html")).include?('href="/subdir/parallax/"')
+  realm = File.read(File.join(destination, "embervale/index.html"))
+  abort "Embervale link lost the base URL" unless realm.include?('href="../projects/"') &&
+    File.read(File.join(destination, "projects/index.html")).include?('href="/subdir/embervale/"')
   puts "Checked the no-archive fallback and game navigation under /subdir."
 end

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#10121c">
+<title>Embervale · A fantasy adventure</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="icon" href="./crest.svg">
+<link rel="modulepreload" href="./lib/three.module.min.js">
+</head>
+<body>
+<img hidden id="materials" src="./art/materials.webp" alt="">
+<img hidden id="moonrise" src="./art/moonrise.webp" alt="">
+<img hidden id="horizon" src="./art/horizon.webp" alt="">
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<filter id="cutout" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="2.5" intercept="-1.3"/></feComponentTransfer></filter>
+<symbol id="dice" viewBox="0 0 24 24"><g transform="rotate(25 12 12)"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" fill="none" stroke-width="1.6"/><g fill="currentColor"><circle cx="8" cy="8" r="1.5"/><circle cx="16" cy="16" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="16" cy="8" r="1.5"/><circle cx="8" cy="16" r="1.5"/></g></g></symbol>
+</defs></svg>
+<input hidden id="file" type="file" accept=".json,application/json">
+<main id="creator">
+<div id="glints"></div>
+<nav><a href="../projects/">‹ &nbsp; Projects</a><div><button id="roster" hidden>Heroes</button><button class="import"><svg viewBox="0 0 24 24"><path d="M4 14v6h16v-6m-8 2V3m-5 5 5-5 5 5" stroke="currentColor" fill="none" stroke-width="2"/></svg>Import Save</button></div></nav>
+<div id="brand"><h1>Embervale</h1><div class="rule"><i></i><span id="mode">Create Character</span><i></i></div></div>
+<div id="figure" aria-hidden="true"></div>
+<section id="races" class="choices"><h2 class="rule"><i></i>Race<i></i></h2><div></div></section>
+<section id="classes" class="choices"><h2 class="rule"><i></i>Class<i></i></h2><div></div></section>
+<section id="heroes" class="choices" hidden>
+<h2 class="rule"><i></i>Heroes<i></i></h2><div></div>
+<button id="create">+ Create Character</button>
+</section>
+<section id="journey" class="choices" hidden>
+<h2 class="rule"><i></i>Journey<i></i></h2><div class="metal"></div>
+</section>
+<form id="start">
+<div id="chosen" hidden></div>
+<label for="name">Character Name</label>
+<div class="nameplate"><input id="name" placeholder="Enter a name" autocomplete="off" maxlength="16" required minlength="2" spellcheck="false"><button type="button" id="random" title="Random name" aria-label="Random name"><svg><use href="#dice"/></svg></button></div>
+<button id="enter" class="primary">Enter World</button>
+</form>
+</main>
+<section id="play" hidden>
+<canvas id="view" aria-label="Embervale world"></canvas>
+<div id="tags"></div>
+<button id="unit" data-panel="Character"><span id="portrait"></span><strong id="level"></strong><span id="info"><b></b><span class="bar" id="health"></span><span class="bar" id="mana"></span></span></button>
+<div id="target" hidden><b></b><span class="bar"></span></div>
+<button id="mapButton" data-panel="World map" aria-label="World map"><span id="region"></span><canvas id="mini" width="260" height="260"></canvas><strong>N</strong><small>M</small></button>
+<button id="pause" aria-label="Pause" data-panel="Game menu">☰</button>
+<div id="zoneTitle"></div>
+<button id="tracker" data-panel="Quests"></button>
+<form id="chat" autocomplete="off">
+<div id="stream" role="log" aria-label="Local chat"></div>
+<input type="text" id="speech" aria-label="Chat" maxlength="180" placeholder="Chat · /help" enterkeyhint="send" autocapitalize="off">
+</form>
+<div id="context"><button id="interact" hidden></button><div id="guidance"></div></div>
+<div id="stick"><i></i></div>
+<button id="jump" aria-label="Jump">↑</button>
+<div id="dock"><div id="actions"></div><div id="tools"></div></div>
+<div class="bar" id="experience"></div>
+</section>
+<dialog id="panel"><button id="close" aria-label="Close">×</button><h2></h2><div id="content"></div></dialog>
+<div id="notice" role="status"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

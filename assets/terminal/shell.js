@@ -109,7 +109,7 @@ export class Shell {
 
   file(input) {
     const path = this.path(input);
-    const shortcuts = { '/blog': '/posts', '/hn': '/hacker-news', '/home': '/', '/projects/mario': '/mario', '/projects/parallax': '/parallax' };
+    const shortcuts = { '/blog': '/posts', '/hn': '/hacker-news', '/home': '/', '/projects/mario': '/mario', '/projects/embervale': '/embervale' };
     const file = this.entries.get(shortcuts[path] || path) ||
       this.entries.get(path + '.md') || this.entries.get(path + '.txt') ||
       this.entries.get(path.replace(/\.(?:txt|md|html)$/, '')) ||
@@ -267,7 +267,7 @@ export class Shell {
         const term = fold(needle);
         const recursive = search || /[rR]/.test(flags);
         let targets;
-        if (search) targets = this.all.filter(f => !f.dir || f.path === '/mario' || f.path === '/parallax');
+        if (search) targets = this.all.filter(f => !f.dir || f.path === '/mario' || f.path === '/embervale');
         else if (input !== undefined && !paths.length) targets = [{ text: input, path: '-' }];
         else {
           need(paths.length || recursive);

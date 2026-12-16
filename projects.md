@@ -35,9 +35,9 @@ A per-project environment manager for Claude and Codex accounts. Easily manage m
 
 A Mario game you can play right in your browser.
 
-## [Parallax]({{ '/parallax/' | relative_url }})
+## [Embervale]({{ '/embervale/' | relative_url }})
 
-Pilot a ship through four star systems and pick up the trail of a missing expedition. Built with Three.js.
+Explore a fantasy world, take on quests, and bring your character back with a save file. Built with Three.js.
 
 ## Mine Cart Mayhem
 
