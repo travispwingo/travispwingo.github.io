@@ -2,6 +2,7 @@ import { races, classes, zoneAt, xpFor } from './realm.js';
 import { validName, newHero, roster, store, upload, saveWarning, saveConflict } from './save.js';
 import { $, icon, face, message, openPanel, action, closePanel } from './ui.js';
 import { unlock, sound } from './audio.js';
+import { lowerCurtain, liftCurtain } from './crossing.js';
 
 document.addEventListener(
   'click',
@@ -66,13 +67,39 @@ $('#start').onsubmit = (e) => {
   }
   enter(newHero(name, race, job));
 };
+// The first touch of this page means that somebody wants to play. The world's code and paintings are fetched then,
+// and the paint for everybody's clothes is mixed while the hero is being chosen.
+let gathering;
+function gather() {
+  gathering ??= Promise.all([import('./game.js'), import('./gallery.js'), import('./wardrobe.js')]).then(
+    async ([{ play }, { openGallery }, { fillWardrobe }]) => {
+      await openGallery();
+      return { play, fillWardrobe };
+    },
+  );
+  // Whatever failed can be tried again.
+  gathering.catch(() => (gathering = null));
+  return gathering;
+}
+for (const sign of ['pointerdown', 'keydown', 'focusin'])
+  $('#creator').addEventListener(
+    sign,
+    () =>
+      gather()
+        .then(({ fillWardrobe }) => fillWardrobe(6))
+        .catch(() => {}),
+    { once: true },
+  );
 async function enter(p, replacing) {
   if ($('#enter').disabled) return;
   unlock();
   $('#enter').disabled = true;
   $('#enter').textContent = 'Entering…';
+  // Paintings that are still downloading should not leave the player looking at a button.
+  const patience = game ? 0 : setTimeout(() => lowerCurtain(zoneAt(p.x, p.z), p.race), 250);
   try {
-    const { play } = await import('./game.js');
+    const { play, fillWardrobe } = await gather();
+    await fillWardrobe();
     // Keep the live game paused and exportable until the handoff is safe.
     if (game && !game.save()) return game.warn(saveWarning(game.hero));
     const saved = store(p, { replacing });
@@ -88,11 +115,14 @@ async function enter(p, replacing) {
       return game.warn('Import cancelled. Storage unavailable. Your current session is still open.');
     }
     closePanel();
+    await lowerCurtain(zoneAt(p.x, p.z), p.race);
     game?.stop();
     game = null;
     game = play(p, { leave, chooseFile });
     $('#creator').hidden = true;
+    $('#play').classList.add('arriving');
     $('#play').hidden = false;
+    await game.ready;
     if (!saved) message(saveWarning(p));
   } catch (error) {
     console.error(error);
@@ -101,6 +131,9 @@ async function enter(p, replacing) {
     $('#creator').hidden = false;
     message('The world could not load. Check WebGL 2 support and reload.');
   } finally {
+    clearTimeout(patience);
+    $('#play').classList.remove('arriving');
+    liftCurtain();
     $('#enter').disabled = false;
     $('#enter').textContent = 'Enter World';
   }

@@ -1,12 +1,16 @@
 import { chat } from './chat.js';
 import { Realm, direction } from './simulation.js';
-import { classes, stats, xpFor, dist, clamp } from './realm.js';
+import { dist } from './realm.js';
 import { store, saveWarning } from './save.js';
 import { viewport } from './view.js';
 import { menus } from './panels.js';
 import { cartography } from './map.js';
-import { $, icon, face, message } from './ui.js';
+import { heads } from './hud.js';
+import { studio } from './studio.js';
+import { dress } from './trim.js';
+import { $, message } from './ui.js';
 import { ambience, sound } from './audio.js';
+import { lowerCurtain, liftCurtain } from './crossing.js';
 
 export function play(p, api) {
   const abort = new AbortController(),
@@ -19,15 +23,26 @@ export function play(p, api) {
     warned = !ok;
     return ok;
   }
-  const g = new Realm(p, { say: message, sound, save, talk: (e) => menu.talk(e) });
+  const g = new Realm(p, {
+    // Finished quests, new levels and feats get a banner of their own.
+    say: (text) => message(/^(Quest complete|Level \d|Feat earned)/.test(text) ? '' : text),
+    sound,
+    save,
+    talk: (e) => menu.talk(e),
+    portal: (e) => menu.portal(e),
+    loot: (e) => frames.openLoot(e, cursor),
+  });
   g.snapshot = () => (g.flight ? { ...p, ...g.flight.end } : p);
-  g.night = false;
   try {
-    g.night = localStorage.getItem('embervale.night') === 'true';
+    // The older two-way switch still counts as a preference for night.
+    const old = localStorage.getItem('embervale.night') === 'true' ? 'night' : 'auto';
+    g.clock = localStorage.getItem('embervale.time') || old;
   } catch {}
+  dress();
   const view = viewport(g, signal),
     draw = cartography(g),
-    menu = menus(g, api, draw);
+    faces = studio(),
+    menu = menus(g, api, { map: draw, studio: faces });
   const canvas = $('#view'),
     panel = $('#panel'),
     keys = new Set();
@@ -41,41 +56,22 @@ export function play(p, api) {
     nextDraw = 0,
     nextSave = 3,
     zoneId = -1,
-    lastText = '';
-  const job = classes[p.job];
-  $('#portrait').innerHTML = face(p.race);
-  $('#info b').textContent = p.name;
-  $('#actions').replaceChildren();
-  $('#tools').replaceChildren();
-  function add(parent, name, n, key, fn) {
-    const b = document.createElement('button');
-    b.title = name + ' (' + key + ')';
-    b.setAttribute('aria-label', name);
-    b.innerHTML = icon(n) + '<kbd>' + key + '</kbd><em></em>';
-    b.onclick = fn;
-    $(parent).append(b);
-    return b;
-  }
-  function cast(i) {
-    g.cast(i);
+    delve = g.dungeon,
+    // Time stands still behind the painted curtain until the new surroundings are drawing smoothly.
+    arriving = { calm: 0, frames: 0, since: performance.now() },
+    arrived,
+    cursor = null;
+  function cast(id) {
+    g.use(id);
     hud();
   }
+  const slots = [...g.spells.map((a) => a.id), 'potion', 'mana', 'mount', 'fish', 'hearth'];
+  const keycaps = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'R', 'G', 'H'];
+  const frames = heads(g, { studio: faces, menu, cast });
+  Object.assign(g.events, frames.events);
   function interact() {
-    g.interact();
+    if (!frames.loot('f')) g.interact();
     hud();
-  }
-  const actions = [job[2], job[3], 'Mend', 'Health potion', 'Mount', 'Fish', 'Hearthstone'].map((name, i) =>
-    add('#actions', name, [job[4], job[5], 6, 10, 8, 9, 11][i], ['1', '2', '3', '4', 'R', 'G', 'H'][i], () =>
-      cast(i),
-    ),
-  );
-  for (const [name, n, key] of [
-    ['Character', 14, 'C'],
-    ['Bag', 12, 'B'],
-    ['Quests', 13, 'L'],
-    ['Pets', 7, 'P'],
-  ]) {
-    if (name !== 'Pets' || p.job === 1) add('#tools', name, n, key, () => menu.show(name));
   }
   for (const btn of document.querySelectorAll('[data-panel]'))
     btn.onclick = () => menu.show(btn.dataset.panel);
@@ -94,10 +90,30 @@ export function play(p, api) {
   const conversation = chat(g, menu, on, release);
   on(panel, 'close', release);
   on(window, 'blur', release);
+  const windows = {
+    m: 'World map',
+    c: 'Character',
+    l: 'Quests',
+    b: 'Bag',
+    k: 'Spells',
+    n: 'Talents',
+    o: 'Party',
+    j: 'Crafting',
+    escape: 'Game menu',
+    p: p.job === 1 ? 'Pets' : null,
+    '?': 'Controls',
+  };
   on(window, 'keydown', (e) => {
     if (e.altKey || e.metaKey || e.ctrlKey) return;
-    const key = e.key.toLowerCase();
-    if (panel.open) return;
+    const key = e.key.toLowerCase(),
+      title = windows[key];
+    if (panel.open) {
+      // Turn straight from one window to another. Escape and typing keep their usual meaning.
+      if (!title || key === 'escape' || e.repeat || e.target.matches('input[type=text]')) return;
+      e.preventDefault();
+      menu.key(title);
+      return;
+    }
     if (key === 'enter' || key === '/') {
       e.preventDefault();
       conversation.open(key);
@@ -106,27 +122,29 @@ export function play(p, api) {
     if (key === 'tab' || key === ' ' || key.startsWith('arrow') || key === 'escape') e.preventDefault();
     if (e.repeat) return;
     keys.add(key);
-    const title = {
-      m: 'World map',
-      c: 'Character',
-      l: 'Quests',
-      b: 'Bag',
-      escape: 'Game menu',
-      p: p.job === 1 ? 'Pets' : null,
-      '?': 'Controls',
-    }[key];
+    if (key === 'escape' && frames.loot('escape')) return;
+    if (key === 'escape' && g.focus) {
+      g.clear();
+      return;
+    }
     if (title) menu.show(title);
-    if (key === 'tab') g.select();
+    if (key === 'tab') g.select(e.shiftKey);
+    if (key === 't') g.attack();
     if (key === 'f') interact();
     if (key === ' ') jump();
-    const i = ['1', '2', '3', '4', 'r', 'g', 'h'].indexOf(key);
-    if (i >= 0) cast(i);
+    const i = keycaps.indexOf(key.toUpperCase());
+    if (i >= 0) cast(slots[i]);
   });
   on(window, 'keyup', (e) => keys.delete(e.key.toLowerCase()));
   on(canvas, 'wheel', (e) => {
     if (!e.ctrlKey) view.zoom(e.deltaY * 0.009);
   });
   on(canvas, 'contextmenu', (e) => e.preventDefault());
+  on(
+    window,
+    'pointermove',
+    (e) => (cursor = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null),
+  );
   on(canvas, 'pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, drag: false });
@@ -183,15 +201,30 @@ export function play(p, api) {
     release();
     if (document.hidden) g.save();
   });
-  function bar(sel, val, max) {
-    const el = $(sel);
-    el.style.setProperty('--fill', clamp((val / max) * 100, 0, 100) + '%');
-    el.textContent = Math.ceil(val) + ' / ' + max;
+  const verbs = {
+    enemy: 'Attack ',
+    wild: 'Tame ',
+    player: 'Greet ',
+    chest: 'Open ',
+    npc: 'Talk to ',
+    herb: 'Gather ',
+    shrine: 'Visit ',
+    lake: 'Fish at ',
+    beacon: 'Light ',
+    ore: 'Mine ',
+    portal: 'Enter ',
+  };
+  function hint() {
+    const e = g.nearby();
+    if (p.corpse) return e ? 'Revive' : 'Return to body';
+    if (g.fishing) return g.time > g.fishing.bite ? 'Splash! Reel in' : 'Waiting for a bite…';
+    if (!e) return '';
+    if (g.lootable(e)) return 'Loot ' + e.name;
+    if (e.kind === 'enemy' && g.auto) return '';
+    return (e.to < 6 ? 'Take the ' : verbs[e.kind]) + e.name.replace(/^Way/, 'way');
   }
   function hud() {
-    const t = g.time,
-      s = stats(p),
-      z = g.zone;
+    const z = g.zone;
     if (zoneId !== z.id) {
       zoneId = z.id;
       $('#region').textContent = z.name + ' · ' + z.level + '–' + z.high;
@@ -200,54 +233,27 @@ export function play(p, api) {
         .getAnimations()
         .forEach((a) => a.cancel());
       $('#zoneTitle').animate(
-        [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }],
-        { duration: 3200 },
+        [
+          { opacity: 0, filter: 'blur(5px)' },
+          { opacity: 1, filter: 'none', offset: 0.18 },
+          { opacity: 1, filter: 'none', offset: 0.84, easing: 'ease-in' },
+          { opacity: 0, filter: 'blur(5px)' },
+        ],
+        { duration: 2600 },
       );
     }
     $('#play').classList.toggle('ghost', !!p.corpse);
-    $('#level').textContent = p.level;
-    bar('#health', p.hp, s.health);
-    bar('#mana', p.mana, s.mana);
-    bar('#experience', p.xp, xpFor(p.level));
-    const enemy = g.focus?.kind === 'enemy' && g.live(g.focus) && !p.corpse ? g.focus : null;
-    $('#target').hidden = !enemy;
-    if (enemy) {
-      $('#target b').textContent = enemy.name + ' · ' + enemy.level;
-      bar('#target .bar', enemy.hp, enemy.max);
-    }
+    frames.update();
     draw($('#mini'));
     conversation.render();
-    const active = g.active.slice(0, 3);
-    const tracker = p.corpse
-      ? 'Find your body'
-      : active.length
-        ? active.map((q) => q.name + '  ' + p.quests[q.id] + '/' + q.need).join('\n')
-        : 'Quest log';
-    if (lastText !== tracker) {
-      lastText = tracker;
-      $('#tracker').textContent = tracker;
-    }
-    const e = g.nearby(),
-      label = $('#interact');
-    let hint = '';
-    if (p.corpse) hint = e ? 'Revive' : 'Return to body';
-    else if (g.fishing) hint = g.time > g.fishing.bite ? 'Splash! Reel in' : 'Waiting for a bite…';
-    else if (e) {
-      hint =
-        {
-          enemy: 'Attack ',
-          wild: 'Tame ',
-          player: 'Greet ',
-          chest: 'Open ',
-          npc: 'Talk to ',
-          herb: 'Gather ',
-          shrine: 'Visit ',
-          lake: 'Fish at ',
-          beacon: 'Light ',
-        }[e.kind] + e.name;
-    }
-    label.hidden = !hint || !!g.flight;
-    label.textContent = hint + (navigator.maxTouchPoints ? '' : '  · F');
+    const hour = Math.floor(p.hour),
+      minute = Math.floor((p.hour % 1) * 60);
+    $('#clock').textContent = hour + ':' + String(minute).padStart(2, '0');
+    $('#clock').classList.toggle('night', g.dark);
+    const label = $('#interact'),
+      words = hint();
+    label.hidden = !words || !!g.flight;
+    label.textContent = words + (navigator.maxTouchPoints ? '' : '  · F');
     const goal = p.corpse || g.routeTarget;
     $('#guidance').textContent = g.flight
       ? 'Flying to ' + g.flight.town
@@ -255,18 +261,21 @@ export function play(p, api) {
         ? direction(p, goal) + ' · ' + Math.ceil(dist(p, goal)) + ' m'
         : p.riding
           ? 'Riding'
-          : g.guard > t
-            ? 'Shield wall'
-            : '';
-    actions.forEach((el, i) => {
-      const remain = g.cool[i] - t;
-      el.querySelector('em').textContent = remain > 0 ? Math.ceil(remain) : i === 3 ? p.potions : '';
-      el.classList.toggle('cool', remain > 0);
-      el.classList.toggle('active', (i === 0 && g.auto) || (i === 4 && p.riding) || (i === 5 && g.fishing));
-      el.disabled = !!p.corpse || !!g.flight;
-    });
+          : '';
+  }
+  const ready = new Promise((resolve) => (arrived = resolve));
+  // Shaders compile while the first few frames are drawn. Wait for a short even run of them.
+  function settle(gap) {
+    arriving.frames++;
+    arriving.calm = gap < 45 ? arriving.calm + 1 : 0;
+    const waited = performance.now() - arriving.since;
+    if ((arriving.calm < 5 || waited < arriving.least) && waited < 6000) return;
+    arriving = null;
+    arrived();
+    liftCurtain();
   }
   function frame(now) {
+    const gap = now - last;
     const dt = Math.max(0, Math.min(0.09, (now - last) / 1000));
     last = now;
     if (!panel.open && !document.hidden) {
@@ -274,7 +283,13 @@ export function play(p, api) {
       g.yaw += axis('arrowright', 'arrowleft') * dt * 2.1;
       input.forward = touch.forward + axis('w', 's') + axis('arrowup', 'arrowdown');
       input.side = touch.side + axis('d', 'a') + axis('e', 'q');
-      g.tick(dt, input);
+      if (!arriving || !arriving.frames) g.tick(dt, input);
+      if (delve !== g.dungeon) {
+        delve = g.dungeon;
+        nextDraw = 0;
+        arriving = { calm: 0, frames: 1, since: performance.now(), least: 900 };
+        lowerCurtain(g.zone, p.race);
+      }
       ambience(g);
       if (g.time >= nextDraw) {
         hud();
@@ -284,13 +299,16 @@ export function play(p, api) {
         g.save();
         nextSave = g.time + 4;
       }
+      frames.frame();
       view.render();
+      if (arriving) settle(gap);
     }
     frameId = requestAnimationFrame(frame);
   }
   frameId = requestAnimationFrame(frame);
   return {
     hero: p,
+    ready,
     save,
     warn(warning) {
       menu.show('Game menu', warning);
@@ -299,7 +317,13 @@ export function play(p, api) {
       ambience(null);
       cancelAnimationFrame(frameId);
       abort.abort();
+      frames.stop();
+      menu.stop();
+      faces.dispose();
       view.dispose();
+      // A fresh canvas for the next journey lets the browser take back all of this one's graphics memory.
+      canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      canvas.replaceWith(canvas.cloneNode());
     },
   };
 }

@@ -3,7 +3,7 @@ import { saveWarning } from './save.js';
 
 // All channels are local to this simulation. Keep NPC lines tied to their actual roles.
 function dialogue(g, e) {
-  const z = zones[e.zone];
+  const z = zones[e.zone] || zones[0];
   const lines = {
     Warden: [
       'Keep to the road beyond the gate.',
@@ -24,6 +24,12 @@ function dialogue(g, e) {
     'Fishing trainer': ['Silverfin are biting at the pond.', 'Wait for the splash before you reel in.'],
     'Stable master': ['Brush your mare before a long ride.', 'Fresh hay for the coursers!'],
     Quartermaster: ['Buying spare gear!', 'Stock up on potions before you go.'],
+    Innkeeper: ['Bread’s hot, beds are dry!', 'Rest a while. The road will wait.'],
+    Blacksmith: ['Bring me ore and I will show you something.', 'Mind the sparks!'],
+    Captain: ['There is a camp out there with our name on its list.', 'Volunteers? Anyone? You there!'],
+    tank: ['Stay behind me.', 'I will hold them.'],
+    healer: ['Try not to stand in the fire.', 'I have you.'],
+    damage: ['Point me at something.', 'Mine! That one is mine!'],
     traveler: [
       'Anyone seen a spirit beast?',
       'Heading to ' + zones[(z.id + 1) % zones.length].town + '!',
@@ -46,7 +52,7 @@ function speak(g, e, line, channel) {
 export function chatter(g) {
   if (g.time < g.nextChat || g.p.corpse || g.flight) return;
   g.nextChat = g.time + 4 + Math.random() * 3;
-  const travelers = g.entities.filter((e) => e.kind === 'player' && e.zone === g.zone.id);
+  const travelers = g.entities.filter((e) => e.kind === 'player' && (e.companion || e.zone === g.zone.id));
   const nearby = g.entities.filter((e) => e.kind === 'npc' && dist(g.p, e) < 23);
   const local = nearby.length && g.chatTurn % 3 !== 1;
   const group = local ? nearby : travelers;
@@ -61,10 +67,22 @@ const panels = {
   bags: 'Bag',
   quests: 'Quests',
   character: 'Character',
+  spells: 'Spells',
+  talents: 'Talents',
+  crafting: 'Crafting',
+  friends: 'Party',
+  controls: 'Controls',
   menu: 'Game menu',
   logout: 'Game menu',
 };
-const skills = { attack: 0, heal: 2, potion: 3, mount: 4, fish: 5, hearth: 6 };
+const skills = {
+  attack: 'attack',
+  potion: 'potion',
+  mount: 'mount',
+  fish: 'fish',
+  hearth: 'hearth',
+  eat: 'bread',
+};
 function command(g, menu, text) {
   const p = g.p;
   const [head, ...words] = text.split(/\s+/);
@@ -75,13 +93,16 @@ function command(g, menu, text) {
     .sort((a, b) => dist(a, p) - dist(b, p));
   const find = (name) => people.find((e) => e.name.toLowerCase() === name.toLowerCase());
   if (Object.hasOwn(panels, cmd)) return menu.show(panels[cmd]);
-  if (Object.hasOwn(skills, cmd)) return g.cast(skills[cmd]);
+  if (Object.hasOwn(skills, cmd)) return g.use(skills[cmd]);
   switch (cmd) {
     case 'help':
     case '?':
       g.log('Chat · /say /yell /w name message /me /wave /dance /who /roll /clear');
-      g.log('World · /map /quests /bag /character /where /target name /talk /pets');
-      g.log('Actions · /attack /heal /potion /mount /fish /hearth /save /menu');
+      g.log(
+        'World · /map /quests /bag /character /spells /talents /crafting /where /target name /talk /pets',
+      );
+      g.log('Actions · /attack /potion /eat /mount /fish /hearth /save /menu');
+      g.log('Party · /invite name, /party to gather one, /leave');
       break;
     case 's':
     case 'say':
@@ -152,6 +173,20 @@ function command(g, menu, text) {
       g.log('Target · ' + e.name);
       break;
     }
+    case 'invite':
+    case 'inv': {
+      const e = find(arg) || (g.focus?.kind === 'player' && g.focus);
+      if (!e || e.kind !== 'player') return g.log('Use /invite name with a traveler nearby. Try /who.');
+      g.invite(e);
+      break;
+    }
+    case 'party':
+      g.log('Your party has ' + g.assemble() + ' companions.', 'party');
+      break;
+    case 'leave':
+    case 'disband':
+      for (const e of [...g.party]) g.dismiss(e);
+      break;
     case 'save':
       g.log(g.save() ? 'Progress saved.' : saveWarning(p));
       break;

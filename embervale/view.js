@@ -1,12 +1,37 @@
 import { combat, impactProgress } from './effects.js';
 import { finishingPass } from './grade.js';
+import { prewarm } from './prewarm.js';
 import { campsite } from './camp.js';
+import { halls } from './halls.js';
+import { weather } from './weather.js';
 import * as T from './lib/three.module.min.js';
 import { animal } from './creatures.js';
-import { person, animate, gaitSpeed, pickup, blob, disposeModelTexture } from './models.js';
+import { person, animate, pickup, blob, disposeModelTexture } from './models.js';
+import { actors } from './acting.js';
+import { bladeTrails } from './trails.js';
+import { fallTime } from './motion.js';
 import { scenery } from './terrain.js';
 import { petKinds, mounts, dist, clamp, inside } from './realm.js';
+import { species } from './bestiary.js';
 import { $ } from './ui.js';
+
+// How long the clothes of the fallen take to come to rest, in seconds.
+const settling = 1.4;
+// Choose a body for anyone or anything in the world.
+function figure(e) {
+  // A villager's trade doubles as a costume.
+  if (e.kind === 'player' || e.kind === 'npc')
+    return person(e.race, e.job, e.worn, false, e.companion ? '' : e.role, e.woman);
+  if (e.kind === 'wild') return animal(e.name);
+  if (e.kind !== 'enemy') return pickup(e);
+  const s = species[e.species];
+  const mesh =
+    s.model === 'person'
+      ? person(s.race, s.job, [1, 1, null, null], false, s.look, s.woman)
+      : animal(s.model, s.tint);
+  mesh.scale.multiplyScalar(s.scale || 1);
+  return mesh;
+}
 
 export function viewport(game, signal) {
   const p = game.p,
@@ -18,8 +43,10 @@ export function viewport(game, signal) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(56, 1, 0.12, 310);
   const light = scenery(scene, p.seed, game.height);
+  game.solids.add(scene.userData.terrain.trunks);
   const finish = finishingPass(renderer);
   const camp = campsite(scene, game, finish.emit);
+  const interior = halls(scene, game, finish.emit);
   const shadows = new Map(),
     models = new Map(),
     labels = new Map();
@@ -37,76 +64,23 @@ export function viewport(game, signal) {
     obj.removeFromParent();
   }
   let hero, rider, companion, corpse, heroKey, mountKey, petKey;
+  // The hero's body falls where it stood, so stay with it for a moment before following the spirit.
+  let fallen = p.corpse ? -9 : null;
+  const last = { facing: 0, look: 0 };
+  // Springing backward carries the body, and the camera, through the air instead of moving it at once.
+  const glide = { x: p.x, z: p.z, dx: 0, dz: 0, at: -9 };
   scene.add(me);
   const shadow = blob(1.7);
   scene.add(shadow);
+  const cast = actors(game),
+    blades = bladeTrails(scene);
   const effects = combat(scene, game, finish.emit);
+  const sky = weather(scene, game);
   const petShadow = blob(1.45);
   scene.add(petShadow);
   const raycaster = new T.Raycaster(),
     v = new T.Vector3();
   const marker = new T.Vector3();
-  const dust = new T.InstancedMesh(
-    new T.OctahedronGeometry(1),
-    new T.MeshBasicMaterial({ blending: T.AdditiveBlending, transparent: true, depthWrite: false }),
-    520,
-  );
-  const mote = new T.Object3D(),
-    tint = new T.Color();
-  scene.add(dust);
-  dust.frustumCulled = false;
-  function particle(x, y, z, r, c) {
-    if (dust.count >= 520) return;
-    mote.position.set(x, y, z);
-    mote.scale.setScalar(r);
-    mote.updateMatrix();
-    dust.setMatrixAt(dust.count, mote.matrix);
-    dust.setColorAt(dust.count++, tint.setHex(c));
-  }
-  function particles(t) {
-    dust.count = 0;
-    camp(t, particle);
-    for (const f of game.effects) {
-      const a = impactProgress(f, t, p.job);
-      if (a < 0) continue;
-      const y = game.height(f.x, f.z);
-      for (let i = 0; i < 23; i++) {
-        const angle = i * 2.4,
-          r = a * (0.36 + i * 0.06);
-        particle(
-          f.x + Math.cos(angle) * r,
-          y + 0.87 + a * (i % 7) - 3 * a * a,
-          f.z + Math.sin(angle) * r,
-          (1 - a) * 0.12,
-          f.color,
-        );
-      }
-    }
-    if (game.fishing) {
-      const pond = game.nearest('lake', 10);
-      if (pond)
-        for (let i = 0; i < 22; i++) {
-          const r = (t % 1.6) * 1.3,
-            a = (i * Math.PI) / 11;
-          particle(pond.x + r * Math.cos(a), -0.11, pond.z + r * Math.sin(a), 0.056, 0xb6ffff);
-        }
-    }
-    const snowy = game.zone.id === 5;
-    for (let i = 0; i < (snowy ? 320 : 105); i++) {
-      const x = ((Math.sin(i * 9.2) * 24 - p.x + 610) % 40) - 20 + p.x;
-      const z = ((Math.cos(i * 8.9) * 24 - p.z + 610) % 40) - 20 + p.z;
-      const y = snowy ? 10 - ((i * 2.36 + t * 1.2) % 10) : 1.45 + 0.95 * Math.sin(i + t * 0.75);
-      particle(
-        x + Math.cos(t * 0.5 + i),
-        game.height(x, z) + y,
-        z,
-        snowy ? 0.051 : 0.033 * (0.63 + 0.37 * Math.sin(t + i)),
-        snowy ? 0xffffff : 0xf6cd68,
-      );
-    }
-    dust.instanceMatrix.needsUpdate = true;
-    dust.instanceColor.needsUpdate = true;
-  }
   let zoom = 8.6,
     tilt = 0.199;
   let quality = 1,
@@ -184,19 +158,41 @@ export function viewport(game, signal) {
       if (!n.l.hidden) visible.push(n);
     }
   }
+  // Simple bodies fall onto their sides. Everyone with a skeleton folds up in their own way.
+  function topple(mesh, amount) {
+    mesh.userData.fall = amount;
+    if (mesh.userData.pose || mesh.userData.rig) return;
+    mesh.rotation.z = -amount * amount * 1.5;
+  }
+  // Where the hero is shown.
+  function whereabouts(t) {
+    if (!p.corpse) fallen = null;
+    else fallen ??= t;
+    if (p.corpse && t - fallen < fallTime + 0.6) return p.corpse;
+    const dx = glide.x - p.x,
+      dz = glide.z - p.z;
+    if (game.jump > 0.6 && Math.hypot(dx, dz) > 3) Object.assign(glide, { dx, dz, at: t });
+    glide.x = p.x;
+    glide.z = p.z;
+    const left = (1 - clamp((t - glide.at) / 0.55, 0, 1)) ** 2;
+    return { x: p.x + glide.dx * left, z: p.z + glide.dz * left };
+  }
   function render() {
     tuneResolution();
     const t = game.time,
-      h = game.height(p.x, p.z),
+      here = whereabouts(t),
+      dying = here === p.corpse,
+      h = game.height(here.x, here.z),
       used = new Set(),
       visible = new Set();
     const pose = effects.update(t);
+    cast.begin(pose);
     nameplates.length = 0;
     const mount = game.flight ? 'Skywing' : p.riding ? mounts[p.mount] : null;
-    if (heroKey !== String(p.worn) + !!p.corpse) {
-      heroKey = String(p.worn) + !!p.corpse;
+    if (heroKey !== JSON.stringify(p.worn) + !!p.corpse) {
+      heroKey = JSON.stringify(p.worn) + !!p.corpse;
       if (hero) retire(hero);
-      hero = person(p.race, p.job, p.worn, !!p.corpse);
+      hero = person(p.race, p.job, p.worn, !!p.corpse, '', p.woman);
       me.add(hero);
     }
     if (mountKey !== mount) {
@@ -216,52 +212,62 @@ export function viewport(game, signal) {
     }
     petShadow.visible = false;
     if (companion) {
-      companion.visible = !game.flight && !p.corpse;
+      companion.visible = !game.flight && !p.corpse && !game.pet.down;
       const c = game.pet;
       companion.position.set(c.x, game.height(c.x, c.z), c.z);
       petShadow.visible = companion.visible;
       petShadow.position.copy(companion.position);
       petShadow.position.y += 0.049;
       companion.rotation.y = c.yaw ?? 0;
-      animate(companion, pose, c.moving);
+      animate(companion, pose, c.moving, false, t - (c.strike ?? -9));
     }
     if (rider) animate(rider, pose, game.moving);
-    animate(hero, pose, game.moving && !rider, !!rider, pose - (game.swing ?? -1));
+    const play = cast.hero(hero, !!rider);
+    // Every mount says where its saddle is, so the rider takes each rise and dip of the canter.
+    const seat = rider?.userData.seat;
+    hero.userData.saddle = seat && { rise: seat.y - seat.rest, tip: seat.pitch };
+    animate(hero, pose, play.moving, !!rider, play.since, play.casting);
     const jump = Math.sin((Math.PI * game.jump) / 0.68) * 1.15;
     const cruising = (game.altitude || 0) / 36;
-    // Seat the pelvis at the saddle for each race, behind the flight feathers.
-    const gait = gaitSpeed((rider || hero).userData);
-    hero.position.y =
-      (rider ? 1.754 - hero.userData.hipHeight * hero.scale.y : 0) +
-      (game.moving ? 0.051 * Math.abs(Math.sin(t * gait)) : 0.01 * Math.sin(t * 3));
-    hero.position.z = rider ? (game.flight ? -0.362 : -0.147) : 0;
+    // Seat the pelvis on the saddle for each race. On foot, motion.js sets the pace.
+    hero.position.y = seat ? seat.y - hero.userData.hipHeight * hero.scale.y : 0;
+    hero.position.z = seat ? seat.z : 0;
     me.rotation.z = cruising * 0.108 * Math.sin(t * 1.24);
     const beat = cruising * 0.121 * Math.cos(t * 4.7);
-    me.position.set(p.x, h + (game.altitude || 0) + jump + beat, p.z);
-    shadow.position.set(p.x, h + 0.045, p.z);
-    me.rotation.y = game.playerYaw;
-    const yaw = game.yaw + cruising * 1.304,
+    me.position.set(here.x, h + (game.altitude || 0) + jump + beat, here.z);
+    me.visible = !dying;
+    shadow.position.set(here.x, h + 0.045, here.z);
+    me.rotation.y = play.way.yaw;
+    if (!p.corpse) Object.assign(last, { facing: play.way.yaw, look: game.yaw });
+    if (me.visible) blades.follow(hero, pose);
+    const yaw = (dying ? last.look : game.yaw) + cruising * 1.304,
       angle = game.flight ? 0.64 - 0.341 * cruising : tilt;
     const distance = game.flight ? 13 - 2.6 * cruising : zoom;
     const back = distance * Math.cos(angle);
     const up = distance * Math.sin(angle);
     camera.position.set(
-      p.x - back * Math.sin(yaw),
+      here.x - back * Math.sin(yaw),
       me.position.y + 1.5 + up - jump * 0.8,
-      p.z + back * Math.cos(yaw),
+      here.z + back * Math.cos(yaw),
     );
     camera.position.y = Math.max(camera.position.y, game.height(camera.position.x, camera.position.z) + 1);
-    marker.set(p.x, me.position.y + 1.66 - jump * 0.8 + (mount ? 0.66 : 0), p.z);
+    marker.set(here.x, me.position.y + 1.66 - jump * 0.8 + (mount ? 0.66 : 0) - (dying ? 0.6 : 0), here.z);
     camera.lookAt(marker);
     effects.shake(camera, t);
     camera.updateMatrixWorld();
     light(camera, me.position, yaw, game);
 
-    particles(t);
+    camp(t, effects.mote);
+    interior(t, effects.mote);
+    sky(t, camera);
     const drift = game.flight ? 32 : 62;
     for (const e of game.entities) {
-      const d = dist(p, e);
-      if (e.kind === 'lake' || d > drift || !game.live(e)) continue;
+      const d = dist(here, e);
+      if (e.kind === 'lake' || d > drift) continue;
+      // The fallen lie where they dropped, and sink away once there is nothing left to take.
+      const alive = game.live(e),
+        lying = !alive && e.kind === 'enemy' && !e.gone && e.fell !== undefined ? t - e.fell : -1;
+      if (!alive && (lying < 0 || lying > (game.lootable(e) ? 75 : 7))) continue;
       if (e.kind === 'player' && game.focus !== e) {
         // Cull passers-by directly between the avatar and the orbit camera.
         v.set(e.x, game.height(e.x, e.z) + 1.18, e.z).project(camera);
@@ -273,14 +279,13 @@ export function viewport(game, signal) {
         )
           continue;
       }
+      // Nothing may stand between the lens and the hero.
+      const lens = Math.hypot(camera.position.x - e.x, camera.position.z - e.z);
+      if (lens < (['shrine', 'beacon'].includes(e.kind) ? 4.2 : 1.6) && d > 1.5) continue;
       const y = game.height(e.x, e.z);
       let mesh = models.get(e);
       if (!mesh) {
-        mesh = ['player', 'npc'].includes(e.kind)
-          ? person(e.race, e.job)
-          : ['wild', 'enemy'].includes(e.kind)
-            ? animal(e.name)
-            : pickup(e);
+        mesh = figure(e);
         models.set(e, mesh);
         shadows.set(e, blob(1.55));
         scene.add(mesh, shadows.get(e));
@@ -295,46 +300,87 @@ export function viewport(game, signal) {
         });
       }
       mesh.visible = shadows.get(e).visible = true;
-      mesh.position.set(e.x, y + (e.moving ? 0.042 * Math.abs(Math.sin(t * 10)) : 0), e.z);
+      const sinking = game.lootable(e) ? 0 : Math.max(0, lying - 5) * 0.6;
+      const bob = e.moving && !mesh.userData.rig && !mesh.userData.pose ? 0.042 * Math.abs(Math.sin(t * 10)) : 0;
+      mesh.position.set(e.x, y - sinking + bob, e.z);
       shadows.get(e).position.set(e.x, y + 0.052, e.z);
-      mesh.rotation.y = e.kind === 'npc' ? Math.atan2(p.x - e.x, p.z - e.z) : e.yaw || 0;
-      animate(mesh, pose + e.id, !!e.moving);
+      const part = cast.other(mesh, e, alive);
+      mesh.rotation.y = mesh.userData.way.yaw;
+      topple(mesh, cast.falling(mesh, e, lying));
+      // Creatures freeze when stunned or slain. People reel and fall, then rest once they lie still.
+      const still = !mesh.userData.rig && (part.held || lying > 0 || e.down);
+      const laid = mesh.userData.fall === 1 ? (mesh.userData.laid ?? pose) : undefined;
+      mesh.userData.laid = laid;
+      if (laid === undefined || pose - laid < settling)
+        animate(mesh, still ? e.id : pose + e.id, part.moving, false, part.since, part.casting);
+      if (mesh.userData.rig) blades.follow(mesh, pose);
+      if (lying >= 0) {
+        if (game.lootable(e))
+          for (let i = 0; i < 6; i++) {
+            const u = (t * 0.5 + i / 6) % 1;
+            effects.mote(e.x + Math.sin(i * 2.4 + t) * 0.6, y + 0.3 + u * 1.3, e.z + Math.cos(i * 2.4 + t) * 0.6, 0.05 * Math.sin(u * Math.PI), 0xffd86b);
+          }
+        continue;
+      }
       if (game.flight || d > 32 || p.corpse) continue;
       let name = e.name,
         kind = e.kind,
-        top = [2.51, 2.58, 2.94, 2.1][e.race] ?? 2.5;
+        top = mesh.userData.height ?? 2.5;
       if (e.kind === 'npc') {
         const mark = game.questMark(e) || (e.role === 'Flight trainer' ? '✦' : '');
         name = (mark ? '<strong>' + mark + '</strong>' : '') + e.name + '<small>' + e.role + '</small>';
         if (e.speaking > t && d < 14 && !mark) name = '<b>' + e.speech + '</b>' + name;
         if (d > 17 && !mark) continue;
       } else if (e.kind === 'player') {
-        if (d > 15 || d < 1.8 || game.entities.some((n) => n.kind === 'npc' && dist(e, n) < 2.8)) continue;
+        if (e.companion) kind += ' companion';
+        else if (d > 15 || d < 1.8 || game.entities.some((n) => n.kind === 'npc' && dist(e, n) < 2.8)) continue;
         name = (e.speaking > t ? '<b>' + e.speech + '</b>' : '') + name;
       } else if (e.kind === 'enemy') {
-        if (d > 14 && e !== game.focus) continue;
-        top = [1.99, 1.9, 1.93, 2.38, 2.94, 3.72][e.zone];
-        name = e.level + ' · ' + name;
+        if (d > (e.engaged ? 32 : 14) && e !== game.focus) continue;
+        top = (mesh.userData.height ?? 2.2) * (species[e.species].scale || 1);
+        // Colour by difficulty, as every adventurer learns to read at a glance.
+        const gap = e.level - p.level;
+        kind += gap > 4 ? ' deadly' : gap > 2 ? ' hard' : gap > -3 ? ' even' : gap > -7 ? ' easy' : ' trivial';
+        if (e.rank !== 'normal') kind += ' ' + e.rank;
+        name = '<span>' + e.level + ' · ' + name + '</span>';
+        if (e.engaged || e.hp < e.max) name += '<span class="plate"><i></i></span>';
+        if (e.casting) name += '<span class="cast"><i></i><em>' + e.casting.name + '</em></span>';
       } else if (e.kind === 'wild') {
         name = e.name + ' ✦';
         top = e.name === 'Spirit stag' ? 3.44 : 2.3;
       } else {
-        if (d > 12 && e.kind !== 'beacon') continue;
-        top = e.kind === 'herb' || e.kind === 'chest' ? 1.15 : 3.4;
+        if (d > (e.kind === 'portal' ? 32 : 12) && e.kind !== 'beacon') continue;
+        top = { herb: 1.15, chest: 1.15, ore: 1.6, portal: 5.6 }[e.kind] || 3.4;
       }
       if (e === game.focus) kind += ' focused';
       label(e, e.x, y + top, e.z, name, kind, used);
+      const tag = e.kind === 'enemy' && labels.get(e);
+      if (tag) {
+        // Move the bars without rebuilding their markup.
+        tag.querySelector('.plate i')?.style.setProperty('width', (100 * e.hp) / e.max + '%');
+        const c = e.casting;
+        if (c) tag.querySelector('.cast i')?.style.setProperty('width', (100 * (t - c.start)) / (c.end - c.start) + '%');
+      }
     }
-    for (const [e, m] of models) if (!visible.has(e)) m.visible = shadows.get(e).visible = false;
+    effects.finish(t);
+    for (const [e, m] of models)
+      if (!visible.has(e)) m.visible = shadows.get(e).visible = false;
+    blades.draw(pose);
     if (p.corpse) {
       if (!corpse) {
-        corpse = person(p.race, p.job, p.worn);
-        corpse.rotation.z = Math.PI / 2;
+        corpse = person(p.race, p.job, p.worn, false, '', p.woman);
+        corpse.userData.alert = true;
+        animate(corpse, t - 0.02, false);
+        corpse.rotation.y = last.facing;
         scene.add(corpse);
+      }
+      if (corpse.userData.fall !== 1 || t - fallen < fallTime + settling) {
+        corpse.userData.fall = clamp((t - fallen) / fallTime, 0, 1);
+        animate(corpse, t, false);
       }
       const { x, z } = p.corpse,
         y = game.height(x, z);
-      corpse.position.set(x + 1, y + 0.4, z);
+      corpse.position.set(x, y, z);
       label('corpse', x, y + 1.66, z, '✦ Your body', 'wild', used);
     } else if (corpse) {
       retire(corpse);
@@ -342,15 +388,15 @@ export function viewport(game, signal) {
     }
     for (const f of game.effects) {
       const age = impactProgress(f, t, p.job);
-      if (age < 0) continue;
+      if (age < 0 || age > 1 || !f.text) continue;
       const drift = (f.from?.x ?? f.x) - f.x;
       const x = f.x + Math.sign(drift) * 0.51 * age;
-      label(f, x, game.height(f.x, f.z) + 2.19 + age * 1.81, f.z, f.text, 'damage', used);
+      label(f, x, game.height(f.x, f.z) + 2.19 + age * 1.81, f.z, f.text, 'damage ' + (f.kind || '') + (f.crit ? ' crit' : '') + (f.tick ? ' tick' : ''), used);
       const tag = labels.get(f);
       if (!tag) continue;
       tag.style.color = '#' + f.color.toString(16).padStart(6, '0');
       tag.style.opacity = Math.min(1, (1 - age) * 3.45);
-      tag.style.transform += ' scale(' + (1 + 0.3 * Math.sin(Math.min(1, age * 4) * Math.PI)) + ')';
+      tag.style.transform += ' scale(' + (f.crit ? 1.35 : 1) * (1 + 0.3 * Math.sin(Math.min(1, age * 4) * Math.PI)) + ')';
     }
     for (const [id, el] of labels)
       if (!used.has(id)) {
@@ -365,6 +411,7 @@ export function viewport(game, signal) {
     const objects = [];
     for (const [e, m] of models)
       if (m.visible) {
+        if (e.kind === 'enemy' && !game.live(e) && !game.lootable(e)) continue;
         m.userData.entity = e;
         objects.push(m);
       }
@@ -392,6 +439,15 @@ export function viewport(game, signal) {
       }
     }
   }
+  // Everyone in the realm, nearest first, is carved and painted between frames.
+  const crowd = new Map();
+  for (const e of [...game.entities].sort((a, b) => dist(p, a) - dist(p, b))) {
+    if (!['enemy', 'wild', 'npc', 'player'].includes(e.kind)) continue;
+    const look = e.species ?? [e.kind, e.name, e.race, e.job, e.role, e.woman, e.worn].join();
+    if (!crowd.has(look)) crowd.set(look, () => figure(e));
+  }
+  prewarm([...crowd.values()], { renderer, camera, scene, signal });
+
   return {
     render,
     pick,

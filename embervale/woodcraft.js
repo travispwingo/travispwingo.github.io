@@ -164,79 +164,32 @@ function reverse(item) {
 const flagBack = reverse(flag),
   hangingBack = reverse(hanging);
 
-// Warp the shingle courses up at both ends. Staggered lips and a golden fascia
-// make a continuous, curved eave across both gable faces.
-function course(sign, k, fascia) {
-  const pts = [],
-    uv = [],
-    tone = [],
-    indices = [];
-  const cols = 10;
-  for (let i = 0; i <= cols; i++) {
-    const u = i / cols,
-      z = (u - 0.5) * 6.99;
-    for (let j = 0; j < 4; j++) {
-      const t = (k + (j === 1 || j === 2 ? 1.19 : -0.1)) / 6;
-      const dx = 3.825 * t;
-      const sweep = 0.28 * (2 * u - 1) ** 4 - 0.18;
-      const y = 7.898 - 3.38 * t - 0.479 * Math.sin(t * Math.PI) + sweep;
-      const edge = j < 2 ? 0 : -0.237;
-      pts.push(
-        sign * dx,
-        y + edge + (fascia ? -0.095 : 0.021 * Math.sin(i * 3.162 + k)),
-        z * (fascia ? 1.019 : 1),
-      );
-      uv.push(u, j === 1 || j === 2 ? 0 : 1);
-      tone.push(j === 0 ? 0.77 : j === 1 ? 1.196 : 0.44);
-    }
-    if (i) {
-      const start = (i - 1) * 4;
-      for (let j = 0; j < 4; j++) {
-        const a = start + j,
-          b = start + ((j + 1) % 4);
-        indices.push(a, a + 4, b, b, a + 4, b + 4);
-      }
-    }
+// Choose the carved profile that suits a named shape. Cloth is handled where both faces can be sewn on.
+export function pieceFor(type, w, h, d, tile, code) {
+  if (type === 'beam') {
+    if (tile === surface.wall) return stone[code % 3];
+    if (tile === surface.plaster) return plaster;
+    if (tile === surface.wood || tile === surface.roof || tile === surface.thatch || tile === surface.bark)
+      return longBeam[h >= w && h >= d ? 1 : w > d ? 0 : 2][code % 2];
+    return panel;
   }
-  const b = cols * 4;
-  indices.push(0, 1, 2, 2, 3, 0, b, b + 2, b + 1, b + 2, b, b + 3);
-  if (sign < 0) indices.reverse();
-  return geometry(pts, uv, tone, indices);
+  if (type === 'column') return h > w ? pillar : trim;
+  if (type === 'eaves') return eaves;
+  if (type === 'finial') return slate;
+  return type;
 }
-const courses = [];
-for (const s of [-1, 1]) for (let i = 0; i < 6; i++) courses.push([course(s, i, false), course(s, i, true)]);
-export function thatch(p, roof) {
-  for (const [slate, edge] of courses) {
-    p(slate, roof, 0, 0, 0, 1, 1, 1, 0, 0, 0, swatch(roof));
-    p(edge, 0x563423, 0, 0, 0, 1, 1, 1, 0, 0, 0, surface.wood);
-  }
-  for (const end of [-1, 1]) {
-    p('gem', 0xc78735, 0, 8.147, end * 3.441, 0.29, 0.81, 0.277);
-    p('beam', 0x553527, 0, 7.995, end * 3.481, 0.192, 0.65, 0.305, end * 0.55);
-  }
-}
-
 // The geometry is cached per building. Identical structures share one batch.
 export function structure(key, draw) {
   return prop(key, (part) => {
     let code = 0;
     draw((type, color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0, tile = swatch(color)) => {
-      const axis = h >= w && h >= d ? 1 : w > d ? 0 : 2;
       code++;
-      let piece = type;
-      if (type === 'beam') {
-        if (tile === surface.crest || tile === surface.fabric) {
-          piece = w > h ? flag : hanging;
-          // Sew a reverse face on the cloth alone, keeping the stonework single-sided.
-          part(w > h ? flagBack : hangingBack, color, x, y, z, w, h, d, rx, ry, rz, tile);
-        } else if (tile === surface.wall) piece = stone[code % 3];
-        else if (tile === surface.plaster) piece = plaster;
-        else if (tile === surface.wood || tile === surface.roof || tile === surface.thatch)
-          piece = longBeam[axis][code % 2];
-        else piece = panel;
-      } else if (type === 'column') piece = h > w ? pillar : trim;
-      else if (type === 'eaves') piece = eaves;
-      else if (type === 'finial') piece = slate;
+      let piece = pieceFor(type, w, h, d, tile, code);
+      if (type === 'beam' && (tile === surface.crest || tile === surface.fabric)) {
+        piece = w > h ? flag : hanging;
+        // Sew a reverse face on the cloth alone, keeping the stonework single-sided.
+        part(w > h ? flagBack : hangingBack, color, x, y, z, w, h, d, rx, ry, rz, tile);
+      }
       part(piece, color, x, y, z, w, h, d, rx, ry, rz, tile);
     });
   });

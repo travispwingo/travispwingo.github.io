@@ -120,18 +120,20 @@ async function run(browser) {
     }
     return;
   }
+  const click = (name) => page.getByRole('button', { name, exact: true }).first().click();
   await load(hero);
   await capture('village');
   if (shot) return;
   await page.keyboard.press('Escape');
-  await page.getByText('Switch to Night', { exact: true }).click();
+  await click('Night');
+  await page.keyboard.press('Escape');
   await capture('evening');
   await page.keyboard.press('Escape');
-  await page.getByText('Switch to Day', { exact: true }).click();
+  await click('Day');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('m');
-  const click = (name) => page.getByRole('button', { name, exact: true }).first().click();
   await click('Find nearest flight trainer');
-  await click('Fly · 5');
+  await page.locator('.flights button').filter({ hasText: 'Ochre Mill' }).click();
   await page.waitForFunction(() => document.querySelector('#guidance').textContent.startsWith('Flying'));
   await sample('flight', 3900);
   await page.screenshot({ path: join(tmpdir(), 'ember-flight.png') });

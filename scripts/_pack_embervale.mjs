@@ -13,7 +13,7 @@ function collect(name) {
   if (key in imports) return key;
   imports[key] = '';
   const source = text(name).replace(
-    /(\bfrom\s*|\bimport\(\s*)(['"])(\.\.?\/[^'"]+\.js)\2/g,
+    /(\bfrom\s*|\bimport\(?\s*)(['"])(\.\.?\/[^'"]+\.js)\2/g,
     (_, prefix, q, path) => prefix + q + collect(posix.join(posix.dirname(name), path)) + q,
   );
   imports[key] = data('text/javascript', Buffer.from(source));

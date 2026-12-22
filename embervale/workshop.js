@@ -1,6 +1,7 @@
-// Every swatch is painted once at startup. Coordinates are in the artist's
-// 256-unit square, with a common upper-left key light and cool recessed tones.
+// Every swatch is painted once at startup. Stone, timber, cloth, steel and greenery come from the painted
+// material sheet. Fibres and metals it lacks are drawn in the artist's 256-unit square to match.
 import { random } from './realm.js';
+import { canvasOf } from './gallery.js';
 
 export const surface = {
   road: 0,
@@ -28,7 +29,8 @@ export const surface = {
   starlight: 22,
   dawn: 23,
 };
-const size = 256;
+export const size = 384;
+export const count = Object.keys(surface).length;
 const tau = Math.PI * 2;
 
 function brushes(c, rand) {
@@ -75,238 +77,202 @@ function brushes(c, rand) {
   return { field, wash, mark, spot, scumble, pick };
 }
 
-function blocks(b, rand, kind) {
-  const { field, wash, mark, spot, pick, scumble } = b;
-  const road = kind === 'road',
-    slab = kind === 'rock';
-  const palette = road
-    ? ['#ce995f', '#977169', '#996742', '#b7895c', '#d3ae72', '#b77552', '#99785a']
-    : slab
-      ? ['#857681', '#96898b', '#95837e', '#837e88']
-      : ['#98889e', '#72718b', '#a99d91', '#746275', '#b29887'];
-  field(road ? '#745738' : '#383042', '#38293b');
-  const pitch = slab ? 72 : road ? 43 : 42;
-  for (let row = -1; row < Math.ceil(256 / pitch); row++) {
-    let x = -22 - rand() * 54;
-    const top = row * pitch;
-    while (x < 256) {
-      const y = top + rand() * 3;
-      const w = road ? 29 + rand() * 47 : slab ? 61 + rand() * 72 : 54 + rand() * 52;
-      const h = pitch - 1 - rand() * (road ? 5 : 3);
-      const dx = 4 + rand() * 10,
-        dy = 3 + rand() * 7;
-      const shape = new Path2D();
-      shape.moveTo(x + dx, y + 1);
-      shape.lineTo(x + w * 0.41, y + rand() * 4 - 1);
-      shape.lineTo(x + w - 5 - rand() * 8, y + rand() * 5);
-      shape.lineTo(x + w - 1, y + dy);
-      shape.lineTo(x + w - 2, y + h - 5 - rand() * 6);
-      shape.lineTo(x + w - 9, y + h);
-      shape.lineTo(x + w * 0.49, y + h - rand() * 3);
-      shape.lineTo(x + 6 + rand() * 6, y + h - 1);
-      shape.lineTo(x + 1, y + h - 6);
-      shape.lineTo(x + 2, y + 7);
-      shape.closePath();
-      const face = pick(palette);
-      mark(
-        shape,
-        wash(x, y, x + 6, y + h, road ? '#e4c498' : '#beb6a8', face, face, road ? '#8c5d44' : '#57516e'),
-        '#382a346e',
-        1.4,
-      );
-      const lip = new Path2D();
-      lip.moveTo(x + 3, y + h * 0.6);
-      lip.lineTo(x + 4, y + 9);
-      lip.lineTo(x + dx + 1, y + 3);
-      lip.lineTo(x + w * 0.73, y + 3);
-      mark(lip, null, '#ffe7b78a', 2.2);
-      const seam = new Path2D();
-      seam.moveTo(x + 5, y + h - 6);
-      seam.lineTo(x + w - 9, y + h - 4);
-      seam.lineTo(x + w - 5, y + h - 9);
-      mark(seam, null, '#34254569', 2.7);
-      // Scattered chips, embedded pebbles and fine spalls along the joints.
-      for (let k = 0; k < 7; k++) {
-        const a = x + w * rand(),
-          b = y + h + rand() * 5 - 4,
-          r = 0.3 + rand() * 2.4;
-        spot(a, b, r * 1.32, r, '#43283585', -0.37);
-        spot(a, b - 1, r, r * 0.53, k % 3 ? '#e6aa746e' : '#fff2bf9b', -0.31);
-      }
-      for (let k = 0; k < 14; k++) {
-        const a = x + w * rand(),
-          b = y + h * rand();
-        spot(a, b, rand() * 3 + 0.3, rand() + 0.21, k % 2 ? '#432e3863' : '#fff3bf6e', -0.4);
-      }
-      if (rand() < 0.42) {
-        const crack = new Path2D();
-        const px = x + w * (0.33 + 0.38 * rand()),
-          notch = rand() > 0.5 ? 1 : -1;
-        crack.moveTo(px, y + h);
-        crack.lineTo(px - (3 + rand() * 6) * notch, y + h * 0.78);
-        crack.lineTo(px - 3 * notch, y + h * 0.59);
-        crack.lineTo(px - 10 * notch, y + h * (0.26 + 0.29 * rand()));
-        mark(crack, null, '#392a3c85', 1.6);
-      }
-      x += w;
-    }
-  }
-  scumble(740, 0.81);
-}
-
-function grain(b, rand, bark) {
-  const { field, wash, mark, spot, scumble } = b;
-  field('#9c663a', '#72442b', '#4b2d30');
-  for (let x = -20; x < 274; x += bark ? 16 : 52) {
-    const w = bark ? 17 : 53;
-    const sway = bark ? 11 : 2;
-    const path = new Path2D();
-    path.moveTo(x, -4);
-    path.bezierCurveTo(x + sway, 78, x - sway, 164, x, 260);
-    path.lineTo(x + w, 260);
-    path.bezierCurveTo(x + w - sway, 164, x + w + sway, 78, x + w, -4);
-    mark(
-      path,
-      wash(x, 0, x + w, 0, '#322032', '#a77445', rand() > 0.5 ? '#825032' : '#754139', '#502f31'),
-      '#322236',
-      1.5,
-    );
-    for (let i = 0; i < (bark ? 9 : 26); i++) {
-      const u = x + w * rand(),
-        y = rand() * 310 - 62,
-        h = 16 + rand() * 135;
-      const line = new Path2D();
-      line.moveTo(u, y);
-      line.bezierCurveTo(u + sway + 4, y + h * 0.31, u - sway - 4, y + h * 0.67, u, y + h);
-      mark(line, null, i % 3 ? '#30183363' : '#ffbd667d', 0.5 + rand() * (bark ? 3.1 : 1.55));
-    }
-    if (!bark) {
-      for (const y of [14, 242]) {
-        spot(x + w / 2, y, 3, 3, '#332533');
-        spot(x + w / 2 - 1, y - 1, 1.4, 1.4, '#e8b977');
-      }
-    }
-  }
-  for (let i = 0; i < (bark ? 7 : 4); i++) {
-    const x = 16 + rand() * 217,
-      y = 29 + rand() * 194;
-    for (let j = 4; j > 0; j--) {
-      spot(x, y, j * 2.3, j * 5.1, '#d8934761', 0.158);
-      spot(x + 1, y + 1, j * 2, j * 4.8, '#351d2cad', 0.158);
-    }
-  }
-  // Gold splinters along the edges of the timber.
-  for (let j = 0; j < 132; j++) {
-    const x = rand() * 256,
-      y = rand() * 240,
-      len = 3 + rand() * 27;
-    const groove = new Path2D();
-    groove.moveTo(x, y);
-    groove.lineTo(x + 1.4, y + len * 0.36);
-    groove.lineTo(x - 0.3, y + len);
-    mark(groove, null, j % 3 ? '#32182886' : '#ffbc69bb', 0.64 + rand() * 1.19);
-  }
-  scumble(312, 0.72);
-}
-
-function roofs(b, rand, straw) {
-  const { field, wash, mark, spot, pick, scumble } = b;
+function reeds(b, rand) {
+  const { field, wash, mark, pick, scumble } = b;
   field('#372738', '#4d3531');
   for (let row = -1; row < 6; row++) {
     const y = row * 46;
-    if (straw) {
-      for (let i = 0; i < 129; i++) {
-        const x = i * 2,
-          h = 60 + rand() * 20;
-        const reed = new Path2D();
-        reed.moveTo(x, y);
-        reed.quadraticCurveTo(x + 6, y + 45, x + rand() * 9 - 4, y + h);
-        mark(
-          reed,
-          null,
-          wash(x, y, x, y + h, '#362434', '#7b3f2a', pick(['#e7aa4e', '#ffde89', '#bd762b']), '#733b29'),
-          3,
-        );
-      }
-      continue;
-    }
-    for (let x = -26 * ((row % 2) + 1); x < 256; x += 51) {
-      const y2 = y + 46 + rand() * 6;
-      const shingle = new Path2D();
-      shingle.moveTo(x, y + 3);
-      shingle.lineTo(x + 51, y);
-      shingle.lineTo(x + 49, y2);
-      shingle.quadraticCurveTo(x + 28, y2 + 19, x + 2, y2);
-      shingle.closePath();
+    for (let i = 0; i < 129; i++) {
+      const x = i * 2,
+        h = 60 + rand() * 20;
+      const reed = new Path2D();
+      reed.moveTo(x, y);
+      reed.quadraticCurveTo(x + 6, y + 45, x + rand() * 9 - 4, y + h);
       mark(
-        shingle,
-        wash(x, y, x - 4, y2 + 5, '#151830', '#2d3459', pick(['#38557a', '#4b5d86', '#466995']), '#688eb5'),
-        '#17152f',
-        2.1,
+        reed,
+        null,
+        wash(x, y, x, y + h, '#362434', '#7b3f2a', pick(['#e7aa4e', '#ffde89', '#bd762b']), '#733b29'),
+        3,
       );
-      const edge = new Path2D();
-      edge.moveTo(x + 5, y2 - 2);
-      edge.quadraticCurveTo(x + 25, y2 + 13, x + 44, y2);
-      mark(edge, null, '#bee4f7a6', 2.4);
-      spot(x + 24, y + 25, 2, 2, '#152039');
     }
   }
   scumble(230, 0.67);
 }
 
-function meadow(b, rand, leaf, moss) {
-  const { field, spot, pick, scumble } = b;
-  field('#81954b', '#567638', '#315746');
-  const palette = ['#213d38', '#38633a', '#829f3e', '#537f33', '#b1bd49', '#6f923d'];
-  for (let i = 0; i < (leaf ? 77 : 208); i++) {
-    const x = rand() * 256,
-      y = rand() * 256;
-    const extent = (0.63 + rand() * 0.68) * (leaf ? 1.28 : moss ? 0.51 : 1);
-    spot(x, y, 20 * extent, 12 * extent, '#162d387d', -0.48);
-    for (let j = 0; j < 8; j++) {
-      const u = x + rand() * 29 * extent - 14 * extent,
-        v = y + rand() * 18 * extent - 9 * extent;
-      const w = (6 + rand() * 8) * extent,
-        h = (leaf ? 5 : moss ? 3 : 1.8) * extent;
-      const angle = rand() * 1.8 - 2.11;
-      const paint = pick(palette);
-      spot(u, v + 1.6, w, h, '#172b326b', angle);
-      spot(u, v, w, h, paint, angle);
-      spot(u - 0.6, v - 1, w * 0.69, h * 0.25, '#f6e67477', angle);
-    }
-    if (i % 8 === 0 && !leaf) spot(x, y, 1.5, 1.8, '#ffcf65');
+// The sheet holds three rows of three tiles.
+const tiles = { road: 0, grass: 1, wall: 2, bark: 3, roof: 4, plaster: 5, armor: 6, crest: 7, leaves: 8 };
+const grid = 418;
+const sheet = (name, x = 0, y = 0, w = 1, h = 1, width = size, height = size) =>
+  canvasOf(
+    'materials',
+    [((tiles[name] % 3) + x) / 3, (Math.floor(tiles[name] / 3) + y) / 3, w / 3, h / 3],
+    width,
+    height,
+  );
+// Fold the last few pixels of a tile over its first ones, so it repeats without a seam in both directions.
+function seamless(name) {
+  const inset = 2,
+    from = grid - 2 * inset,
+    lap = from - size;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = from;
+  const c = canvas.getContext('2d', { willReadFrequently: true });
+  c.drawImage(sheet(name, inset / grid, inset / grid, from / grid, from / grid, from, from), 0, 0);
+  for (const across of [true, false]) {
+    const image = c.getImageData(0, 0, from, from),
+      d = image.data;
+    for (let i = 0; i < lap; i++)
+      for (let j = 0; j < from; j++) {
+        const [to, over] = across
+          ? [j * from + i, j * from + i + size]
+          : [i * from + j, (i + size) * from + j];
+        const t = i / lap,
+          blend = t * t * (3 - 2 * t);
+        for (let k = 0; k < 3; k++) d[to * 4 + k] = d[to * 4 + k] * blend + d[over * 4 + k] * (1 - blend);
+      }
+    c.putImageData(image, 0, 0);
   }
-  scumble(240, 0.68);
+  return canvas;
 }
 
-function mineral(b, rand, dirt) {
-  const { field, spot, scumble, pick, mark } = b;
-  if (dirt) field('#bf9567', '#c9975b', '#a97854');
-  else field('#ffdea0', '#e5b675', '#bc8462');
-  scumble(680, 1.45);
-  if (dirt) {
-    for (let i = 0; i < 100; i++) {
-      const x = rand() * 256,
-        y = rand() * 256,
-        w = rand() * 4 + 0.72;
-      spot(x, y + 1, w, w * 0.7, '#533437a6');
-      spot(x, y, w, w * 0.66, pick(['#ba8452', '#dbac7a', '#d79654', '#a5754a']));
-      spot(x - 1, y - 0.5, w * 0.68, w * 0.18, '#ffdb99aa');
+// Lay an even glaze over a painted tile to shift its colour and value.
+function glaze(c, mode, tone, alpha = 1) {
+  c.save();
+  c.globalCompositeOperation = mode;
+  c.globalAlpha = alpha;
+  c.fillStyle = tone;
+  c.fillRect(0, 0, 256, 256);
+  c.restore();
+}
+
+// Rough-sawn boards cut from the painted oak, with a dark joint and a worn golden arris.
+function planks(c, b, rand) {
+  for (let i = 0; i < 4; i++) {
+    const x = i * 64,
+      cut = 0.02 + ((i * 0.37) % 0.7);
+    c.save();
+    if (i % 2) {
+      c.translate(0, 256);
+      c.scale(1, -1);
     }
-  } else {
-    for (let k = 0; k < 83; k++) {
-      const x = rand() * 256,
-        y = rand() ** 2 * 94;
-      spot(x, y, rand() * 4.5 + 0.2, rand() * 12 + 0.3, '#54324429', -0.12);
-      spot(x, 256 - y, rand() * 8 + 0.45, rand() * 6 + 0.4, '#612f272e', -0.4);
+    c.drawImage(sheet('bark', cut, 0, 0.24, 1, 96, size), x, 0, 64, 256);
+    c.restore();
+    c.fillStyle = b.wash(x, 0, x + 64, 0, '#1d1020c0', '#1d102000', '#ffc98a26', '#1d102000', '#1d1020c8');
+    c.fillRect(x, 0, 64, 256);
+    b.mark('M' + (x + 1) + ' 0V256', null, '#170c18', 3.4);
+    b.mark('M' + (x + 4.4) + ' 0V256', null, '#f0ad66a0', 1.5);
+    for (const y of [13, 243]) {
+      b.spot(x + 33, y + 1.5, 4.4, 4.4, '#1b1019');
+      b.spot(x + 32, y, 3.4, 3.4, '#8d7f86');
+      b.spot(x + 31, y - 1.2, 1.4, 1.2, '#ffeecb');
     }
-    mark(
-      'M53 0 l8 24 -12 31 13 26 -20 18 -3 29 M49 55 l-20 -4 -16 -8 M196 256 l-6 -45 18 -22 -6 -28 10 -17 M208 189 l14 2 34 -18',
-      null,
-      '#512d387d',
-      1.8,
-    );
+    for (let k = 0; k < 6; k++) {
+      const u = x + 8 + rand() * 48,
+        v = rand() * 220;
+      b.mark('M' + u + ' ' + v + 'q3 14 0 ' + (22 + rand() * 30), null, '#ffce8a66', 1.1);
+    }
   }
+  glaze(c, 'soft-light', '#ffcf95', 0.55);
+}
+
+// Break the bricks out of the painted wall and pile their faces at every angle into a cleft rock face.
+function cleft(c, b, rand) {
+  c.drawImage(seamless('wall'), 0, 0, 294, 294);
+  const faces = [
+    [0.03, 0.02, 0.15, 0.13],
+    [0.22, 0.02, 0.28, 0.13],
+    [0.56, 0.02, 0.35, 0.14],
+    [0.38, 0.19, 0.36, 0.13],
+    [0.22, 0.37, 0.27, 0.12],
+    [0.52, 0.37, 0.32, 0.12],
+    [0.36, 0.55, 0.34, 0.13],
+    [0.58, 0.71, 0.28, 0.13],
+    [0.04, 0.71, 0.36, 0.13],
+  ].map((r) => sheet('wall', ...r, 160, 100));
+  for (let i = 0; i < 74; i++) {
+    const cx = rand() * 256,
+      cy = rand() * 256,
+      w = 34 + rand() * 40,
+      h = 22 + rand() * 30,
+      turn = (rand() - 0.5) * 1.5;
+    const corners = [];
+    for (let k = 0; k < 7; k++) {
+      const a = (k + rand() * 0.7) * (tau / 7);
+      corners.push([Math.cos(a) * w * 0.62, Math.sin(a) * h * 0.72]);
+    }
+    const shape = new Path2D('M' + corners.map((p) => p.join(' ')).join('L') + 'Z');
+    const lit = new Path2D(
+      'M' +
+        corners
+          .slice(3, 6)
+          .map((p) => p.join(' '))
+          .join('L'),
+    );
+    // Repeat each slab across the edges it overlaps to keep the tile seamless.
+    for (const dx of [-256, 0, 256])
+      for (const dy of [-256, 0, 256]) {
+        const x = cx + dx,
+          y = cy + dy;
+        if (x < -60 || x > 316 || y < -60 || y > 316) continue;
+        c.save();
+        c.translate(x, y);
+        c.rotate(turn);
+        c.save();
+        c.clip(shape);
+        c.drawImage(faces[i % faces.length], -w * 0.7, -h * 0.8, w * 1.4, h * 1.6);
+        c.fillStyle = b.wash(-w * 0.4, -h * 0.6, w * 0.4, h * 0.7, '#ffe9c93d', '#ffe9c900', '#1c14328c');
+        c.fillRect(-w, -h, w * 2, h * 2);
+        c.restore();
+        b.mark(shape, null, '#1c14307a', 1.8);
+        b.mark(lit, null, '#f3e3cb96', 1.7);
+        c.restore();
+      }
+  }
+}
+
+// Trodden soil: the brushwork of the plaster under umber washes, strewn with pebbles.
+function soil(c, b, rand) {
+  c.drawImage(seamless('plaster'), 0, 0, 256, 256);
+  glaze(c, 'multiply', '#c79a74');
+  glaze(c, 'soft-light', '#6b4a36', 0.6);
+  for (let i = 0; i < 150; i++) {
+    const r = rand() * rand() * 7 + 1.2,
+      x = 9 + rand() * 238,
+      y = 9 + rand() * 238,
+      turn = rand() * 2;
+    b.spot(x + 1, y + r * 0.5, r * 1.2, r * 0.85, '#4a262a9c', turn);
+    b.spot(x, y, r, r * 0.72, b.pick(['#a5805f', '#b8946c', '#927063', '#ac8258']), turn);
+    b.spot(x - r * 0.2, y - r * 0.24, r * 0.6, r * 0.28, '#f4d9ab80', turn);
+  }
+}
+
+// Unfolded cloth between the embroidered hems of the painted cloak.
+function dyed(c, b) {
+  c.drawImage(sheet('crest', 0.15, 0.72, 0.26, 0.26, 128, 128), 0, 0, 256, 256);
+  // Uneven, feathered folds that widen towards the hem.
+  for (const [x, width] of [
+    [14, 30],
+    [58, 20],
+    [97, 34],
+    [148, 22],
+    [190, 32],
+    [236, 24],
+  ]) {
+    const u = 128 + (x - 128) * 1.22;
+    const fold = 'M' + x + ' -4C' + (x + 6) + ' 90 ' + (u - 7) + ' 160 ' + u + ' 260';
+    for (let k = 1; k <= 5; k++) b.mark(fold, null, '#06093a1f', (width * k) / 5);
+    c.save();
+    c.translate(-width * 0.7, 0);
+    for (let k = 1; k <= 4; k++) b.mark(fold, null, '#8ea6ff14', (width * k) / 7);
+    c.restore();
+  }
+}
+function mantle(c, b, job) {
+  dyed(c, b);
+  // The painted hem runs down both edges. The warrior wears the whole painting, winged sun and all.
+  c.drawImage(sheet('crest', 0, 0, 0.135, 1, 52, size), 0, 0, 34.6, 256);
+  c.drawImage(sheet('crest', 0.865, 0, 0.135, 1, 52, size), 221.4, 0, 34.6, 256);
+  insignia(c, b, job);
 }
 
 // Raised seams have a deep umber recess and a narrow stroke on the lit lip.
@@ -324,49 +290,8 @@ function reflection(b) {
   return b.wash(0, 0, 42, 256, '#aa5926', '#f9be5a', '#fff1b6', '#a96220', '#edb74a', '#ffe792', '#b56524');
 }
 
-// Feathered ember with curling branches and a woven laurel hem.
-function heraldry(c, b) {
-  const { mark, spot } = b,
-    gold = reflection(b);
-  for (const s of [-1, 1]) {
-    c.save();
-    c.translate(128, 0);
-    c.scale(s, 1);
-    const plume = 'M12 117 C22 60 78 110 106 37 C103 104 66 94 22 124 Q18 129 12 117 Z';
-    mark(plume, gold, '#3b1e20', 3);
-    mark('M17 112 C36 73 80 107 102 55 M34 105 Q69 90 91 80', null, '#fff1aa', 2);
-    mark('M22 111 Q65 90 100 78 Q68 116 25 123 Z', '#b66a23');
-    for (let j = 0; j < 4; j++) {
-      c.save();
-      c.translate(19, 115 + j * 14);
-      c.scale(1 - j * 0.15, 1);
-      c.rotate(j * -0.116);
-      mark('M1 9 C28 -16 64 2 81 -24 C80 5 31 9 18 14 L2 21 Z', gold, '#4a2724', 2.4);
-      mark('M10 10 C27 -7 60 7 74 -11', null, '#fff2b0', 2.3);
-      mark('M5 19 C23 7 49 7 68 -1', null, '#9d5319', 2);
-      c.restore();
-    }
-    chasing(c, b, 'M116 0 L116 218 Q67 246 14 240', gold, 5);
-    mark('M109 0 L109 213 Q65 237 18 235', null, gold, 2);
-    for (let i = 9; i < 219; i += 13) spot(111.8, i, 1.41, 2.4, '#ffda79');
-    mark('M28 223 C60 219 85 197 96 170 C88 205 59 222 28 223', gold);
-    for (let j = 0; j < 5; j++) {
-      c.save();
-      c.translate(44 + j * 11, 217 - j * j * 2.17);
-      c.rotate(-j * 0.213);
-      mark('M0 0 Q-9 -4 -10 -14 Q0 -13 0 0 M5 1 Q11 8 19 4 Q11 0 5 1', gold);
-      c.restore();
-    }
-    c.restore();
-  }
-  mark('M128 65 C128 87 160 104 149 139 L128 201 L107 139 C94 113 124 93 128 65 Z', gold, '#381622', 3);
-  mark('M128 97 L142 129 L128 173 L114 129 Z', '#a83218', '#fff4ad', 3);
-  mark('M128 113 L136 129 L128 152 L120 129 Z', '#fff3b7');
-  mark('M128 207 L140 232 L128 250 L116 232 Z', gold, '#322029', 1.5);
-}
-
 // Broad embroidered silhouettes stay distinct at the size of a player's back.
-// Each half is mirrored around the spine. Shared borders follow the hem.
+// Each half is mirrored around the spine.
 function insignia(c, b, job) {
   const ink = '#100e21',
     thread = reflection(b);
@@ -374,76 +299,36 @@ function insignia(c, b, job) {
     c.save();
     c.translate(128, 0);
     c.scale(side, 1);
-    const edge = [
-      'M116 16V191L90 224H70L53 239H-1',
-      'M115 16V184Q99 224 0 239',
-      'M115 15V221L60 235L35 219L0 241',
-      'M114 16V214Q53 241 0 234',
-    ][job];
-    chasing(c, b, edge, thread, 4);
     const pattern = [
-      // Split rampart enclosing a rising ember.
-      'M0 85L24 112L17 143L0 167L8 123Z M10 92L45 68L47 92L89 72L75 117L53 120L39 148L82 127L65 165L0 196L29 143L37 106Z',
       // Antlered forest spirit.
       'M0 126L28 104L64 112L41 133L25 136L0 183L6 148L26 120Z M18 107Q83 102 88 48Q98 118 37 113Z M42 103Q28 75 36 59Q38 86 66 88L57 96Z M64 87L57 46L74 78Z',
       // A waxing crescent surrounding a four-point star.
       'M0 55L10 112L54 124L10 134L0 191Z M11 179Q71 151 56 81Q112 161 11 179Z M27 63L34 44L41 63L34 82Z',
       // Solar fan.
       'M0 74L20 108L0 140L8 109Z M22 101L43 62L38 109L90 74L52 121L93 116L43 145L20 134L31 121Z M0 159L14 138L32 149L0 198Z',
-    ][job];
+    ][job - 1];
     b.mark(pattern, thread, ink, 3);
     b.mark('M14 211L63 200L25 219Z', thread);
     c.restore();
   }
 }
 
-// Bias the folds inward at the clasp and fan the cloth out at the hem.
-function weave(c, b, crest, leather) {
-  const { field, spot, wash, mark, scumble } = b;
-  field(...(leather ? ['#b66a37', '#794031', '#522a31'] : ['#273251', '#4d68a1', '#344a7c', '#182d52']));
-  for (let i = 0; i < 256; i += 3) {
-    c.fillStyle = '#ffc16a17';
-    c.fillRect(i, 0, 1, 256);
-    c.fillStyle = '#0710252a';
-    c.fillRect(0, i, 256, 1);
+function hide(c, b) {
+  const { field, spot, scumble } = b;
+  field('#b66a37', '#794031', '#522a31');
+  c.save();
+  c.globalCompositeOperation = 'soft-light';
+  c.drawImage(sheet('plaster'), 0, 0, 256, 256);
+  c.restore();
+  for (const y of [11, 245]) {
+    c.fillStyle = '#321726';
+    c.fillRect(0, y - 5, 256, 10);
+    for (let j = 0; j < 256; j += 12) spot(j, y, 4, 1.7, '#eaa563', -0.29);
   }
-  if (leather) {
-    for (const y of [11, 245]) {
-      c.fillStyle = '#321726';
-      c.fillRect(0, y - 5, 256, 10);
-      for (let j = 0; j < 256; j += 12) spot(j, y, 4, 1.7, '#eaa563', -0.29);
-    }
-    for (const x of [15, 77, 179, 241]) {
-      spot(x, 128, 6.9, 7.1, '#241624');
-      spot(x, 127, 5.1, 5.4, '#c18658');
-      spot(x - 1, 125, 2, 1, '#ffe8b6');
-    }
-  } else {
-    if (crest === true) heraldry(c, b);
-    else if (Number.isInteger(crest)) insignia(c, b, crest);
-    for (let i = -4; i <= 4; i++) {
-      if (i === 0) continue;
-      const x = i * 19 + 128,
-        u = 128 + i * 46;
-      const bend = (i % 2) * 15;
-      const shade = new Path2D();
-      shade.moveTo(x - 14, 0);
-      shade.bezierCurveTo(x + bend, 72, u - 35, 176, u - 24, 260);
-      shade.lineTo(u + 8, 260);
-      shade.bezierCurveTo(u - 8, 180, x + bend + 9, 83, x + 6, 0);
-      shade.closePath();
-      mark(shade, wash(x, 0, u, 256, '#0f1026ab', '#210e2856', '#140c306b'));
-      const line = new Path2D();
-      line.moveTo(x + 8, -2);
-      line.bezierCurveTo(x + bend + 8, 66, u - 13, 162, u + 10, 262);
-      mark(line, null, wash(x, 0, u, 256, '#f9dab614', '#ffe6bb49', '#b7d5ff26'), 6.9);
-      c.save();
-      c.translate(-6, 0);
-      mark(line, null, '#0e0c2548', 3);
-      c.restore();
-    }
-    c.fillStyle = wash(0, 0, 0, 256, '#0d0f2679', '#fff5de06', '#ffe6af03', '#17112d3b');
-    c.fillRect(0, 0, 256, 256);
+  for (const x of [15, 77, 179, 241]) {
+    spot(x, 128, 6.9, 7.1, '#241624');
+    spot(x, 127, 5.1, 5.4, '#c18658');
+    spot(x - 1, 125, 2, 1, '#ffe8b6');
   }
   scumble(172, 0.58);
 }
@@ -572,149 +457,98 @@ function burnish(c, b, rand) {
   patina(b, rand);
 }
 
-// A single breastplate medallion, swept brass ribs and hammered cool steel.
-function engraving(c, b, rand) {
-  const { field, mark, wash, spot } = b;
-  field('#373349', '#a3a4b3', '#64627b', '#858ea4', '#3e3549');
-  const gleam = wash(0, 0, 238, 70, '#24203183', '#ffe9ae57', '#13162e51', '#ffedc561', '#352137a1');
-  c.fillStyle = gleam;
-  c.fillRect(0, 0, 256, 256);
-  const gild = reflection(b);
-  for (const s of [-1, 1]) {
-    c.save();
-    c.translate(128, 0);
-    c.scale(s, 1);
-    const curve = 'M0 191 C13 104 92 189 110 50 Q93 63 104 82 M0 107 C17 64 84 82 97 0';
-    mark('M0 193 C13 106 94 186 112 40 L124 100 Q81 178 18 174 L0 236 Z', '#16172b59');
-    chasing(c, b, curve, gild, 8.6);
-    chasing(
-      c,
-      b,
-      'M26 136 C32 84 79 85 73 112 Q69 126 56 121 Q45 109 59 106 M30 202 C47 139 94 216 115 89',
-      gild,
-      3.1,
-    );
-    mark(
-      'M27 131 Q15 90 36 87 Q29 101 27 131 M36 120 Q54 78 76 81 Q48 98 36 120 M36 183 Q104 164 112 113 Q111 166 36 183',
-      gild,
-    );
-    chasing(c, b, 'M0 226 L40 207 Q88 209 128 184', gild, 9.7);
-    for (let i = 0; i < 3; i++) {
-      const x = 56 + i * 24,
-        y = 213 - i * 5;
-      spot(x, y, 5.1, 5.1, '#452432');
-      spot(x, y - 1, 4, 4, gild);
-      spot(x - 1, y - 2, 2.2, 2.2, '#ffed9c');
-    }
-    c.restore();
-  }
-  const medallion = 'M128 66 Q137 96 166 106 Q135 117 128 162 Q122 117 90 106 Q119 96 128 66 Z';
-  mark(medallion, gild, '#482032', 5);
-  mark('M128 79 L133 98 L157 106 L134 111 L128 138 L120 111 L99 106 L120 98 Z', '#fff2b3');
-  mark('M128 84 L142 106 L128 127 L114 106 Z', '#90411f');
-  mark('M128 92 L135 106 L128 117 L121 106 Z', '#ffcb64');
-  patina(b, rand);
-}
-
+const grit = [
+  186, 219, 200, 184, 148, 211, 105, 189, 201, 219, 217, 224, 226, 195, 169, 231, 228, 165, 111, 209, 202,
+  202, 202, 202,
+];
+const depth = [
+  0.8, 0.5, 0.7, 0.62, 0.62, 0.42, 0.39, 0.31, 0.46, 0.66, 0.3, 0.6, 0.42, 0.74, 0.43, 0.7, 0.39, 0.32, 0.37,
+  0.12, 0.31, 0.31, 0.31, 0.31,
+];
 // R/G hold slopes from the paired height field. B carries microsurface roughness,
 // A stores the amount of light reaching the crevices. No run-time height taps.
-function relief(c, rand) {
-  const { width, height } = c.canvas;
-  const image = c.getImageData(0, 0, width, height),
-    data = image.data;
-  const field = new Uint8Array(width * height);
+// Rows are stored bottom first, because array textures cannot be flipped on upload.
+function relief(data, pigment, packed, tile, rand) {
+  const field = new Uint8Array(size * size),
+    base = tile * size * size * 4;
   for (let i = 0; i < field.length; i++) {
     const u = i * 4;
     field[i] = (data[u] * 2 + data[u + 1] * 5 + data[u + 2]) >> 3;
   }
-  const packed = new Uint8ClampedArray(data.length);
-  const grit = [
-    186, 219, 200, 184, 148, 211, 105, 189, 201, 219, 217, 224, 226, 195, 169, 231, 228, 165, 111, 209, 202,
-    202, 202, 202,
-  ];
-  const depth = [
-    0.99, 0.57, 0.77, 0.71, 0.89, 0.47, 0.39, 0.33, 0.46, 0.74, 0.36, 0.75, 0.45, 0.89, 0.43, 0.7, 0.39, 0.32,
-    0.37, 0.12, 0.31, 0.31, 0.31, 0.31,
-  ];
-  for (let y = 0; y < height; y++) {
-    // All four edges are inset by a gutter during sampling. Clamp neighbors anyway
-    // so deep mip levels never blend in a groove from the next swatch.
-    const v = y % size,
-      row = Math.floor(y / size) * 4;
-    const north = Math.min(2, v) * width,
-      south = Math.min(2, size - v - 1) * width;
-    for (let x = 0; x < width; x++) {
-      const t = row + Math.floor(x / size),
-        u = x % size,
-        i = y * width + x,
-        p = i * 4,
+  const near = (n) => (n + size) % size;
+  for (let y = 0; y < size; y++) {
+    const north = near(y - 2) * size,
+      south = near(y + 2) * size;
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x,
+        p = base + ((size - 1 - y) * size + x) * 4,
         h = field[i];
-      const w = field[i - Math.min(2, u)],
-        e = field[i + Math.min(2, size - u - 1)];
-      const n = field[i - north],
-        s = field[i + south];
+      const w = field[y * size + near(x - 2)],
+        e = field[y * size + near(x + 2)];
+      const n = field[north + x],
+        s = field[south + x];
       const shade = Math.max(0, (w + e + n + s) * 0.25 - h);
-      packed[p] = 128 + (w - e) * depth[t];
-      packed[p + 1] = 128 + (s - n) * depth[t];
-      packed[p + 2] = grit[t] + (129 - h) * 0.32;
+      packed[p] = 128 + (w - e) * depth[tile];
+      packed[p + 1] = 128 + (s - n) * depth[tile];
+      packed[p + 2] = grit[tile] + (129 - h) * 0.32;
       packed[p + 3] = 255 - shade * 0.67;
-      const grain = (rand() - 0.5) * 13;
+      const grain = (rand() - 0.5) * 7;
       const occlusion = 1 - Math.min(0.19, shade * 0.003);
-      data[p] = data[p] * occlusion + grain;
-      data[p + 1] = data[p + 1] * occlusion + grain;
-      data[p + 2] = data[p + 2] * occlusion + grain;
+      for (let k = 0; k < 3; k++) pigment[p + k] = data[i * 4 + k] * occlusion + grain;
+      pigment[p + 3] = 255;
     }
   }
-  c.putImageData(image, 0, 0);
-  return new Uint8Array(packed.buffer);
 }
 
+// Returns one square layer per surface, ready for a texture array.
 export function paintWorkshop() {
   const canvas = document.createElement('canvas');
-  canvas.id = 'materials';
-  canvas.width = 4 * size;
-  canvas.height = 6 * size;
+  canvas.width = canvas.height = size;
   const c = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
   const rand = random(78194),
     b = brushes(c, rand);
   c.lineCap = 'round';
   c.lineJoin = 'round';
+  const lay = (image) => c.drawImage(image, 0, 0, 256, 256);
+  const tiled = (name) => () => c.drawImage(seamless(name), 0, 0, size, size, 0, 0, 256, 256);
   const painters = {
-    road: () => blocks(b, rand, 'road'),
-    grass: () => meadow(b, rand, false, false),
-    wall: () => blocks(b, rand, 'wall'),
-    wood: () => grain(b, rand, false),
-    roof: () => roofs(b, rand, false),
-    plaster: () => mineral(b, rand, false),
-    armor: () => engraving(c, b, rand),
-    crest: () => weave(c, b, true, false),
-    leaves: () => meadow(b, rand, true, false),
-    bark: () => grain(b, rand, true),
-    fabric: () => weave(c, b, false, false),
-    dirt: () => mineral(b, rand, true),
-    moss: () => meadow(b, rand, false, true),
+    road: tiled('road'),
+    grass: tiled('grass'),
+    wall: tiled('wall'),
+    wood: () => planks(c, b, rand),
+    roof: tiled('roof'),
+    plaster: tiled('plaster'),
+    armor: () => lay(sheet('armor')),
+    crest: () => lay(sheet('crest')),
+    leaves: tiled('leaves'),
+    bark: tiled('bark'),
+    fabric: () => dyed(c, b),
+    dirt: () => soil(c, b, rand),
+    moss: () => {
+      const lawn = seamless('grass');
+      for (const x of [0, 128]) for (const y of [0, 128]) c.drawImage(lawn, 0, 0, size, size, x, y, 128, 128);
+      glaze(c, 'soft-light', '#4a5a3a', 0.6);
+    },
     fur: () => coatFibers(b, rand),
     hair: () => locks(b, rand),
     gold: () => burnish(c, b, rand),
     skin: () => skin(b, rand),
-    vanguard: () => weave(c, b, 0, false),
-    wayfinder: () => weave(c, b, 1, false),
-    starlight: () => weave(c, b, 2, false),
-    dawn: () => weave(c, b, 3, false),
-    rock: () => blocks(b, rand, 'rock'),
-    leather: () => weave(c, b, false, true),
-    thatch: () => roofs(b, rand, true),
+    vanguard: () => lay(sheet('crest')),
+    wayfinder: () => mantle(c, b, 1),
+    starlight: () => mantle(c, b, 2),
+    dawn: () => mantle(c, b, 3),
+    rock: () => cleft(c, b, rand),
+    leather: () => hide(c, b),
+    thatch: () => reeds(b, rand),
   };
+  const pigment = new Uint8ClampedArray(size * size * 4 * count),
+    packed = new Uint8ClampedArray(pigment.length);
   for (const [key, tile] of Object.entries(surface)) {
+    c.setTransform(size / 256, 0, 0, size / 256, 0, 0);
     c.save();
-    c.translate((tile % 4) * size, Math.floor(tile / 4) * size);
-    c.beginPath();
-    c.rect(0, 0, size, size);
-    c.clip();
     painters[key]();
-    c.fillStyle = b.wash(0, 0, 90, 256, '#ffcd731c', '#ffc46804', '#26355a25');
-    c.fillRect(0, 0, size, size);
     c.restore();
+    relief(c.getImageData(0, 0, size, size).data, pigment, packed, tile, rand);
   }
-  return { canvas, packed: relief(c, rand) };
+  return { pigment: new Uint8Array(pigment.buffer), packed: new Uint8Array(packed.buffer) };
 }

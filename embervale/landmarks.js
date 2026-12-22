@@ -2,12 +2,16 @@
 // plants, then compact only the visible transforms into each GPU instance buffer.
 import * as T from './lib/three.module.min.js';
 
-const cellSize = 22.5;
+const cellSize = 22.5,
+  plain = new T.Color(1, 1, 1);
 const cellId = (x, z) => Math.floor(x / cellSize) * 100 + Math.floor(z / cellSize);
 export function instancer(scene, height, defaultMaterial) {
   const batches = new Map(),
     ground = [];
   const obj = new T.Object3D();
+  const slope = new T.Vector3(),
+    turn = new T.Quaternion(),
+    up = new T.Vector3(0, 1, 0);
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4();
   function place(mesh, x, z, scale = 1, yaw = 0, y = height(x, z), options = {}) {
@@ -26,11 +30,19 @@ export function instancer(scene, height, defaultMaterial) {
     }
     obj.position.set(x, y, z);
     obj.rotation.set(0, yaw, 0);
+    // Wide patches of turf lie along the hillside instead of cutting into it.
+    if (mesh.userData.drape) {
+      slope
+        .set(height(x - 0.9, z) - height(x + 0.9, z), 1.8, height(x, z - 0.9) - height(x, z + 0.9))
+        .normalize();
+      obj.quaternion.premultiply(turn.setFromUnitVectors(up, slope));
+    }
     obj.scale.setScalar(scale);
     obj.updateMatrix();
     const bound = geo.boundingSphere.clone().applyMatrix4(obj.matrix);
     cell.bound.union(bound);
-    cell.sites.push({ x, y, z, bound, transform: obj.matrix.clone() });
+    cell.sites.push({ x, y, z, bound, transform: obj.matrix.clone(), tint: options.tint });
+    entry.tinted ||= !!options.tint;
     entry.total++;
   }
   // Keep all terrain samples (including shared edges) in their original local
@@ -81,7 +93,11 @@ export function instancer(scene, height, defaultMaterial) {
       b.mesh = mesh;
       let i = 0;
       for (const cell of b.cells.values())
-        for (const site of cell.sites) mesh.setMatrixAt(i++, site.transform);
+        for (const site of cell.sites) {
+          if (b.tinted) mesh.setColorAt(i, site.tint || plain);
+          mesh.setMatrixAt(i++, site.transform);
+        }
+      mesh.instanceColor?.setUsage(T.DynamicDrawUsage);
       scene.add(mesh);
     }
   }
@@ -133,6 +149,7 @@ export function instancer(scene, height, defaultMaterial) {
           // culled. Compare with the actual owner of this GPU slot instead.
           if (b.slots[count] !== site) {
             mesh.setMatrixAt(count, site.transform);
+            if (b.tinted) mesh.setColorAt(count, site.tint || plain);
             first = Math.min(first, count);
             b.slots[count] = site;
           }
@@ -144,6 +161,10 @@ export function instancer(scene, height, defaultMaterial) {
       if (first < count) {
         mesh.instanceMatrix.addUpdateRange(first * 16, (count - first) * 16);
         mesh.instanceMatrix.needsUpdate = true;
+        if (b.tinted) {
+          mesh.instanceColor.addUpdateRange(first * 3, (count - first) * 3);
+          mesh.instanceColor.needsUpdate = true;
+        }
       }
       mesh.visible = count > 0;
       mesh.count = count;

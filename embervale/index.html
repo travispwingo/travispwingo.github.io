@@ -15,6 +15,13 @@
 <symbol id="dice" viewBox="0 0 24 24"><g transform="rotate(25 12 12)"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" fill="none" stroke-width="1.6"/><g fill="currentColor"><circle cx="8" cy="8" r="1.5"/><circle cx="16" cy="16" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="16" cy="8" r="1.5"/><circle cx="8" cy="16" r="1.5"/></g></g></symbol>
 </defs></svg>
 <input hidden id="file" type="file" accept=".json,application/json">
+<div id="paintings" hidden>
+<img alt="" loading="lazy" data-art="materials" src="./art/materials.webp">
+<img alt="" loading="lazy" data-art="heroes" src="./art/heroes.webp">
+<img alt="" loading="lazy" data-art="horizon" src="./art/horizon.webp">
+<img alt="" loading="lazy" data-art="moonrise" src="./art/moonrise.webp">
+<img alt="" loading="lazy" data-art="icons" src="./art/icons.webp">
+</div>
 <main id="creator">
 <div id="glints"></div>
 <nav><a href="../projects/">‹ &nbsp; Projects</a><div><button id="roster" hidden>Heroes</button><button class="import"><svg viewBox="0 0 24 24"><path d="M4 14v6h16v-6m-8 2V3m-5 5 5-5 5 5" stroke="currentColor" fill="none" stroke-width="2"/></svg>Import Save</button></div></nav>
@@ -36,24 +43,32 @@
 <button id="enter" class="primary">Enter World</button>
 </form>
 </main>
+<div id="crossing" role="status" hidden><div class="scene"></div><i class="wash"></i><i class="hero"></i><b class="crest">Embervale</b><div class="words"><h2 class="rule"><i></i><span></span><i></i></h2><small></small><div class="track"><i class="fill"></i></div><p></p></div></div>
 <section id="play" hidden>
 <canvas id="view" aria-label="Embervale world"></canvas>
 <div id="tags"></div>
-<button id="unit" data-panel="Character"><span id="portrait"></span><strong id="level"></strong><span id="info"><b></b><span class="bar" id="health"></span><span class="bar" id="mana"></span></span></button>
-<div id="target" hidden><b></b><span class="bar"></span></div>
-<button id="mapButton" data-panel="World map" aria-label="World map"><span id="region"></span><canvas id="mini" width="260" height="260"></canvas><strong>N</strong><small>M</small></button>
+<button id="unit" data-panel="Character" aria-label="Character"><span id="portrait"></span><strong id="level"></strong><span id="info"><b></b><span class="bar" id="health"></span><span class="bar" id="mana"></span></span></button>
+<div id="party" aria-label="Party"></div>
+<div id="target" hidden><span class="plaque"><b></b><small></small><span class="bar"></span></span><i class="wings"></i><i id="targetFace"></i><strong id="targetLevel"></strong><div id="targetAuras"></div><div id="targetCast" class="castbar" hidden><span></span><em></em></div></div>
+<div id="boss" hidden><i id="bossFace"></i><b></b><span class="bar"></span><div id="bossCast" class="castbar" hidden><span></span><em></em></div></div>
+<div id="auras"><div id="buffs" aria-label="Blessings"></div><div id="debuffs" aria-label="Afflictions"></div></div>
+<button id="mapButton" data-panel="World map" aria-label="World map"><span id="region"></span><canvas id="mini" width="260" height="260"></canvas><strong>N</strong><small>M</small><time id="clock"></time></button>
 <button id="pause" aria-label="Pause" data-panel="Game menu">☰</button>
 <div id="zoneTitle"></div>
-<button id="tracker" data-panel="Quests"></button>
+<div id="banner"></div>
+<div id="tracker"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="loot" role="group" aria-label="Loot" hidden><b></b><button id="lootClose" aria-label="Close loot">×</button><div></div><button id="lootAll" class="metal small">Take all · F</button></div>
 <form id="chat" autocomplete="off">
 <div id="stream" role="log" aria-label="Local chat"></div>
 <input type="text" id="speech" aria-label="Chat" maxlength="180" placeholder="Chat · /help" enterkeyhint="send" autocapitalize="off">
 </form>
+<div id="casting" class="castbar" hidden><span></span><em></em></div>
 <div id="context"><button id="interact" hidden></button><div id="guidance"></div></div>
 <div id="stick"><i></i></div>
+<div id="dock"><div class="bar" id="experience"></div><div id="actions"></div><div id="tools"></div></div>
 <button id="jump" aria-label="Jump">↑</button>
-<div id="dock"><div id="actions"></div><div id="tools"></div></div>
-<div class="bar" id="experience"></div>
+<button id="more" aria-label="More windows" aria-expanded="false">⋯</button>
 </section>
 <dialog id="panel"><button id="close" aria-label="Close">×</button><h2></h2><div id="content"></div></dialog>
 <div id="notice" role="status"></div>

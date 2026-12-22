@@ -15,14 +15,16 @@ async function render(page) {
   const drawn = await page.evaluate(
     async ([heroes, lineup]) => {
       const T = await import('./lib/three.module.min.js');
-      const { animal } = await import('./creatures.js');
+      // Coats sample the gallery, which the game opens at its menu.
+      await (await import('./gallery.js')).openGallery();
+      const { animal, kinds } = await import('./creatures.js');
       const { animate, blob, person } = await import('./models.js');
-      const { mounts, petKinds, zones, races, classes } = await import('./realm.js');
+      const { races, classes } = await import('./realm.js');
       const names = lineup
         ? races.flatMap(([name]) => classes.map(([job]) => name + ' · ' + job))
         : heroes
           ? races.map((r) => r[0])
-          : [...zones.map((z) => z.beast), ...petKinds, ...mounts, 'Skywing'];
+          : kinds;
       const renderer = new T.WebGLRenderer({ antialias: true });
       renderer.toneMapping = T.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.13;
@@ -31,7 +33,7 @@ async function render(page) {
       const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.05, 40);
       const sheet = document.createElement('section');
       sheet.style.cssText =
-        'position:fixed;inset:0;z-index:500;display:grid;grid-template-columns:repeat(5,1fr);background:#1b243a;gap:1px';
+        'position:fixed;inset:0;z-index:500;display:grid;grid-template-columns:repeat(6,1fr);background:#1b243a;gap:1px';
       document.body.append(sheet);
       if (heroes) sheet.style.gridTemplateColumns = 'repeat(4,1fr)';
       for (const n of names) {
@@ -48,12 +50,14 @@ async function render(page) {
           : animal(n);
         scene.add(creature, sun, rim, new T.HemisphereLight(0xfff4df, 0x826ba4, 1.48), blob(2));
         animate(creature, 0.1, false);
+        // A pose is only measured rightly once every bone knows where it stands.
+        creature.updateMatrixWorld(true);
         const bounds = new T.Box3().setFromObject(creature, true),
           size = bounds.getSize(new T.Vector3()),
           center = bounds.getCenter(new T.Vector3());
         const span = heroes
           ? Math.max(size.y * 1.12, ((size.x * height) / width) * 1.05)
-          : Math.max(size.y * 1.24, size.z * 0.91, size.x * 0.86);
+          : Math.max(size.y * 1.24, ((size.x * 0.63 + size.z * 0.79) * height * 1.06) / width);
         if (!Number.isFinite(span) || span <= 0) throw Error('Invalid bounds for ' + n);
         camera.zoom = 2 / span;
         camera.left = -width / height;
@@ -78,7 +82,7 @@ async function render(page) {
     },
     [heroes, lineup],
   );
-  assert.equal(drawn, lineup ? 16 : heroes ? 4 : 15);
+  assert.equal(drawn, lineup ? 16 : heroes ? 4 : 31);
   assert.deepEqual(errors, []);
   const path = join(
     tmpdir(),
@@ -92,7 +96,7 @@ async function render(page) {
   try {
     await render(
       await browser.newPage({
-        viewport: lineup ? { width: 940, height: 1720 } : { width: 1400, height: heroes ? 647 : 826 },
+        viewport: lineup ? { width: 940, height: 1720 } : { width: 1400, height: heroes ? 647 : 1362 },
       }),
     );
   } finally {
