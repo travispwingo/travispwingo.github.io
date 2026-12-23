@@ -1,7 +1,6 @@
 // Profiles are carved in local units before they are merged into a village or tree.
 import * as T from './lib/three.module.min.js';
-import { surface, swatch } from './paint.js';
-import { prop } from './models.js';
+import { surface } from './paint.js';
 
 const tau = Math.PI * 2;
 const geometry = (points, uv, tone, indices) => {
@@ -107,64 +106,7 @@ const slate = loft(
   ],
   4,
 );
-const stem = loft(
-  [
-    [-0.5, 1.143, 0, 0, 0, 0.47],
-    [-0.42, 0.824, 0.14, 0.09, 0.036, 0.678],
-    [-0.113, 0.553, 0.275, 0.033, 0.176, 0.854],
-    [0.204, 0.427, 0.048, -0.031, 0.31],
-    [0.5, 0.301, -0.083, 0.066, 0.597, 0.63],
-  ],
-  8,
-);
-const limb = loft(
-  [
-    [-0.5, 1, 0, 0, 0, 0.567],
-    [0.034, 0.642, 0.128, 0.07, 0.188],
-    [0.5, 0.218, 0.062, 0.21, 0.451, 0.782],
-  ],
-  5,
-);
-const buttress = loft(
-  [
-    [-0.5, 1.224, 0, 0, 0, 0.684],
-    [0.036, 0.498, 0.27, 0.126, 0.211, 0.978],
-    [0.5, 0.094, 0.064, -0.032, 0.32, 0.426],
-  ],
-  5,
-);
-export const wood = { stem, limb, buttress };
-
-function cloth(horizontal) {
-  const g = new T.PlaneGeometry(1, 1, 8, 4);
-  const { position: v, uv } = g.attributes;
-  const tone = [];
-  for (let i = 0; i < v.count; i++) {
-    const u = uv.getX(i),
-      t = 1 - uv.getY(i),
-      wave = Math.sin(10 * u + 1.76 * t);
-    v.setXYZ(
-      i,
-      u - 0.5,
-      0.5 - t + (horizontal ? u * (0.08 * wave - 0.103) : 0.139 * t * t * Math.abs(2 * u - 1)),
-      (horizontal ? 1.84 * u : 0.42 * t + 0.127) * wave,
-    );
-    tone.push(0.917 + 0.215 * Math.cos(10 * u + 1.76 * t));
-  }
-  g.setAttribute('tone', new T.Float32BufferAttribute(tone, 1));
-  return g;
-}
-const flag = cloth(true),
-  hanging = cloth(false);
-function reverse(item) {
-  const g = item.clone();
-  g.index.array.reverse();
-  return g;
-}
-const flagBack = reverse(flag),
-  hangingBack = reverse(hanging);
-
-// Choose the carved profile that suits a named shape. Cloth is handled where both faces can be sewn on.
+// Choose the carved profile that suits a named shape.
 export function pieceFor(type, w, h, d, tile, code) {
   if (type === 'beam') {
     if (tile === surface.wall) return stone[code % 3];
@@ -177,20 +119,4 @@ export function pieceFor(type, w, h, d, tile, code) {
   if (type === 'eaves') return eaves;
   if (type === 'finial') return slate;
   return type;
-}
-// The geometry is cached per building. Identical structures share one batch.
-export function structure(key, draw) {
-  return prop(key, (part) => {
-    let code = 0;
-    draw((type, color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0, tile = swatch(color)) => {
-      code++;
-      let piece = pieceFor(type, w, h, d, tile, code);
-      if (type === 'beam' && (tile === surface.crest || tile === surface.fabric)) {
-        piece = w > h ? flag : hanging;
-        // Sew a reverse face on the cloth alone, keeping the stonework single-sided.
-        part(w > h ? flagBack : hangingBack, color, x, y, z, w, h, d, rx, ry, rz, tile);
-      }
-      part(piece, color, x, y, z, w, h, d, rx, ry, rz, tile);
-    });
-  });
 }

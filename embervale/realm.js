@@ -1,10 +1,17 @@
 // All coordinates are in metres. The same seed rebuilds the terrain and encounter sites.
 import { gear, slots } from './items.js';
-import { talentList } from './abilities.js';
 import { species, residents, health } from './bestiary.js';
 import { dungeons, dungeonAt, onFloor } from './dungeons.js';
 import { questbook } from './questbook.js';
+import { landscape as shape, waterAt, levels } from './relief.js';
+import { deck } from './layout.js';
+import { towns, barriers, graveyards, arrivals, folk as places } from './plots.js';
+import { bare, hurdles, stories, trail, turned } from './haunts.js';
 export { gear, slots, dungeons };
+export {
+  waterDepth, waterAt, groundAt, tooSteep, levels, bridges, railings, streams, ponds,
+} from './relief.js';
+export { stats } from './sheet.js';
 
 export const races = [
   ['Human', '+10 health'],
@@ -49,20 +56,14 @@ export const inside = ({ x, z }) =>
   Number.isFinite(x) &&
   Number.isFinite(z) &&
   ((x >= bounds.left && x <= bounds.right && z >= bounds.top && z <= bounds.bottom) || onFloor(x, z));
-// Dungeons answer with their own record. It shares name, town, level, high, x, z and id (6 and up) with zones.
+// Dungeons answer with their own record. It shares name, town, level, high, x, z and id (6 and up) with
+// zones.
 export const zoneAt = (x, z) =>
   dungeonAt(x) ||
   zones[z < -90 ? 5 - clamp(Math.round(x / 180), 0, 2) : clamp(Math.round(x / 180), 0, 2)];
 // Buildings, landmarks and wilderness sites. Terrain, collision and the map all read these lists.
-// houses are [x, z, rotation] and towers [x, z, scale], relative to the middle of town.
-export const settlements = [
-  { houses: [[-11, -11, 0.5], [12, -12, -0.5], [-17, 8, 1.55], [12, 16, -2.5], [-13, 19, 2.96]], towers: [[-19, -14, 1.18], [8, -19, 0.85]] },
-  { houses: [[-13, -9.5, 0.9], [11.5, -13.5, -0.4], [-19, 12, 1.3], [-9, 21, 2.9], [14, 19, -2.7]], towers: [[-9.5, -20, 1], [19.5, -15, 0.9]] },
-  { houses: [[-10.5, -13, 0.4], [14, -12, -0.8], [-19, 7.5, 1.5], [10, 20, -2.9], [-14, 20.5, 2.6], [-21, -9, 1.2]], towers: [[21, -15.5, 0.8]] },
-  { houses: [[-14, -10, 1], [12, -11, -0.6], [-17, 10, 1.7], [13, 17, -2.4]], towers: [[-8.5, -20, 1], [9, -20, 1], [-20, 19, 0.9], [21, 16.5, 0.9]] },
-  { houses: [[-12, -12, 0.6], [15, -11, -0.9], [-18, 9, 1.5], [11, 17, -2.6], [-12, 21, 2.9]], towers: [[-21, -8, 1.25], [8, -20, 0.95], [-22, 20, 1]] },
-  { houses: [[-11, -12, 0.4], [12, -13, -0.5], [-18, 8, 1.6], [12, 17, -2.5], [-11, 20.5, 3]], towers: [[-20, -13, 1.2], [20.5, -13, 0.85]] },
-];
+// plots.js holds the towns.
+export const settlements = towns;
 const corners = [
   [54, -50],
   [-54, 50],
@@ -77,65 +78,60 @@ export const sites = zones.flatMap((zone) => {
   return list;
 });
 export const siteOf = (zone, kind) => sites.find((s) => s.zone === zone && s.kind === kind);
-// Props that stop a walker inside each kind of site, as [bearing from the way in, distance, radius].
-const obstacles = {
-  camp: [
-    [Math.PI, 11.8, 2.6],
-    [2.05, 12, 1.9],
-    [-2.05, 12, 1.9],
-    [1.15, 12.2, 1.8],
-    [0.92, 4.3, 0.9],
-  ],
-  den: [[Math.PI, 11.2, 3]],
-  lair: [[Math.PI, 11.6, 2.1], ...[0.62, 1.34, 2.06, 2.78, 3.5, 4.22, 4.94, 5.66].map((a) => [a, 11, 0.9])],
-  // The gate piers and colossi, the braziers, then the standing stones and trees of the avenue. The mound has no
-  // circle of its own: travellers walk in straight lines and would catch on it when they come from the north.
-  portal: [-1, 1]
-    .flatMap((s) => [
-      [s * 3.9, -2.6, 1.6],
-      [s * 7, -2.4, 1.8],
-      [s * 5.2, 3.6, 0.6],
-      [s * 6.3, 7.4, 0.6],
-      [s * 9, 10.4, 0.8],
-    ])
-    .map(([x, z, r]) => [Math.atan2(x, z), Math.hypot(x, z), r]),
-};
-// Circles that stop a walking hero. The renderer adds the trunks of the trees it plants.
+// What the plans of haunts.js lay out in the land: every site opens towards the middle of its zone, portals
+// north.
+const laid = (at, yaw, circles) =>
+  circles.map(([x, z, r, h]) => {
+    const [dx, dz] = turned(yaw, x, z);
+    return { x: at.x + dx, z: at.z + dz, r, h };
+  });
+export const haunts = [
+  ...sites.map((s) => {
+    const yaw = s.kind === 'portal' ? 0 : Math.atan2(zones[s.zone].x - s.x, zones[s.zone].z - s.z);
+    return { x: s.x, z: s.z, walls: laid(s, yaw, hurdles(s)), worn: laid(s, yaw, bare(s)) };
+  }),
+  ...stories.map((s) => {
+    const at = { x: zones[s.zone].x + s.x, z: zones[s.zone].z + s.z };
+    return { ...at, walls: laid(at, s.yaw, s.solids), worn: laid(at, s.yaw, s.bare ?? []) };
+  }),
+  // The graveyards count as part of their towns (plots.js), only the ground around them is worn like this.
+  ...graveyards.map(({ x, z, half, shrine, way }, i) => {
+    const at = { x: zones[i].x + x, z: zones[i].z + z },
+      paths = [
+        ...trail([0, half], [0, shrine], 0.95), ...trail(way[0], [0, shrine], 0.75), ...trail(...way, 1),
+      ];
+    return { ...at, walls: [], worn: laid(at, 0, [[0, shrine, 2], ...paths]) };
+  }),
+  // From the road of the Violet Reach over the footbridge to the den behind the stream.
+  { x: 181, z: -134, walls: [], worn: laid({ x: 181, z: -134 }, 0, [
+    ...trail([0, 0], [22.8, 0], 1.15), ...trail(
+      [32.6, 0], [42, -2.5], 1.25
+    ), ...trail([42, -2.5], [47, 2], 1.4),
+  ]) },
+];
+// Ground that many feet have worn bare: how many metres a point lies inside such a patch, or less than
+// nothing.
+// The patches are sorted into squares of the map, because every corner of the ground asks.
+const acre = 20,
+  worn = new Map();
+for (const p of haunts.flatMap((place) => place.worn))
+  for (let i = Math.floor((p.x - p.r - 2) / acre); i <= (p.x + p.r + 2) / acre; i++)
+    for (let j = Math.floor((p.z - p.r - 2) / acre); j <= (p.z + p.r + 2) / acre; j++) {
+      const key = i * 1000 + j;
+      if (!worn.has(key)) worn.set(key, []);
+      worn.get(key).push(p);
+    }
+export function trodden(x, z) {
+  const near = worn.get(Math.floor(x / acre) * 1000 + Math.floor(z / acre));
+  if (!near) return -1;
+  const ragged = 0.5 * Math.sin(x * 1.7 + z);
+  return near.reduce((most, p) => Math.max(most, p.r - Math.hypot(x - p.x, z - p.z) + ragged), -1);
+}
+// Circles that stop a walking hero, and the camera up to `h` metres above the ground. The pieces of a `wall` stand so
+// close that nobody sees through between them. The renderer adds the trunks of the trees it plants.
 export const solids = zones
-  .flatMap((zone) => {
-    const { houses, towers } = settlements[zone.id];
-    return [
-      ...houses.map(([x, z]) => [x, z, 3.5]),
-      ...towers.map(([x, z, scale]) => [x, z, 2.15 * scale]),
-      // The gate, the fire, the ruined pier and old tree that frame the square, then the well, stalls and carts.
-      [-4.1, -22, 1.15],
-      [4.1, -22, 1.15],
-      [3.61, -3, 0.9],
-      [-8, 4.6, 1],
-      [7.8, 4.3, 0.8],
-      [7.6, -9.5, 1.1],
-      [10.6, 10.7, 1.4],
-      [12.2, -6.2, 1.2],
-      [11.9, 1.3, 1.5],
-      [-12.3, 11.9, 1],
-      [-6.9, -9.2, 0.6],
-      [29.4, -4.9, 1.2],
-      [29.4, 10.9, 1.2],
-    ].map(([x, z, r]) => ({ x: x + zone.x, z: z + zone.z, r }));
-  })
-  .concat(
-    sites.flatMap((s) => {
-      // Vyrnath's roost stays open: the wyrm needs the room.
-      if (s.kind === 'lair' && s.zone === 5) return [];
-      const toward =
-        s.kind === 'portal' ? 0 : Math.atan2(zones[s.zone].x - s.x, zones[s.zone].z - s.z);
-      return obstacles[s.kind].map(([a, d, r]) => ({
-        x: s.x + d * Math.sin(a + toward),
-        z: s.z + d * Math.cos(a + toward),
-        r,
-      }));
-    }),
-  );
+  .flatMap((zone) => barriers(zone.id).map(([x, z, r, h, wall]) => ({ x: x + zone.x, z: z + zone.z, r, h, wall })))
+  .concat(haunts.flatMap((place) => place.walls));
 export function random(seed) {
   let n = seed >>> 0;
   return () => {
@@ -157,64 +153,15 @@ export function roadDistance(x, z, zone = zoneAt(x, z)) {
     Math.abs(z - zone.z - 2.25 * Math.sin(x * 0.1)),
   );
 }
-export function landscape(seed) {
-  const p = (seed % 1024) * 0.014;
-  return (x, z) => {
-    if (x > 700) return 0;
-    const zone = zoneAt(x, z),
-      d = dist(zone, { x, z });
-    // Camps, dens, lairs and dungeon mouths sit on level clearings, and an avenue climbs evenly to its gate.
-    const approach = clamp(avenueDistance(x, z, zone) / 9, 0, 1);
-    let clearing = approach * approach * (3 - 2 * approach);
-    for (const s of sites)
-      if (s.zone === zone.id) {
-        const u = clamp((Math.hypot(x - s.x, z - s.z) - s.r * 0.72) / 11, 0, 1);
-        clearing *= u * u * (3 - 2 * u);
-      }
-    const hills =
-      Math.sin(x * 0.055 + p) * Math.cos(z * 0.052) * 4.2 +
-      Math.sin((x + z) * 0.112 + p) * 1.4 +
-      Math.sin(z * 0.175 - x * 0.06) * 0.52;
-    const river = Math.hypot(x - zone.x - 25, z - zone.z - 3);
-    const ramp = clamp((d - 20) / 45, 0, 1);
-    // Flatten the town square, then ease into wheel-worn lanes. The same
-    // height field drives the mesh, foot placement and ray-marched clicks.
-    const verge = clamp((roadDistance(x, z, zone) - 0.48) / 3.56, 0, 1);
-    const road = 1 - verge * verge * (3 - 2 * verge);
-    const track = road * clamp((d - 9) / 10, 0, 1) * clamp((river - 9) / 5, 0, 1);
-    const knolls = 0.51 * Math.sin(x * 0.234 + p) * Math.sin(z * 0.208 - p) + 0.21 * Math.sin((x + z) * 0.33);
-    return (
-      (hills * 1.21 + knolls * verge) * clearing * ramp * ramp * (3 - 2 * ramp) * clamp((river - 10) / 8, 0, 1) -
-      Math.max(0, 1 - river / 9) * 2.1 -
-      track * (0.26 + 0.052 * Math.cos((x + z) * 0.61))
-    );
+// The height field of a seed. relief.js shapes it, and the sites tell it where to lie level.
+export const landscape = (seed) => shape(seed, sites);
+// The same with the floors that the towns have laid over it.
+function footholds(land) {
+  const height = (x, z) => {
+    const floor = x > 700 ? null : deck(x, z);
+    return floor === null ? land(x, z) : floor + levels[zoneAt(x, z).id];
   };
-}
-export function stats(p) {
-  const s = {
-    health: 85 + p.level * 20 + (p.race === 0 ? 10 : 0) + (p.job === 0 ? 25 : 0),
-    mana: 85 + p.level * 3 + (p.race === 1 ? 15 : 0) + (p.job === 2 ? 30 : 0),
-    power: 15 + p.level * 5 + (p.race === 2 ? 3 : 0),
-    armor: 2 + p.level * 2 + (p.race === 3 ? 4 : 0) + (p.job === 0 ? 6 + p.level : 0),
-    crit: 5,
-    haste: 0,
-    speed: 0,
-  };
-  for (const item of p.worn)
-    if (item) for (const [stat, n] of Object.entries(gear(item).stats)) s[stat] += n;
-  // Warriors and hunters have no use for mana, so theirs hones their power instead.
-  if (p.job < 2) {
-    s.power += Math.round((s.mana - 85 - p.level * 3 - (p.race === 1 ? 15 : 0)) * 0.12);
-    s.mana = 100;
-  }
-  for (const t of talentList[p.job]) {
-    const rank = p.talents?.[t.id];
-    if (!rank || !t.stat) continue;
-    s[t.stat] = t.mul ? Math.round(s[t.stat] * (1 + t.mul * rank)) : s[t.stat] + t.add * rank;
-  }
-  s.crit = Math.min(60, s.crit);
-  s.haste = Math.min(60, s.haste);
-  return s;
+  return Object.assign(height, land);
 }
 export const xpFor = (level) => Math.round(110 + level * 62 + level * level * 6);
 export const petKinds = ['Timber wolf', 'Red fox', 'Spirit stag', 'Spirit fox', 'Spirit wolf'];
@@ -249,12 +196,41 @@ const women = new Set(
     'Mirren Celeste Hestra Varga Sigrun Juniper Nightjar Yarrow Briar Windleaf'
   ).split(' '),
 );
+// Whatever can be gathered lies where a hero can stand. A find on a cliff, in the water or inside a wall
+// moves to the nearest free place. No dice are drawn for it, so everything else stays where it was.
+function withinReach(entities, height) {
+  const free = (x, z) =>
+    Math.hypot(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1)) < 1.3 &&
+    !waterAt(x, z, 0.4) &&
+    !solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 0.8);
+  for (const e of entities) {
+    if ((e.kind !== 'ore' && e.kind !== 'herb') || e.x > 700 || free(e.x, e.z)) continue;
+    const { x, z } = e;
+    for (let k = 1; k < 260 && !free(e.x, e.z); k++) {
+      e.x = x + Math.cos(k * 2.4) * Math.sqrt(k) * 0.8;
+      e.z = z + Math.sin(k * 2.4) * Math.sqrt(k) * 0.8;
+    }
+  }
+}
 export function createWorld(seed) {
   const rand = random(seed),
     entities = [];
   const jobs = questbook(zones);
+  // Whoever is dealt a place inside a rock or a tent steps out of it.
+  const roaming = new Set(['enemy', 'herb', 'ore', 'chest', 'player', 'wild']);
+  const aside = (e) => {
+    const near = solids.filter((s) => Math.hypot(e.x - s.x, e.z - s.z) < s.r + 5);
+    for (let k = 0; k < 6; k++)
+      for (const s of near) {
+        const [dx, dz] = [e.x - s.x || 0.01, e.z - s.z],
+          d = Math.hypot(dx, dz),
+          room = s.r + 0.8;
+        if (d < room) [e.x, e.z] = [s.x + (dx / d) * room, s.z + (dz / d) * room];
+      }
+  };
   function add(zone, kind, name, x, z, extra = {}) {
     const e = { kind, name, zone: zone.id, id: entities.length, x: x + zone.x, z: z + zone.z, ...extra };
+    if (roaming.has(kind)) aside(e);
     e.home = { x: e.x, z: e.z };
     entities.push(e);
     return e;
@@ -278,7 +254,8 @@ export function createWorld(seed) {
   for (const zone of zones) {
     const i = zone.id,
       n = i * 3,
-      folk = residents[i];
+      folk = residents[i],
+      at = places[i];
     const local = (kind) => {
       const s = siteOf(i, kind);
       return { x: s.x - zone.x, z: s.z - zone.z, r: s.r };
@@ -286,7 +263,7 @@ export function createWorld(seed) {
     const camp = local('camp'),
       den = local('den'),
       lair = local('lair');
-    add(zone, 'lake', 'Fishing pond', 25, 3);
+    add(zone, 'lake', 'Fishing pond', 24.5, 11);
     const npc = (name, role, x, z) =>
       add(zone, 'npc', name, x, z, {
         role,
@@ -294,25 +271,45 @@ export function createWorld(seed) {
         job: Math.floor(rand() * 4),
         woman: women.has(name),
       });
-    npc(npcNames[n], 'Warden', -1, -3);
-    npc(npcNames[n + 1], 'Herbalist', 10, -5);
-    npc(npcNames[n + 2], 'Pathfinder', -37, -24);
-    npc(['Brin', 'Osric', 'Hali', 'Asha', 'Iris', 'Snow'][i], 'Flight trainer', -11, 1);
-    npc('Reed', 'Fishing trainer', 17, 3);
-    npc('Kit', 'Stable master', -10, 9);
-    npc('Luna', 'Quartermaster', 8, 9);
-    npc(keepers[i], 'Innkeeper', -7, 14.5);
-    npc(smiths[i], 'Blacksmith', 9, 2.5);
-    npc(captains[i], 'Captain', 3.4, -14.5);
-    add(zone, 'shrine', 'Spirit shrine', 1, 13);
-    add(zone, 'beacon', 'Ancient beacon', -52 - rand() * 14, -44 - rand() * 18);
+    npc(npcNames[n], 'Warden', ...at.Warden);
+    npc(npcNames[n + 1], 'Herbalist', ...at.Herbalist);
+    npc(npcNames[n + 2], 'Pathfinder', ...at.Pathfinder);
+    npc(['Brin', 'Osric', 'Hali', 'Asha', 'Iris', 'Snow'][i], 'Flight trainer', ...at['Flight trainer']);
+    npc('Reed', 'Fishing trainer', ...at['Fishing trainer']);
+    npc('Kit', 'Stable master', ...at['Stable master']);
+    npc('Luna', 'Quartermaster', ...at.Quartermaster);
+    npc(keepers[i], 'Innkeeper', ...at.Innkeeper);
+    npc(smiths[i], 'Blacksmith', ...at.Blacksmith);
+    npc(captains[i], 'Captain', ...at.Captain);
+    add(zone, 'shrine', 'Spirit shrine', ...arrivals[i].spirit);
+    // A dry place for whatever must be walked up to.
+    const dry = (roll, near) => {
+      let at;
+      do at = roll();
+      while (waterAt(at[0] + zone.x, at[1] + zone.z, near));
+      return at;
+    };
+    add(zone, 'beacon', 'Ancient beacon', ...dry(() => [-52 - rand() * 14, -44 - rand() * 18], 1.5));
     // Keep wandering beasts clear of town, the pond and the organised sites.
     const open = (x, z) =>
       Math.hypot(x, z) > 28 &&
-      Math.hypot(x - 25, z - 3) > 15 &&
+      !waterAt(x + zone.x, z + zone.z, 4) &&
       Math.hypot(x + 37, z + 24) > 10 &&
       [camp, den, lair].every((s) => Math.hypot(x - s.x, z - s.z) > s.r + 3) &&
       (!(i % 2) || Math.hypot(x + 70, z + 15) > 13);
+    // Whoever would live among the graves moves on to the nearest free place around them. No dice are thrown
+    // for it, so everybody else stays where he was.
+    const { x: gx, z: gz } = graveyards[i];
+    const beyond = (x, z) => {
+      if (Math.hypot(x - gx, z - gz) > 13) return [x, z];
+      const way = Math.atan2(x - gx, z - gz);
+      for (let k = 0; k < 24; k++) {
+        const a = way + Math.ceil(k / 2) * (k % 2 ? 0.26 : -0.26),
+          spot = [gx + 14 * Math.sin(a), gz + 14 * Math.cos(a)];
+        if (open(...spot)) return spot;
+      }
+      return [x, z];
+    };
     for (let j = 0; j < 26; j++) {
       let x, z;
       do {
@@ -323,6 +320,7 @@ export function createWorld(seed) {
         x = -5 + j * 6;
         z = -28 - i - j * 3;
       }
+      [x, z] = beyond(x, z);
       const far = Math.hypot(x, z) > 58 ? 1 : 0;
       const level = Math.min(20, zone.level + (j < 4 ? 0 : far + Math.floor(rand() * 2)));
       foe(zone, j < 4 ? folk.wild[0] : folk.wild[j % folk.wild.length], x, z, level);
@@ -339,10 +337,17 @@ export function createWorld(seed) {
     ring(camp, 9, (x, z, j) =>
       foe(zone, folk.camp[j % 3 === 2 ? 1 : 0], x, z, Math.min(20, zone.level + 1 + (j % 2)), {
         pack: 'camp' + i + Math.floor(j / 2),
+        // The first of every pair gives the orders. One camp dweller in three turns in after dark.
+        leads: j % 2 === 0,
+        sleeper: j % 3 === 1 ? 'night' : '',
       }),
     );
     foe(zone, folk.leader, camp.x, camp.z, top + (i < 5 ? 1 : 0));
-    ring(den, 6, (x, z, j) => foe(zone, folk.den, x, z, Math.min(20, zone.level + 1 + (j % 2))));
+    ring(den, 6, (x, z, j) =>
+      foe(
+        zone, folk.den, x, z, Math.min(20, zone.level + 1 + (j % 2)), { sleeper: j % 3 === 2 ? 'always' : '' }
+      ),
+    );
     if (i === 5) {
       foe(zone, folk.rare, den.x, den.z, 20);
       foe(zone, 'vyrnath', lair.x, lair.z, 20);
@@ -352,8 +357,7 @@ export function createWorld(seed) {
         zone,
         'herb',
         zone.herb,
-        j < 5 ? 4 + j * 3 : rand() * 136 - 68,
-        j < 5 ? -26 - j * 2 : rand() * 136 - 68,
+        ...(j < 5 ? [4 + j * 3, -26 - j * 2] : dry(() => [rand() * 136 - 68, rand() * 136 - 68], 1)),
       );
     for (let j = 0; j < 12; j++) {
       let x, z;
@@ -361,7 +365,11 @@ export function createWorld(seed) {
         x = rand() * 164 - 82;
         z = rand() * 164 - 82;
       } while (!open(x, z));
-      add(zone, 'ore', ['Copper', 'Amber iron', 'Bog silver', 'Cinder', 'Violet steel', 'Glacial'][i] + ' vein', x, z);
+      [x, z] = beyond(x, z);
+      add(
+        zone, 'ore', ['Copper', 'Amber iron', 'Bog silver', 'Cinder', 'Violet steel', 'Glacial'][i] + ' vein',
+        x, z
+      );
     }
     [camp, den, lair].forEach((s, j) => {
       const a = rand() * 6.28;
@@ -403,13 +411,35 @@ export function createWorld(seed) {
     phase: 0,
   });
   for (const d of dungeons) {
-    add(d, 'portal', 'Way out', 0, 5, { to: d.zone });
+    add(d, 'portal', 'Way out', 0, 6.3, { to: d.zone });
     d.packs.forEach((pack, k) =>
       pack.forEach(([key, x, z]) =>
         foe(d, key, x, z, d.level + (k > 2 ? 1 : 0), { rank: 'guard', pack: 'd' + d.id + k }),
       ),
     );
     d.bosses.forEach(([key, x, z], k) => foe(d, key, x, z, Math.min(20, d.level + k), { yaw: 0 }));
+  }
+  // Two or three from the camp walk the road that leads nowhere in particular, there and back again.
+  for (const zone of zones) {
+    const [away, along] = [[1, 'z'], [1, 'x'], [-1, 'z'], [-1, 'x'], [-1, 'x'], [1, 'z']][zone.id];
+    const path = [38, 45, 52, 59].map((d) => {
+      const x = zone.x + away * d,
+        z = zone.z + away * d;
+      return along === 'x'
+        ? { x, z: zone.z + 2.25 * Math.sin(x * 0.1) }
+        : { x: zone.x + 2.1 * Math.sin(z * 0.07), z };
+    });
+    const key = residents[zone.id].camp[0],
+      pack = 'patrol' + zone.id;
+    let lead = null;
+    for (let place = 0; place < (zone.id ? 3 : 2); place++) {
+      const e = foe(
+        zone, key, path[0].x - zone.x + place, path[0].z - zone.z, zone.level + (place ? 0 : 1),
+        { pack, leads: !place }
+      );
+      lead ??= e;
+      e.patrol = { path, lead, place };
+    }
   }
   // Tie every quest to the person who gives it and the person who hears how it went.
   for (const q of jobs) {
@@ -420,9 +450,14 @@ export function createWorld(seed) {
     (q.receiver.hears ??= []).push(q.id);
     if (!q.task) q.task = describeTask(q);
   }
-  return { entities, jobs, height: landscape(seed) };
+  const height = footholds(landscape(seed));
+  withinReach(entities, height);
+  return { entities, jobs, height };
 }
-const goodsNames = { fish: 'silverfin', meat: 'cuts of fresh meat', cloth: 'bolts of woven cloth', hide: 'rugged hides', essence: 'motes of restless essence', ore5: 'pieces of glacial ore' };
+const goodsNames = {
+  fish: 'silverfin', meat: 'cuts of fresh meat', cloth: 'bolts of woven cloth', hide: 'rugged hides',
+  essence: 'motes of restless essence', ore5: 'pieces of glacial ore',
+};
 function describeTask(q) {
   const place = q.dungeon ? dungeons.find((d) => d.id === q.dungeon).name : zones[q.zone].name;
   const s = q.targets?.map((t) => species[t]);

@@ -41,7 +41,7 @@ export function claws(s, bone, x, z, k, tint, size = 0.055, { spread = 1, y = 0 
     );
 }
 
-const frameOf = (b) => [
+export const frameOf = (b) => [
   ['root', null, 0, 0.9, -0.52],
   ['loin', 'root', 0, 0.98, -0.12],
   ['chest', 'loin', 0, 1.04, 0.2],
@@ -64,7 +64,36 @@ const frameOf = (b) => [
   ['hockL', 'shinL', 0.23, 0.35, -0.72],
   ['footL', 'hockL', 0.24, 0.09, -0.62],
 ];
-function wolf(iris, glow) {
+const stout = (ring, k) => ring.map((n, i) => (i > 2 ? n * k : n));
+// The four legs of a wolf, `k` times as stout.
+export const shanks = (k = 1) => [
+  loft(
+    ['armL', 'armL', ['armL', 'foreL'], 'foreL', 'foreL', ['foreL', 'pawL'], 'pawL'],
+    [
+      [0.22, 0.98, 0.4, 0.13, 0.2, 0.17],
+      [0.24, 0.78, 0.38, 0.13, 0.19, 0.16],
+      [0.25, 0.58, 0.305, 0.108, 0.135, 0.13],
+      [0.255, 0.46, 0.315, 0.098, 0.105, 0.115],
+      [0.255, 0.35, 0.345, 0.086, 0.086, 0.092],
+      [0.258, 0.24, 0.365, 0.086, 0.084, 0.086],
+      [0.262, 0.12, 0.39, 0.092, 0.084, 0.088],
+    ].map((ring) => stout(ring, k)),
+  ),
+  loft(
+    ['hipL', 'hipL', ['hipL', 'shinL'], 'shinL', ['shinL', 'hockL'], 'hockL', 'hockL'],
+    [
+      [0.15, 0.9, -0.56, 0.14, 0.23, 0.21],
+      [0.19, 0.74, -0.5, 0.15, 0.24, 0.21],
+      [0.22, 0.56, -0.42, 0.115, 0.165, 0.14],
+      [0.23, 0.45, -0.57, 0.088, 0.115, 0.095],
+      [0.232, 0.345, -0.69, 0.072, 0.078, 0.085],
+      [0.236, 0.22, -0.68, 0.074, 0.076, 0.074],
+      [0.24, 0.1, -0.64, 0.084, 0.078, 0.078],
+    ].map((ring) => stout(ring, k)),
+  ),
+];
+// `fine` is the size of the net's cells: a wolf that carries much else wears a coarser skin.
+export function wolf(iris, glow, fine = 0.078) {
   const at = frame([0, 1.2, 0.92], 0.46, 1.26);
   const s = new Beast(frameOf({ at }));
   const trunk = loft(
@@ -90,30 +119,7 @@ function wolf(iris, glow) {
     ],
     { k: 0.1 },
   );
-  const foreleg = loft(
-    ['armL', 'armL', ['armL', 'foreL'], 'foreL', 'foreL', ['foreL', 'pawL'], 'pawL'],
-    [
-      [0.22, 0.98, 0.4, 0.13, 0.2, 0.17],
-      [0.24, 0.78, 0.38, 0.13, 0.19, 0.16],
-      [0.25, 0.58, 0.305, 0.108, 0.135, 0.13],
-      [0.255, 0.46, 0.315, 0.098, 0.105, 0.115],
-      [0.255, 0.35, 0.345, 0.086, 0.086, 0.092],
-      [0.258, 0.24, 0.365, 0.086, 0.084, 0.086],
-      [0.262, 0.12, 0.39, 0.092, 0.084, 0.088],
-    ],
-  );
-  const hindleg = loft(
-    ['hipL', 'hipL', ['hipL', 'shinL'], 'shinL', ['shinL', 'hockL'], 'hockL', 'hockL'],
-    [
-      [0.15, 0.9, -0.56, 0.14, 0.23, 0.21],
-      [0.19, 0.74, -0.5, 0.15, 0.24, 0.21],
-      [0.22, 0.56, -0.42, 0.115, 0.165, 0.14],
-      [0.23, 0.45, -0.57, 0.088, 0.115, 0.095],
-      [0.232, 0.345, -0.69, 0.072, 0.078, 0.085],
-      [0.236, 0.22, -0.68, 0.074, 0.076, 0.074],
-      [0.24, 0.1, -0.64, 0.084, 0.078, 0.078],
-    ],
-  );
+  const [foreleg, hindleg] = shanks();
   const tail = loft(
     ['root', 'tail1', 'tail2', 'tail3', 'tail4', 'tail4'],
     [
@@ -189,7 +195,7 @@ function wolf(iris, glow) {
     ],
     paint,
     {
-      step: 0.078,
+      step: fine,
       closer: [
         [[0, 0.74, 0.9], [0.34, 1.5, 1.6], 0.038],
         [[0.06, 0.12, 0.02], [0.45, 0.74, 0.66], 0.052],
@@ -720,13 +726,13 @@ function fox(iris, glow) {
 }
 
 export const canines = {};
-const pack = (draw, iris, dyes, scale, { spirit = false, ...feel } = {}) =>
+export const pack = (draw, iris, dyes, scale, { spirit = false, ...feel } = {}) =>
   species(
     () => draw(iris, spirit),
     (rig, group) => roam(rig, group, feel),
     { scale, spirit, dyes },
   );
-const snarl = { gape: 0.15 };
+export const snarl = { gape: 0.15 };
 // Light on its feet, nose and ears always busy, the brush floating behind.
 const sly = {
   walk: { reach: 0.26, lift: 0.13, stride: 1.15, bob: 0.014, roll: 0.03 },

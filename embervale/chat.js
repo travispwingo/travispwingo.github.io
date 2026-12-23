@@ -1,5 +1,9 @@
+// What people say, the commands a player can type, and the window at the lower left that shows it all.
+// The rules import this file too, so nothing here touches the page before chat() is called.
 import { zones, dist } from './realm.js';
 import { saveWarning } from './save.js';
+import { battleLog } from './battlelog.js';
+import { gear } from './items.js';
 
 // All channels are local to this simulation. Keep NPC lines tied to their actual roles.
 function dialogue(g, e) {
@@ -72,6 +76,8 @@ const panels = {
   crafting: 'Crafting',
   friends: 'Party',
   controls: 'Controls',
+  keys: 'Keys',
+  settings: 'Settings',
   menu: 'Game menu',
   logout: 'Game menu',
 };
@@ -83,7 +89,7 @@ const skills = {
   hearth: 'hearth',
   eat: 'bread',
 };
-function command(g, menu, text) {
+function command(g, menu, text, item) {
   const p = g.p;
   const [head, ...words] = text.split(/\s+/);
   const cmd = head.startsWith('/') ? head.slice(1).toLowerCase() : 'say';
@@ -99,9 +105,10 @@ function command(g, menu, text) {
     case '?':
       g.log('Chat · /say /yell /w name message /me /wave /dance /who /roll /clear');
       g.log(
-        'World · /map /quests /bag /character /spells /talents /crafting /where /target name /talk /pets',
+        'World · /map /quests /bag /character /spells /talents /crafting /settings /where /target name /talk /pets',
       );
       g.log('Actions · /attack /potion /eat /mount /fish /hearth /save /menu');
+      if (p.job === 1) g.log('Pet · /pet attack, /pet follow, /pet stay, /pet growl');
       g.log('Party · /invite name, /party to gather one, /leave');
       break;
     case 's':
@@ -116,7 +123,11 @@ function command(g, menu, text) {
         : ['1', 'general'].includes(cmd)
           ? 'General'
           : 'Say';
-      g.log('[' + channel + '] ' + p.name + ': ' + arg, channel === 'Yell' ? 'yell' : 'self');
+      g.messages.push({
+        line: '[' + channel + '] ' + p.name + ': ' + arg,
+        channel: channel === 'Yell' ? 'yell' : 'self',
+        item,
+      });
       const reply = people[0];
       if (reply && /\b(hi|hello|greetings|hey)\b/i.test(arg))
         speak(g, reply, 'Well met, ' + p.name + '!', 'Local');
@@ -194,6 +205,13 @@ function command(g, menu, text) {
       if (p.job === 1) menu.show('Pets');
       else g.log('Only hunters train companions.');
       break;
+    case 'pet':
+      if (!g.petAlive || !['attack', 'follow', 'stay', 'growl'].includes(words[0]))
+        return g.log(
+          g.petAlive ? 'Use /pet attack, follow, stay or growl.' : 'You have no pet at your side.',
+        );
+      g.order(words[0]);
+      break;
     case 'clear':
       g.messages.length = 0;
       break;
@@ -201,32 +219,68 @@ function command(g, menu, text) {
       g.log('Unknown command. Type /help to see commands.');
   }
 }
+// One line in the window. A thing that is spoken of can be clicked to see what it is.
+function rowOf(menu, { line, channel, item, color }) {
+  const row = document.createElement('div');
+  row.className = channel;
+  row.textContent = line;
+  if (color && !item) row.style.color = color;
+  if (!item) return row;
+  const { name } = gear(item),
+    [before, after = ''] = line.replace('[' + name + ']', name).split(name);
+  row.replaceChildren(before, menu.link(item), after);
+  return row;
+}
+// A page of the window follows its list: new lines are added below, old ones fall away at the top.
+function page(el, list, menu) {
+  let last;
+  el.replaceChildren();
+  return () => {
+    const latest = list.at(-1);
+    if (latest === last) return false;
+    const stick = el.scrollHeight - el.clientHeight - el.scrollTop < 8,
+      from = last ? list.lastIndexOf(last) + 1 : 0;
+    if (!from) el.replaceChildren();
+    for (const m of list.slice(from)) el.append(rowOf(menu, m));
+    while (el.childElementCount > list.length) el.firstChild.remove();
+    last = latest;
+    if (stick) el.scrollTop = el.scrollHeight;
+    return true;
+  };
+}
 export function chat(g, menu, on, release) {
   const form = document.querySelector('#chat'),
     box = form.querySelector('input'),
-    log = form.querySelector('#stream');
-  let previous,
-    cursor = 0;
+    tabs = [...form.querySelectorAll('[role=tab]')],
+    views = tabs.map((t) => form.querySelector('#' + t.getAttribute('aria-controls')));
+  const fights = battleLog(g);
+  g.events.blow = fights.blow;
+  const pages = [page(views[0], g.messages, menu), page(views[1], fights.lines, menu)];
   const history = [];
+  let cursor = 0,
+    front = 0,
+    shared = null;
   box.value = '';
-  log.replaceChildren();
-  const render = () => {
-    const latest = g.messages.at(-1);
-    if (latest === previous) return;
-    previous = latest;
-    const stick = log.scrollHeight - log.clientHeight - log.scrollTop < 8;
-    const rows = g.messages.map(({ line, channel }) => {
-      const row = document.createElement('div');
-      row.className = channel;
-      row.textContent = line;
-      return row;
+  function turn(i) {
+    front = i;
+    tabs.forEach((t, j) => {
+      t.setAttribute('aria-selected', i === j);
+      views[j].hidden = i !== j;
     });
-    log.replaceChildren(...rows);
-    if (stick || document.activeElement === box) log.scrollTop = log.scrollHeight;
-  };
+    tabs[i].classList.remove('news');
+    views[i].scrollTop = views[i].scrollHeight;
+  }
+  turn(0);
+  tabs.forEach((t, i) => on(t, 'click', () => turn(i)));
+  function render() {
+    pages.forEach((draw, i) => {
+      // A fight fills its page by itself. Only words that were meant for somebody ask for a look.
+      if (draw() && i !== front && i === 0) tabs[i].classList.add('news');
+    });
+  }
   on(box, 'focus', () => {
     release();
-    log.scrollTop = log.scrollHeight;
+    views[front].scrollTop = views[front].scrollHeight;
   });
   on(box, 'keydown', (e) => {
     e.stopPropagation();
@@ -251,15 +305,23 @@ export function chat(g, menu, on, release) {
     history.push(text);
     if (history.length > 30) history.shift();
     cursor = history.length;
-    command(g, menu, text);
+    turn(0);
+    command(g, menu, text, shared && text.includes('[' + gear(shared).name + ']') ? shared : undefined);
+    shared = null;
     render();
-    log.scrollTop = log.scrollHeight;
+    views[0].scrollTop = views[0].scrollHeight;
   });
   return {
     render,
     open(key) {
       box.focus();
       if (key === '/') box.value = '/';
+    },
+    // Speak of a thing: its name goes into the line that is being written.
+    mention(item) {
+      shared = item;
+      box.value = (box.value + ' [' + gear(item).name + ']').trimStart();
+      box.focus();
     },
   };
 }

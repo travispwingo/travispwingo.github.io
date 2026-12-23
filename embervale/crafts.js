@@ -9,6 +9,8 @@ export const materials = {
   meat: { name: 'Fresh meat', value: 1 },
   essence: { name: 'Restless essence', value: 4 },
 };
+// Fish keep their own counter from older saves. Everybody by the pond has some, so they fetch little.
+export const silverfin = { name: 'Silverfin', text: 'Good eating. Spirit animals agree.', value: 1 };
 // Consumables other than health potions, which keep their own counter from older saves.
 export const goods = {
   mana: { name: 'Clearwater Potion', text: 'Restore 50% of your mana, or build 40 rage or focus.', value: 3 },
@@ -18,6 +20,8 @@ export const goods = {
   stone: { name: 'Elixir of Stone', text: 'Take 12% less damage for 15 min.', value: 9 },
   swift: { name: 'Elixir of the Hare', text: 'Run 20% faster for 5 min.', value: 9 },
 };
+// Fishing by land: the skill that its water asks for, and how far it can teach.
+export const waters = [0, 15, 30, 45, 60, 75].map((needs) => ({ needs, teaches: needs + 25 }));
 export const trades = {
   alchemy: { name: 'Alchemy', at: 'Herbalist' },
   smithing: { name: 'Smithing', at: 'Blacksmith' },

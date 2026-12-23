@@ -2,6 +2,7 @@
 // They become CSS variables, so the stylesheet stays in charge of where everything goes.
 import { painting } from './gallery.js';
 import { heroCut, lionHead } from './icons.js';
+import { once } from './steps.js';
 
 const blank = (w, h = w) => {
   const canvas = document.createElement('canvas');
@@ -28,6 +29,7 @@ function sheet(col, row, size, tint, depth, blend = 'color') {
   c.fillRect(0, 0, size, size);
   return canvas;
 }
+export const parchment = () => sheet(2, 1, 418, '#d9a860', '#f4e2c0', 'soft-light');
 // Keep only the gold from the crest painting: gold has far more red than the blue cloth behind it.
 function gilt(x, y, w, h, width, height) {
   const [canvas, c] = blank(width, height),
@@ -204,32 +206,36 @@ function ornament(rank) {
   }
   return canvas;
 }
-let ready = false;
-export function dress() {
-  if (ready) return;
-  ready = true;
+// All of it, piece by piece.
+export const dressing = once(function* () {
   document.documentElement.classList.add('dressed');
   publish('stone', sheet(2, 0, 320, '#3a3e66', '#5b5872'));
   publish('hide', sheet(2, 1, 320, '#343c62', '#3a3c56'));
-  publish('parchment', sheet(2, 1, 418, '#d9a860', '#f4e2c0', 'soft-light'));
+  publish('parchment', parchment());
+  yield;
   publish('wood', sheet(0, 1, 320, '#6a3a24', '#7a5a5a'));
   publish('frame', moulding(192, 13, 30, 7));
   publish('edge', moulding(96, 9, 0, 0));
   publish('plate', moulding(128, 9, 19, 4.6));
+  yield;
   const compass = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
   publish('hoop', hoop(256, 26, [Math.PI * 0.75, Math.PI * 1.75]));
   publish('dial', hoop(400, 27, compass));
+  yield;
   const u = painting('materials').naturalWidth / 3,
     k = u / 418;
   publish('sun', gilt(u + 58 * k, 2 * u + 30 * k, 304 * k, 330 * k, 304, 330));
   publish('vine', gilt(u + 6 * k, 2 * u, 42 * k, u, 42, 418));
-  for (const rank of ['elite', 'rare', 'boss']) publish(rank, ornament(rank));
+  for (const rank of ['elite', 'rare', 'boss']) {
+    yield;
+    publish(rank, ornament(rank));
+  }
   for (const flip of [false, true]) {
     const [canvas, c] = blank(144, 160);
     lionHead(c, flip ? 144 : 0, 0, 1, flip);
     publish(flip ? 'lion-r' : 'lion-l', canvas);
   }
-}
+}).steps;
 // The painted hero for the unit frame, on a sky that suits the class.
 export function bust(race, size = 192) {
   const [canvas, c] = blank(size),

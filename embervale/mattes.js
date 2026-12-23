@@ -37,18 +37,21 @@ function reader(canvas) {
     return out;
   };
 }
-// Fill a card pixel by pixel. The painter gets a place on the card from the top left and mixes into `out`.
-function paint(painter) {
+// Fill a card pixel by pixel, a few rows at a time. The painter gets a place on the card from the top left
+// and mixes into `out`.
+function* paint(painter) {
   const c = easel(),
     image = c.createImageData(wide, high),
     out = [0, 0, 0, 0];
-  for (let y = 0; y < high; y++)
+  for (let y = 0; y < high; y++) {
+    if (y % 12 === 0) yield;
     for (let x = 0; x < wide; x++) {
       out[3] = 0;
       painter(x / wide, y / high, out);
       const i = (y * wide + x) * 4;
       for (let k = 0; k < 4; k++) image.data[i + k] = out[k] * 255;
     }
+  }
   c.putImageData(image, 0, 0);
   return c;
 }
@@ -92,7 +95,7 @@ const traced = (points, x, y, w, h) => points.map(([a, b]) => [(a - x) / w, (b -
 const crop = (x, y, w, h, across, down) => [x / across, y / down, w / across, h / down];
 
 // Hearthvale: the citadel from the panorama, brought closer.
-function citadel() {
+function* citadel() {
   const art = swatch('horizon', crop(0, 170, 700, 420, 2172, 724));
   const inside = stencil(
     traced(
@@ -145,14 +148,14 @@ function citadel() {
       420,
     ),
   );
-  return paint((u, v, out) => {
+  return yield* paint((u, v, out) => {
     art(u, v, out);
     out[3] = inside(u, v);
   });
 }
 
 // Amberwood: the great lantern tree of the night painting, in its autumn leaves.
-function worldTree() {
+function* worldTree() {
   const art = swatch('moonrise', crop(330, 90, 640, 427, 2172, 724));
   const place = (points) => stencil(traced(points, 80, 10, 640, 427), 6);
   const crown = place([
@@ -207,7 +210,7 @@ function worldTree() {
     bark = palette(0x21172e, 0x57362f, 0x9a6740, 0xe2b173, 0xfff0c8),
     hills = palette(0x1b2146, 0x3a4378, 0x6f6fa4, 0xb79db4, 0xf2cfae);
   const c = [0, 0, 0];
-  return paint((u, v, out) => {
+  return yield* paint((u, v, out) => {
     art(u, v, out);
     const light = luma(out),
       lamp = ease(out[0], 0.62, 0.9) * (1 - ease(v, 0.5, 0.56));
@@ -226,20 +229,29 @@ function worldTree() {
 }
 
 // Mistfen: a king of the first dwarves in weathered stone, waist deep in the marsh.
-function drownedKing() {
+function* drownedKing() {
   const art = swatch('heroes', crop(1330, 165, 444, 540, 1774, 887)),
     wall = swatch('materials', [0.67, 0.003, 0.326, 0.328]),
-    moss = swatch('materials', [0.67, 0.67, 0.326, 0.326]);
+    moss = swatch('materials', [0.67, 0.67, 0.326, 0.326]),
+    cliff = swatch('moonrise', crop(560, 440, 260, 120, 2172, 724));
   const stone = palette(0x122a34, 0x2f5560, 0x5f8a8c, 0xa9beaa, 0xf4e2bb),
     green = palette(0x12342c, 0x2f6a48, 0x8fae58);
   const c = [0, 0, 0, 0],
     grain = [0, 0, 0, 0];
   const span = 0.548;
-  return paint((u, v, out) => {
+  return yield* paint((u, v, out) => {
+    // He stands behind a crag that has grown up to his knees, so nothing of him ends in the air.
+    const chip = luma(wall(v * 1.9, u * 2.3, grain)) - 0.4,
+      brow = 0.7 + 1.5 * Math.max(0, Math.abs(u - 0.49) - 0.09) ** 1.35 + 0.02 * Math.sin(u * 39)
+        + 0.013 * Math.sin(u * 91) + chip * 0.05,
+      crag = ease(v, brow, brow + 0.014);
     const x = (u - 0.5) / span + 0.5;
-    if (x <= 0.005 || x >= 0.995) return;
-    art(x, v * 0.985, out);
-    const solid = ease(out[3], 0.72, 0.95);
+    let solid = 0;
+    if (x > 0.005 && x < 0.995) {
+      art(x, v * 0.985, out);
+      solid = ease(out[3], 0.72, 0.95);
+    }
+    if (!solid && !crag) return void (out[3] = 0);
     // One colour of rock keeps the carving and loses the cloth. Courses of masonry show through.
     const carved = Math.max(luma(out), out[0] * 0.62);
     const course = luma(wall(u * 3.4, v * 2.6, grain));
@@ -251,12 +263,18 @@ function drownedKing() {
     const leaf = luma(moss(u * 7, v * 5, grain));
     const damp = ease(v + leaf * 0.5 + 0.2 * Math.sin(u * 31 + v * 9), 0.86, 1.12);
     blendTo(out, green(leaf * 1.5, c), damp * 0.8);
-    out[3] = solid;
+    if (crag) {
+      const face = luma(cliff(u * 1.7, v * 1.9, grain)),
+        turf = ease(0.05 - (v - brow) + chip * 0.12, 0, 0.05);
+      blendTo(out, stone(face * 1.25 + chip * 0.4 + (u - 0.5) * 0.25 - 0.08, c), crag);
+      blendTo(out, green(leaf * 1.7, c), crag * Math.max(turf, 0.5 * ease(leaf + chip, 0.4, 0.6)));
+    }
+    out[3] = Math.max(solid, crag);
   });
 }
 
 // The Ash March: a mountain wrapped in old lava, with a plume built out of sunset clouds.
-function volcano() {
+function* volcano() {
   const rock = swatch('materials', [0.003, 0.337, 0.326, 0.326]),
     chalk = swatch('materials', [0.67, 0.337, 0.326, 0.326]);
   const slate = palette(0x10131f, 0x272d42, 0x4b5268, 0x837d8c, 0xd9a88e),
@@ -270,7 +288,7 @@ function volcano() {
     [-0.05, -0.2, 0.011, 0.5],
     [0.05, 0.36, 0.008, 0.3],
   ];
-  const cone = paint((u, v, out) => {
+  const cone = yield* paint((u, v, out) => {
     const down = (v - summit) / (1 - summit),
       x = u - 0.5;
     if (down < -0.04) return;
@@ -345,7 +363,7 @@ function volcano() {
 }
 
 // Violet Reach: a crown of crystal on a drowned crag, ringed with gold.
-function crystalSpire() {
+function* crystalSpire() {
   const card = easel(),
     r = random(31);
   const shard = (x, base, h, w, lean, tones) => {
@@ -462,7 +480,7 @@ function crystalSpire() {
     rock = palette(0x1b1c48, 0x3a4078, 0x6d72ac, 0xc79fc4, 0xffdcb4);
   const p = [0, 0, 0, 0],
     q = [0, 0, 0];
-  return paint((u, v, out) => {
+  return yield* paint((u, v, out) => {
     const wash = luma(brush(u * 1.7, v * 1.2, p)) - 0.72,
       chip = luma(brush(v * 2.3, u * 2.9, p)) - 0.72;
     drawn(clamp(u + wash * 0.02, 0, 0.998), clamp(v + chip * 0.02, 0, 0.997), out);
@@ -480,7 +498,7 @@ function crystalSpire() {
 }
 
 // Frostcrown: the snowy range of the panorama, drawn up into one tremendous summit.
-function icePeak() {
+function* icePeak() {
   const art = swatch('horizon', crop(1722, 345, 450, 160, 2172, 724)),
     chalk = swatch('materials', [0.67, 0.337, 0.326, 0.326]);
   const ridge = [
@@ -518,7 +536,7 @@ function icePeak() {
   );
   const cold = palette(0x1d3566, 0x3f69a4, 0x7fa9d8, 0xd2e6f8, 0xfffaf0);
   const c = [0, 0, 0, 0];
-  return paint((u, v, out) => {
+  return yield* paint((u, v, out) => {
     // Pull the middle upward, and let the shoulders fall away.
     const chip = luma(chalk(u * 2.6 + v, v * 1.9, c)) - 0.72;
     const x = u + chip * 0.03,
@@ -528,8 +546,27 @@ function icePeak() {
       rosy = ease(out[0] - out[2], -0.12, 0.2);
     cold((light - 0.36) * 1.75 + chip * 0.9, c);
     blendTo(out, c, 0.86 - rosy * 0.4);
-    out[3] = inside(x, y);
+    // Both shoulders run down to the foot in broken ridges before the card ends.
+    const brim = Math.min(u, 1 - u),
+      ragged = 0.028 * Math.sin(u * 43) + 0.017 * Math.sin(u * 101 + 1) + 0.009 * Math.sin(u * 223)
+        + chip * 0.14,
+      flank = 0.99 - 3.2 * brim + ragged;
+    out[3] = inside(x, y) * ease(v, flank, flank + 0.014);
   });
 }
 
-export const mattes = [citadel, worldTree, drownedKing, volcano, crystalSpire, icePeak];
+// Works on a painting for so many milliseconds and answers its canvas once it is finished. It is kept:
+// whoever returns to the menu and enters again finds it ready.
+export const mattes = [citadel, worldTree, drownedKing, volcano, crystalSpire, icePeak].map((draw) => {
+  let work, done;
+  return (time = Infinity) => {
+    work ??= draw();
+    const until = performance.now() + time;
+    while (!done) {
+      const step = work.next();
+      if (step.done) done = step.value.canvas;
+      else if (performance.now() > until) return null;
+    }
+    return done;
+  };
+});

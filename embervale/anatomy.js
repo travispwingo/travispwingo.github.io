@@ -1,7 +1,6 @@
 import * as T from './lib/three.module.min.js';
 import { pelt } from './pelt.js';
 import { Sculpt, hue } from './sculpt.js';
-import { extremes } from './ground.js';
 
 // The sculptor's bench for four-legged beasts. Bodies are carved from splines that follow the bones, so a back, a
 // throat or a hock is drawn as a contour. The skin is one smooth sheet with normals taken from the form itself,
@@ -179,6 +178,7 @@ export class Beast extends Sculpt {
     super(bones);
     this.tone = [];
     this.spots = [];
+    this.creases = [];
   }
   at(x, y, z) {
     return new T.Vector3(x, y, z);
@@ -248,10 +248,10 @@ export class Beast extends Sculpt {
     while (top.length < 4) top.push([0, 0]);
     return { skin: top.map((t) => t[0]), weight: top.map((t) => t[1] / all) };
   }
-  patch(points, faces, colors, uv, { tones, ...rest } = {}) {
+  patch(points, faces, colors, uv, { tones, tone = 2, ...rest } = {}) {
     super.patch(points, faces, colors, uv, rest);
     const count = this.position.length / 3 - this.tone.length;
-    for (let i = 0; i < count; i++) this.tone.push(tones ? tones[i % points.length] : 2);
+    for (let i = 0; i < count; i++) this.tone.push(tones ? tones[i % points.length] : tone);
   }
   // Carve the union of `volumes` and dye it. `paint(x, y, z, n)` gives a place on the scale of dyes, or
   // [place, brightness, tint, [rosettes, spots, u, v]]. `closer` lists boxes [low corner, high corner, step] that
@@ -665,11 +665,27 @@ export class Beast extends Sculpt {
     }
     this.patch(points, faces, colors, uv, { layer: pelt.mane, coat: true, normals, tones });
   }
+  // A line drawn on bare skin (pelt.frost) from point to point, thin at both ends: a fold round a muscle on both
+  // sides of the body, or a `scar` on one.
+  crease(points, wide = 0.014, scar = false) {
+    // Long stretches are halved, or they would run under the skin where the body is round.
+    const way = points.flatMap((p, i) => {
+      const next = points[i + 1];
+      return next && Math.hypot(...p.map((n, k) => n - next[k])) > 0.17 ? [p, p.map((n, k) => (n + next[k]) / 2)] : [p];
+    });
+    const last = way.length - 1,
+      sign = scar ? -1 : 1;
+    const drawn = way.map(([x, y, z], i) => {
+      const { p } = this.on([Math.abs(x), y, z]);
+      return new T.Vector4(x < 0 ? -p.x : p.x, p.y, p.z, sign * wide * (i && i < last ? 1 : 0.2));
+    });
+    for (let i = 0; i < last; i++) this.creases.push(drawn[i], drawn[i + 1]);
+  }
   finish() {
     const cast = super.finish();
+    if (this.creases.length) cast.creases = { list: this.creases, name: cast.geometry.uuid };
     cast.geometry.setAttribute('tone', new T.Float32BufferAttribute(this.tone, 1));
     cast.bare?.setAttribute('tone', cast.geometry.attributes.tone);
-    cast.touch = extremes(this.bones, this.position, this.skin, this.weight);
     // Only a marked beast pays for markings. Everyone else reads zeros.
     if (this.spots.length) {
       const list = new Float32Array(this.tone.length * 4);

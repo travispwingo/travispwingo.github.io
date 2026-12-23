@@ -690,6 +690,7 @@ function raise(d, materials) {
   }
   const group = new T.Group();
   group.position.set(d.x, 0, d.z);
+  group.userData.walls = [];
   masons.forEach((m, i) => {
     const place = rooms[i];
     place.view = new T.Group();
@@ -700,6 +701,7 @@ function raise(d, materials) {
       return mesh;
     };
     const room = lit(m.solid, materials.solid);
+    if (room) group.userData.walls.push(room);
     // Drawn before every other translucent thing, so shadows and light rest on top of the ice.
     const lake = lit(m.glass, materials.glass);
     if (lake) lake.renderOrder = -1;
@@ -745,7 +747,6 @@ export function halls(scene, game, emit) {
   night.onBeforeRender = (renderer, _, camera) => {
     night.matrixWorld.makeTranslation(camera.position);
     eye.copy(camera.position);
-    mood.sight.value = camera.position.distanceTo(hero);
   };
   const hero = new T.Vector3(),
     eye = new T.Vector3();
@@ -754,7 +755,11 @@ export function halls(scene, game, emit) {
     current = null;
     night.visible = !!d;
     if (!d) return;
-    materials ??= surfaces();
+    if (!materials) {
+      materials = surfaces();
+      // Walls, pillars and vaults stop the lens. Flames and cloth do not.
+      materials.solid.userData.blocks = true;
+    }
     if (!built.has(d)) {
       const place = raise(d, materials);
       built.set(d, place);

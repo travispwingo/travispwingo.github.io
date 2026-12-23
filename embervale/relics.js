@@ -77,6 +77,57 @@ const block = (() => {
   }
   return rough(g, 0.018);
 })();
+// A gem cut by hand: every facet has a shade of its own, is darker towards the root, and is framed by bright
+// edges.
+// The light is painted on, because these stones shine by themselves.
+const cut = (() => {
+  const position = [],
+    uv = [],
+    tone = [],
+    light = new T.Vector3(-0.45, 0.62, 0.64).normalize(),
+    sides = 6,
+    ring = (r, y, k) => {
+      const a = ((k + 0.16 * Math.sin(k * 2.3)) / sides) * Math.PI * 2;
+      return new T.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
+    };
+  const facet = (corners, k) => {
+    const middle = corners.reduce((sum, c) => sum.add(c), new T.Vector3()).divideScalar(corners.length),
+      inner = corners.map((c) => c.clone().lerp(middle, 0.16)),
+      facing = new T.Vector3()
+        .crossVectors(corners[1].clone().sub(corners[0]), corners[2].clone().sub(corners[0]))
+        .normalize(),
+      lit = Math.max(0, 0.5 + 0.5 * facing.dot(light) + 0.16 * Math.sin(k * 5.1));
+    const put = (list, shade) => {
+      for (const p of list) {
+        position.push(...p);
+        uv.push(0.5, 0.5);
+        tone.push(shade(p));
+      }
+    };
+    const n = corners.length;
+    for (let i = 1; i < n - 1; i++)
+      put([inner[0], inner[i], inner[i + 1]], (p) => 0.16 + 1.15 * lit ** 1.6 * (0.45 + 0.9 * (p.y + 0.5)));
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      put([corners[i], corners[j], inner[j], corners[i], inner[j], inner[i]], () => 1.5 + 1.2 * lit);
+    }
+  };
+  const [root, tip] = [new T.Vector3(0.03, -0.5, 0), new T.Vector3(-0.02, 0.5, 0.02)];
+  for (let k = 0; k < sides; k++) {
+    const [a, b, c, d] = [
+      ring(0.42, -0.14, k), ring(0.42, -0.14, k + 1), ring(0.5, 0.16, k), ring(0.5, 0.16, k + 1),
+    ];
+    facet([root, b, a], k);
+    facet([a, b, d, c], k + 7);
+    facet([c, d, tip], k + 14);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setAttribute('tone', new T.Float32BufferAttribute(tone, 1));
+  g.computeVertexNormals();
+  return g;
+})();
 const steps = sculpt(8, [
   [0.5, 0, 0],
   [0.5, 0.84, 0.84],
@@ -239,7 +290,7 @@ export const relics = {
     p('drum', gold, 0, 0.55, 0, 1.12, 0.06, 1.12, 0, 0, 0, gilt);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      p('gem', 0x3fd8f5, 0.4 * Math.sin(a), 0.95, 0.4 * Math.cos(a), 0.12, 0.42, 0.08, 0, a, 0, glow);
+      p(cut, 0x2fb4ea, 0.4 * Math.sin(a), 0.95, 0.4 * Math.cos(a), 0.12, 0.42, 0.08, 0, a, 0, glow);
       p(
         'crest',
         gold,
@@ -277,11 +328,11 @@ export const relics = {
     }
   },
   shrineHeart: (p) => {
-    p('gem', 0x3fd8f5, 0, 2.12, 0, 0.5, 1.02, 0.5, 0, 0, 0, glow);
+    p(cut, 0x2fb4ea, 0, 2.12, 0, 0.5, 1.02, 0.5, 0, 0, 0, glow);
     for (let i = 0; i < 4; i++) {
       const a = i * 1.571;
       p(
-        'gem',
+        cut,
         0x8cf0ff,
         0.42 * Math.sin(a),
         2.05 + 0.12 * (i % 2),
@@ -308,11 +359,11 @@ export const relics = {
       p('drum', gold, 0, y, 0, w, 0.1, w, 0, 0, 0, gilt);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      p('gem', 0xff9a1c, 0.43 * Math.sin(a), 1.02, 0.43 * Math.cos(a), 0.13, 0.4, 0.07, 0, a, 0, glow);
+      p(cut, 0xff9a1c, 0.43 * Math.sin(a), 1.02, 0.43 * Math.cos(a), 0.13, 0.4, 0.07, 0, a, 0, glow);
       p('leaf', gold, 0.4 * Math.sin(a), 1.72, 0.4 * Math.cos(a), 0.2, 0.5, 0.1, 0, a, 0, gilt);
       const b = a + 0.785;
       p(boulder, stone, 0.98 * Math.sin(b), 0.46, 0.98 * Math.cos(b), 0.32, 0.62, 0.32, 0, b, 0, masonry);
-      p('gem', 0xff9a1c, 0.98 * Math.sin(b), 0.88, 0.98 * Math.cos(b), 0.12, 0.26, 0.12, 0, 0, 0, glow);
+      p(cut, 0xff9a1c, 0.98 * Math.sin(b), 0.88, 0.98 * Math.cos(b), 0.12, 0.26, 0.12, 0, 0, 0, glow);
     }
     for (let i = 0; i < 6; i++) {
       const a = (i * Math.PI) / 3,
@@ -322,11 +373,11 @@ export const relics = {
     p('scallop', 0x5b3a2c, 0, 2.24, 0, 0.72, 0.18, 0.72, Math.PI, 0, 0, paint('forge'));
   },
   beaconHeart: (p) => {
-    p('gem', 0xff9a1c, 0, 2.86, 0, 0.62, 1.16, 0.62, 0, 0, 0, glow);
-    p('gem', 0xffd45a, 0, 2.86, 0, 0.3, 1.3, 0.3, 0, 0.7, 0, glow);
+    p(cut, 0xff9a1c, 0, 2.86, 0, 0.62, 1.16, 0.62, 0, 0, 0, glow);
+    p(cut, 0xffd45a, 0, 2.86, 0, 0.3, 1.3, 0.3, 0, 0.7, 0, glow);
     for (let i = 0; i < 3; i++)
       p(
-        'gem',
+        cut,
         0xffb52e,
         0.55 * Math.sin(i * 2.09),
         2.72 + 0.14 * i,
@@ -477,7 +528,10 @@ export function rift(e) {
           side: T.DoubleSide,
           vertexShader: `
             varying vec2 spot;
-            void main(){ spot=(position.xy-vec2(0.,2.35))/vec2(1.5,2.15); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
+            void main(){
+              spot=(position.xy-vec2(0.,2.35))/vec2(1.5,2.15);
+              gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+            }
           `,
           fragmentShader: `
             varying vec2 spot;

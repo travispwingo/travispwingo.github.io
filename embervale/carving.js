@@ -22,8 +22,8 @@ function bake(points, uv, faces, normals, tones) {
   return g;
 }
 
-// A limb swept along [x, y, z, radius across, radius deep, tone]. `smooth` adds spline rings between the given ones
-// and `open` leaves out the first cap when it is buried in something else.
+// A limb swept along [x, y, z, radius across, radius deep, tone]. `smooth` adds spline rings between the
+// given ones and `open` leaves out the first cap when it is buried in something else.
 export function tube(rings, { sides = 8, smooth = 0, ref = [0, 0, 1], grain = 2, open = false } = {}) {
   let path = rings.map(([x, y, z, w, d = w, tone = 1]) => [x, y, z, w, d, tone]);
   if (smooth) {
@@ -376,7 +376,8 @@ export function carve(field, step, [w, low, high, back, front], { mirror = true 
   return bake(points, uv, faces, normals);
 }
 
-// Joints are [parent, x, y, z] in the standing pose. Everything is modelled in that pose, then bound to the joints.
+// Joints are [parent, x, y, z] in the standing pose. Everything is modelled in that pose, then bound to the
+// joints.
 export class Carving {
   constructor(joints) {
     this.joints = joints;
@@ -421,8 +422,8 @@ export class Carving {
     }
   }
   // tile: a painted material. bone: a joint or chain of joints. side: -1 mirrors a part modelled on the left,
-  // swapping joints named with a trailing + for their twins. tri: metres-to-texture scale for unwrapped forms.
-  // map: project the paint straight on from local coordinates. dye: alter the colour of single points.
+  // swapping joints named with a trailing + for their twins. tri: metres-to-texture scale for unwrapped
+  // forms. map: project the paint straight on from local coordinates. dye: alter the colour of single points.
   add(
     g,
     {

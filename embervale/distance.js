@@ -1,8 +1,9 @@
 import { Vector3 } from './lib/three.module.min.js';
 
 // Far-off figures. A coarse copy keeps the same paint and joints but joins every vertex to a neighbour in a
-// small grid, which drops about two thirds of the triangles. The two copies share all of their vertex data.
-const coarse = new WeakMap();
+// small grid, which drops about two thirds of the triangles. Its triangles stand behind the fine ones in the same
+// list, so that each drawing only has to say which stretch it wants.
+const copies = new WeakMap();
 function thin(geometry, cell, neck) {
   const { position, paintUV } = geometry.attributes,
     index = geometry.index.array;
@@ -29,51 +30,49 @@ function thin(geometry, cell, neck) {
     seen.add(key);
     kept.push(a, b, c);
   }
-  const far = new geometry.constructor();
-  for (const name in geometry.attributes) far.setAttribute(name, geometry.attributes[name]);
-  far.setIndex(kept);
-  far.boundingSphere = geometry.boundingSphere;
-  return far;
+  const both = new index.constructor(index.length + kept.length);
+  both.set(index);
+  both.set(kept, index.length);
+  geometry.setIndex(new geometry.index.constructor(both, 1));
+  copies.set(geometry, { fine: index.length, coarse: kept.length });
 }
 
 const place = new Vector3(),
   eye = new Vector3();
 let lastCut = 0;
-// Swap a mesh between its two copies as the camera moves. `reach` is where a two metre figure becomes coarse.
-export function recede(mesh, { reach = 21, cell = 0.1, neck = Infinity } = {}) {
-  const near = mesh.geometry;
-  mesh.onBeforeRender = (renderer, scene, camera) => {
+// Draw a mesh fine or coarse, by how far it is from the camera. `reach` is where a two metre figure becomes coarse.
+// Nobody looks closely at a shadow, so those change over much sooner.
+export function recede(mesh, { reach = 18, cell = 0.1, neck = Infinity } = {}) {
+  const { geometry } = mesh;
+  let far = false,
+    wanted = false;
+  // Metres between the mesh and the camera, as if it were two metres tall.
+  function span(camera) {
     const { elements } = mesh.matrixWorld;
-    const size = Math.hypot(elements[0], elements[1], elements[2]);
-    const span = place
-      .setFromMatrixPosition(mesh.matrixWorld)
-      .distanceTo(eye.setFromMatrixPosition(camera.matrixWorld));
-    const far = mesh.geometry !== near;
-    if (span < reach * size * (far ? 0.92 : 1)) {
-      mesh.geometry = near;
-      return;
-    }
-    if (far) return;
-    let copy = coarse.get(near);
-    if (!copy) {
-      // Cut at most one copy every few frames, so that riding into a town never stutters.
-      const now = performance.now();
-      if (now - lastCut < 60) return;
-      lastCut = now;
-      copy = thin(near, cell, neck);
-      coarse.set(near, copy);
-      // The buffers are shared, so the two copies leave together.
-      let leaving = false;
-      const leave = () => {
-        if (leaving) return;
-        leaving = true;
-        near.dispose();
-        copy.dispose();
-        leaving = false;
-      };
-      near.addEventListener('dispose', leave);
-      copy.addEventListener('dispose', leave);
-    }
-    mesh.geometry = copy;
+    place.setFromMatrixPosition(mesh.matrixWorld);
+    return (
+      place.distanceTo(eye.setFromMatrixPosition(camera.matrixWorld)) /
+      Math.hypot(elements[0], elements[1], elements[2])
+    );
+  }
+  function choose(coarse) {
+    const copy = copies.get(geometry);
+    if (coarse && copy) geometry.setDrawRange(copy.fine, copy.coarse);
+    else whole();
+    if (coarse) wanted = !copy;
+  }
+  function whole() {
+    geometry.setDrawRange(0, copies.get(geometry)?.fine ?? Infinity);
+  }
+  mesh.onBeforeRender = (renderer, scene, camera) => choose((far = span(camera) > reach * (far ? 0.92 : 1)));
+  mesh.onBeforeShadow = (renderer, object, camera) => choose(span(camera) > reach * 0.55);
+  mesh.onAfterShadow = mesh.onAfterRender = () => {
+    whole();
+    // Cut at most one copy every few frames, so that riding into a town never stutters.
+    const now = performance.now();
+    if (!wanted || copies.has(geometry) || now - lastCut < 60) return;
+    lastCut = now;
+    wanted = false;
+    thin(geometry, cell, neck);
   };
 }

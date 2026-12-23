@@ -1,0 +1,166 @@
+/* What lies between the menu and the world: the painted curtain, and the canvas behind it. */
+
+/* ——— The painted curtain and the world ——— */
+#play {
+  touch-action: none;
+  --key: clamp(38px, 3.9vw, 50px);
+  --edge-shade: 0 0 0 1px #150a0a, 0 3px 8px #000a;
+  font:
+    14px Georgia,
+    serif;
+}
+#view {
+  touch-action: none;
+}
+/* The painted curtain between the menu, the realm and its dungeons. */
+#play.arriving {
+  visibility: hidden;
+}
+#crossing {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  isolation: isolate;
+  background: #070a14;
+  text-align: center;
+  color: #f6ebce;
+}
+#crossing.lifting {
+  pointer-events: none;
+}
+#crossing .scene,
+#crossing .wash,
+#crossing:after {
+  position: absolute;
+  inset: 0;
+}
+#crossing .scene {
+  background: url(art/horizon.webp) var(--along) center/cover;
+}
+#crossing[data-art='moonrise'] .scene {
+  background-image: url(art/moonrise.webp);
+}
+#crossing .wash {
+  background: var(--wash);
+  opacity: var(--strength);
+  mix-blend-mode: var(--blend);
+}
+/* Dark corners, and a pool of shade for the words to stand on. */
+#crossing:after {
+  content: '';
+  z-index: 1;
+  background:
+    linear-gradient(#04071399, transparent 26%, transparent 46%, #060a16cc 74%, #04060ef7),
+    radial-gradient(ellipse at 50% 40%, transparent 44%, #04060fb8);
+  box-shadow:
+    inset 0 0 0 10px #0b0d18,
+    inset 0 0 0 12px #8a5a2a,
+    inset 0 0 0 13px #f4c878,
+    inset 0 0 0 15px #6b421f,
+    inset 0 0 60px #000c;
+}
+#crossing .hero {
+  position: absolute;
+  height: 122%;
+  aspect-ratio: 1/2;
+  top: 13%;
+  right: 7%;
+  background: url(art/heroes.webp) var(--offset) center/400% 100%;
+  filter: url(#cutout) drop-shadow(-6px 10px 22px #0a0612d0);
+}
+/* A hero who is not the one in the painting is not shown as somebody else. */
+#crossing.plain .hero {
+  display: none;
+}
+#crossing[data-race='1'] .hero {
+  clip-path: polygon(0 0, 91% 0, 91% 46%, 100% 60%, 100% 100%, 0 100%);
+}
+#crossing[data-race='2'] .hero {
+  aspect-ratio: 0.535;
+  background-size: 374% 100%;
+  background-position: 65.5% center;
+}
+#crossing .crest {
+  position: absolute;
+  z-index: 2;
+  top: 5.5%;
+  left: 5%;
+  font: 700 clamp(26px, 5vh, 52px) var(--type);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: linear-gradient(#fffae2 20%, #ffe29f 43%, #db933c 60%, #ffe6a3 78%);
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1px #743915;
+  paint-order: stroke fill;
+}
+#crossing .words {
+  position: absolute;
+  z-index: 2;
+  left: 8%;
+  right: 8%;
+  bottom: max(6.5%, env(safe-area-inset-bottom));
+  text-shadow: var(--shadow);
+}
+#crossing h2 {
+  margin: 0;
+  font: 700 clamp(24px, 5.6vh, 56px) var(--type);
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: #ffe6ae;
+}
+#crossing h2 span {
+  white-space: nowrap;
+}
+#crossing small {
+  font: 700 clamp(12px, 2vh, 18px) var(--type);
+  color: #e9c98d;
+  letter-spacing: 0.08em;
+}
+#crossing .track {
+  height: 20px;
+  max-width: 760px;
+  margin: 2.4vh auto 2vh;
+  overflow: hidden;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background:
+    linear-gradient(#090c18, #141a2e) padding-box,
+    var(--bronze) border-box;
+  box-shadow:
+    0 0 0 1px #2f1a14,
+    0 4px 14px #000b;
+}
+#crossing .fill {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background:
+    linear-gradient(#ffffff73, #ffffff14 45%, #0000 52%, #0000004d),
+    linear-gradient(90deg, #7d2b0b, #d9761b 60%, #ffd06a);
+}
+#crossing p {
+  margin: 0;
+  font-style: italic;
+  font-size: clamp(13px, 2.1vh, 19px);
+  min-height: 2.6em;
+}
+@media (max-aspect-ratio: 1/1) {
+  #crossing .hero {
+    height: 82%;
+    top: 16%;
+    right: 50%;
+    transform: translateX(50%);
+  }
+  #crossing .crest {
+    left: 0;
+    right: 0;
+  }
+  #crossing h2 {
+    font-size: min(5.6vh, 8.4vw);
+  }
+  #crossing h2 i {
+    display: none;
+  }
+}

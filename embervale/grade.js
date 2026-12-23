@@ -12,13 +12,30 @@ const screenVertex = `
   varying vec2 coord;
   void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}
 `;
+// A broken normal somewhere in the world gives pixels that are no number. The blurs would make a white cloud
+// of one, and the picture itself a hole, so each takes the colour of its sound neighbours.
+const sound = `
+  bool broken(vec3 c){return any(isnan(c))||any(isinf(c));}
+  vec3 sound(sampler2D from,vec2 at,vec2 step){
+    vec3 c=texture2D(from,at).rgb;
+    if(!broken(c))return c;
+    vec4 sum=vec4(0.);
+    for(int i=0;i<16;i++){
+      float turn=float(i)*.7854;
+      vec3 near=texture2D(from,at+step*(i<8?1.5:4.)*vec2(cos(turn),sin(turn))).rgb;
+      if(!broken(near))sum+=vec4(near,1.);
+    }
+    return sum.rgb/max(1.,sum.w);
+  }
+`;
 // Keep only what outshines the picture, then add it back through ever wider blurs.
 const brightFragment = `
+  ${sound}
   varying vec2 coord;
   uniform sampler2D source;
   uniform vec2 texel;
   vec3 tap(vec2 offset){
-    vec3 c=min(texture2D(source,coord+offset*texel).rgb,vec3(6.));
+    vec3 c=min(sound(source,coord+offset*texel,texel),vec3(6.));
     float peak=max(c.r,max(c.g,c.b));
     // Weigh down lone sparks so distant glints do not flicker.
     return c*smoothstep(.95,2.1,peak)/(1.+.4*peak);
@@ -74,19 +91,21 @@ const shaftFragment = `
   }
 `;
 const finishFragment = `
+  ${sound}
   varying vec2 coord;
   uniform sampler2D world,light,shafts,surfaceDepth;
   uniform vec2 texel,lens;
   uniform vec3 sunTint,shade,dye;
-  uniform float rein,health,ghost,time;
+  uniform float rein,noon,health,ghost,time;
   float value(vec3 c){return dot(c,vec3(.25,.63,.12));}
   // The shoulder of this curve is inverted by the sky, so the painted panorama passes through intact.
   vec3 develop(vec3 c){return 1.-exp(-c*1.25);}
-  vec3 look(vec2 offset){return develop(texture2D(world,coord+offset*texel).rgb);}
+  vec3 look(vec2 offset){return develop(sound(world,coord+offset*texel,texel));}
   void main(){
     float depth=texture2D(surfaceDepth,coord).x;
     float away=lens.x*lens.y/(lens.y-depth*(lens.y-lens.x));
-    float open=step(.99999,depth);
+    // What the haze has swallowed counts as sky, or far hills stand before it as pale cut-outs.
+    float open=max(step(.99999,depth),smoothstep(110.,200.,away));
     vec3 c=look(vec2(0.));
     // Sharpen after the curve, where bright edges can no longer ring.
     vec3 around=look(vec2(1.,0.))+look(vec2(-1.,0.))+look(vec2(0.,1.))+look(vec2(0.,-1.));
@@ -109,11 +128,12 @@ const finishFragment = `
     // Shaded ground stays readable: it is lifted towards the middle and loses a little of its stain.
     float low=(1.-smoothstep(.16,.56,v))*smoothstep(.02,.14,v)*(1.-open);
     s=mix(vec3(v),s,1.14-.1*smoothstep(.5,1.,v)-.12*low)*(1.+.1*low);
-    // The painting is framed by a dark, cold foreground and opens onto a bright distance.
+    // The painting is framed by a dark, cold foreground and opens onto a bright distance. Under a high sun
+    // the frame is thin and blue, or the crowns overhead would turn black and snow at the edge grey.
     vec2 p=coord-.5;
     float rim=smoothstep(.1,.6,dot(p,p)*1.25+.12*smoothstep(.1,-.5,p.y));
     float close=(1.-smoothstep(7.,26.,away))*(1.-open);
-    s*=mix(vec3(1.),mix(vec3(.78,.78,.88),vec3(.43,.52,.59),close),rim);
+    s*=mix(vec3(1.),mix(vec3(.78,.78,.88),mix(vec3(.43,.52,.59),vec3(.76,.82,.92),noon),close),rim);
     s*=1.+.07*smoothstep(24.,80.,away)*(1.-open);
 
     float edge=smoothstep(.08,.5,dot(p,p));
@@ -234,6 +254,7 @@ export function finishingPass(renderer) {
     shade: new T.Vector3(),
     dye: new T.Vector3(),
     rein: 0,
+    noon: 0,
     health: 1,
     ghost: 0,
     time: 0,
@@ -281,6 +302,17 @@ export function finishingPass(renderer) {
       seeds.setMatrixAt(seeds.count, matrix);
       seeds.setColorAt(seeds.count++, color.setHex(tint).multiplyScalar(energy));
     },
+    // Begin with the shaders of every pass, so that they are ready for the first picture.
+    prepare(camera) {
+      const before = renderer.getRenderTarget();
+      for (const material of passes) {
+        quad.material = material;
+        renderer.setRenderTarget(material === develop ? null : halos[0]);
+        renderer.compile(quad, camera);
+      }
+      renderer.compile(seeds, camera);
+      renderer.setRenderTarget(before);
+    },
     resize() {
       const { width, height } = renderer.domElement;
       frame.setSize(width, height);
@@ -304,6 +336,7 @@ export function finishingPass(renderer) {
       hue(develop.uniforms.shade.value, look.shade, 0.055);
       hue(develop.uniforms.dye.value, look.dye, 1);
       develop.uniforms.rein.value = look.rein;
+      develop.uniforms.noon.value = look.noon;
       develop.uniforms.lens.value.set(camera.near, camera.far);
       for (const key in vitals) develop.uniforms[key].value = vitals[key];
       run(develop, null, camera);

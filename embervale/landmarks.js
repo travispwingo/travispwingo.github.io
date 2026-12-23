@@ -7,7 +7,8 @@ const cellSize = 22.5,
 const cellId = (x, z) => Math.floor(x / cellSize) * 100 + Math.floor(z / cellSize);
 export function instancer(scene, height, defaultMaterial) {
   const batches = new Map(),
-    ground = [];
+    ground = [],
+    pieces = [];
   const obj = new T.Object3D();
   const slope = new T.Vector3(),
     turn = new T.Quaternion(),
@@ -31,14 +32,21 @@ export function instancer(scene, height, defaultMaterial) {
     obj.position.set(x, y, z);
     obj.rotation.set(0, yaw, 0);
     // Wide patches of turf lie along the hillside instead of cutting into it.
-    if (mesh.userData.drape) {
-      slope
-        .set(height(x - 0.9, z) - height(x + 0.9, z), 1.8, height(x, z - 0.9) - height(x, z + 0.9))
-        .normalize();
-      obj.quaternion.premultiply(turn.setFromUnitVectors(up, slope));
-    }
+    if (mesh.userData.drape)
+      slope.set(height(x - 0.9, z) - height(x + 0.9, z), 1.8, height(x, z - 0.9) - height(x, z + 0.9));
+    // Rocks bring the slope that they lie on: [fall to the east, fall to the south].
+    if (options.lie) slope.set(options.lie[0], 1, options.lie[1]);
+    if (mesh.userData.drape || options.lie)
+      obj.quaternion.premultiply(turn.setFromUnitVectors(up, slope.normalize()));
     obj.scale.setScalar(scale);
     obj.updateMatrix();
+    // Roots follow the hillside while the trunk stays upright.
+    if (mesh.userData.rooted) {
+      const e = obj.matrix.elements,
+        dx = (height(x + 1.2, z) - height(x - 1.2, z)) / 2.4,
+        dz = (height(x, z + 1.2) - height(x, z - 1.2)) / 2.4;
+      for (const k of [0, 8]) e[k + 1] += dx * e[k] + dz * e[k + 2];
+    }
     const bound = geo.boundingSphere.clone().applyMatrix4(obj.matrix);
     cell.bound.union(bound);
     cell.sites.push({ x, y, z, bound, transform: obj.matrix.clone(), tint: options.tint });
@@ -48,7 +56,7 @@ export function instancer(scene, height, defaultMaterial) {
   // Keep all terrain samples (including shared edges) in their original local
   // coordinates. Reorder only the index buffer, so grass and roads do not tile
   // differently at LOD boundaries.
-  function addLand(mesh) {
+  function addLand(mesh, { reach = 164, patches = 6 } = {}) {
     const geo = mesh.geometry,
       segments = geo.parameters.widthSegments;
     const indices = geo.index.array;
@@ -56,7 +64,7 @@ export function instancer(scene, height, defaultMaterial) {
     const p = geo.attributes.position;
     const vertex = new T.Vector3();
     const rows = geo.parameters.heightSegments;
-    const stride = Math.ceil(segments / 6);
+    const stride = Math.ceil(segments / patches);
     for (let row = 0; row < rows; row += stride) {
       const h = Math.min(stride, rows - row);
       for (let col = 0; col < segments; col += stride) {
@@ -80,7 +88,13 @@ export function instancer(scene, height, defaultMaterial) {
       }
     }
     geo.index.setUsage(T.DynamicDrawUsage);
-    ground.push({ mesh, groups });
+    ground.push({ mesh, groups, reach });
+    scene.add(mesh);
+  }
+  // Something drawn once that is not worth sending to the graphics card from far away.
+  function addPiece(mesh, reach = 170) {
+    mesh.geometry.computeBoundingSphere();
+    pieces.push({ mesh, reach, bound: mesh.geometry.boundingSphere.clone().translate(mesh.position) });
     scene.add(mesh);
   }
   function finish() {
@@ -106,13 +120,13 @@ export function instancer(scene, height, defaultMaterial) {
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
-    for (const { mesh, groups } of ground) {
+    for (const { mesh, groups, reach } of ground) {
       const geo = mesh.geometry;
       let k = 0,
         first = Infinity;
       for (let i = 0; i < groups.length; i++) {
         const { bound, chunk } = groups[i];
-        const draw = eye.distanceTo(bound.center) < 164 + bound.radius && frustum.intersectsSphere(bound);
+        const draw = eye.distanceTo(bound.center) < reach + bound.radius && frustum.intersectsSphere(bound);
         if (draw) {
           if (groups[i].offset !== k) {
             geo.index.array.set(chunk, k);
@@ -128,6 +142,10 @@ export function instancer(scene, height, defaultMaterial) {
       }
       geo.setDrawRange(0, k);
       mesh.visible = k > 0;
+    }
+    for (const { mesh, reach, bound } of pieces) {
+      mesh.visible = eye.distanceTo(bound.center) < reach + bound.radius;
+      mesh.userData.simplify?.(eye);
     }
     for (const b of batches.values()) {
       const { mesh, cells, min, max, shadow } = b;
@@ -170,5 +188,5 @@ export function instancer(scene, height, defaultMaterial) {
       mesh.count = count;
     }
   }
-  return { place, addLand, finish, update };
+  return { place, addLand, addPiece, finish, update };
 }

@@ -1,8 +1,6 @@
 import * as T from './lib/three.module.min.js';
-import { prop } from './models.js';
-import { zones } from './realm.js';
 
-const burning = 4,
+const burning = 7,
   tongues = 26,
   puffs = 8;
 // Living light for the whole world. The nearest few hearths carry real flames, and one of them casts light.
@@ -26,34 +24,6 @@ export function campsite(scene, g, emit) {
   const local = [new T.PointLight(0xff9636, 0, 9, 1.74), new T.PointLight(0xff9636, 0, 9, 1.74)];
   const flameLight = new T.PointLight(0xff8428, 32, 13, 1.8);
   scene.add(...local, flameLight);
-  // Every town keeps a ring of stones and logs in its square, even at flight distance.
-  const squares = zones.map(({ x, z }) => {
-    const pit = prop('camp', (p) => {
-      for (let i = 0; i < 15; i++) {
-        const a = (i * 2 * Math.PI) / 15;
-        p(
-          'ball',
-          i % 2 ? 0x646172 : 0x585267,
-          Math.cos(a) * 0.91,
-          0.133,
-          Math.sin(a) * 0.91,
-          0.457,
-          0.22 + 0.113 * (i % 3),
-          0.363,
-          0,
-          -a,
-        );
-      }
-      p('drum', 0x302331, 0, 0.052, 0, 1.76, 0.115, 1.76);
-      for (let i = 0; i < 6; i++) {
-        const a = i * 1.047;
-        p('drum', 0x563225, 0.371 * Math.cos(a), 0.312, 0.371 * Math.sin(a), 0.216, 0.985, 0.23, 0, -a, 1.01);
-      }
-    });
-    pit.position.set(x + 3.61, g.height(x + 3.61, z - 3), z - 3);
-    scene.add(pit);
-    return { ...pit.position, size: 1 };
-  });
   const flames = new T.InstancedMesh(
     flameShape(),
     new T.MeshBasicMaterial({
@@ -68,6 +38,10 @@ export function campsite(scene, g, emit) {
     color = new T.Color(),
     white = new T.Color(0xffffff);
   flames.frustumCulled = false;
+  // A spark that drifts past close to the lens would be a great ball of light, so it goes out before.
+  const eye = new T.Vector3();
+  flames.onBeforeRender = (renderer, of, camera) => eye.setFromMatrixPosition(camera.matrixWorld);
+  const clear = (x, y, z) => T.MathUtils.smoothstep(Math.hypot(x - eye.x, y - eye.y, z - eye.z), 1.6, 3.6);
   scene.add(flames);
   const smoke = chimneySmoke();
   scene.add(smoke);
@@ -85,8 +59,12 @@ export function campsite(scene, g, emit) {
       sources.push({ x, y, z, tint });
     }
     const dusk = sky.material.uniforms.night.value;
+    // By day a lamp is only glass. The lamplighter goes round while the sun is setting, and again after dawn.
+    const { hour } = g.p,
+      lit = 1 - T.MathUtils.smoothstep(hour, 5.8, 6.8) + T.MathUtils.smoothstep(hour, 17.7, 18.7),
+      glow = lit * (0.36 + 0.24 * dusk);
     const flicker = Math.sin(t * 7) * 0.068 + Math.sin(t * 14) * 0.043;
-    const fires = nearest([...squares, ...hearths.fires], 62, burning);
+    const fires = nearest(hearths.fires, 62, burning);
     flameLight.intensity = 0;
     flames.count = 0;
     fires.forEach(([d, f], n) => {
@@ -130,26 +108,51 @@ export function campsite(scene, g, emit) {
     flames.instanceMatrix.needsUpdate = true;
     if (flames.instanceColor) flames.instanceColor.needsUpdate = true;
     drawSmoke(smoke, nearest(hearths.smokes, 60, 7), t, dusk, scene.fog.color);
+    // The smith leans on the bellows: every few breaths a plume of sparks leaves the forge and falls in arcs.
+    for (const [, s] of nearest(hearths.sparks, 40, 2)) {
+      const beat = t / 2.6 + s.x,
+        u = (beat % 1) * 2.6;
+      if (u > 1.2) continue;
+      emit(s.x, s.y, s.z, 1.5, 0xff8a2a, 0.9 * (1 - u / 1.2));
+      for (let i = 0; i < 16; i++) {
+        const [a, w] = [i * 2.4 + Math.floor(beat), 0.5 + 0.5 * Math.sin(i * 7.7 + Math.floor(beat) * 3)];
+        particle(
+          s.x + Math.cos(a) * (0.35 + w) * u,
+          s.y + (1.6 + 1.7 * w) * u - 2.4 * u * u,
+          s.z + Math.sin(a) * (0.35 + w) * u,
+          0.034 * (1 - u / 1.2),
+          i % 3 ? 0xff9a34 : 0xffe08a,
+        );
+      }
+    }
     let first, second;
     for (const s of sources) {
       if (s.entity && !g.live(s.entity)) continue;
       const { x, y, z, tint } = s;
       s.distance = range(s);
-      if (s.distance > 34 * 34) continue;
+      // A burning lamp shows from the next bend of the road.
+      if (s.distance > (s.entity ? 34 : 30 + 18 * lit) ** 2) continue;
       const phase = t * 3.47 + x + z;
       s.pulse = 0.95 + 0.06 * Math.cos(phase) + 0.05 * Math.cos(phase * 2.8);
-      emit(x, y, z, s.entity ? 2.68 : 1.6, tint, s.pulse * (0.19 + 0.47 * dusk));
+      // Under a chandelier the halo shrinks, or it would hide the room.
+      const away = Math.min(1, s.distance / 300);
+      emit(
+        x,
+        y,
+        z,
+        s.entity ? 2.68 : 1.1 + 0.9 * away,
+        tint,
+        clear(x, y, z) * s.pulse * (s.entity ? 0.19 + 0.47 * dusk : 0.07 + glow * (0.35 + 0.65 * away)),
+      );
       if (s.distance > 23 * 23) continue;
       if (s.entity)
         for (let i = 0; i < 7; i++) {
-          const u = (i * 0.427 + t * 0.44) % 1;
-          particle(
-            x + 0.26 * Math.sin(i * 5 + phase * 0.42),
-            y + 0.19 + u * 1.25,
-            z + 0.27 * Math.cos(i * 3.74 + u),
-            Math.sin(u * Math.PI) * 0.032,
-            tint,
-          );
+          const u = (i * 0.427 + t * 0.44) % 1,
+            at = [
+              x + 0.26 * Math.sin(i * 5 + phase * 0.42), y + 0.19 + u * 1.25,
+              z + 0.27 * Math.cos(i * 3.74 + u),
+            ];
+          particle(...at, Math.sin(u * Math.PI) * 0.032 * clear(...at), tint);
         }
       if (!first || s.distance < first.distance) {
         second = first;
@@ -159,7 +162,8 @@ export function campsite(scene, g, emit) {
     for (let i = 0; i < local.length; i++) {
       const s = i === 0 ? first : second,
         lamp = local[i];
-      lamp.intensity = s ? s.pulse * (4 + 10 * dusk) * Math.min(1, (529 - s.distance) / 260) : 0;
+      const power = s?.entity ? 4 + 10 * dusk : 0.8 + lit * (6 + 7 * dusk);
+      lamp.intensity = s ? s.pulse * power * Math.min(1, (529 - s.distance) / 260) : 0;
       if (s) {
         lamp.position.set(s.x, s.y - 0.37, s.z + 0.25);
         lamp.color.setHex(s.tint);

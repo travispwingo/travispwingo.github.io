@@ -2,17 +2,23 @@ import { chat } from './chat.js';
 import { Realm, direction } from './simulation.js';
 import { dist } from './realm.js';
 import { store, saveWarning } from './save.js';
-import { viewport } from './view.js';
+import { viewport, foreseen } from './view.js';
 import { menus } from './panels.js';
 import { cartography } from './map.js';
 import { heads } from './hud.js';
+import { windowNamed } from './desk.js';
 import { studio } from './studio.js';
-import { dress } from './trim.js';
 import { $, message } from './ui.js';
 import { ambience, sound } from './audio.js';
-import { lowerCurtain, liftCurtain } from './crossing.js';
+import { lowerCurtain, liftCurtain, fillCurtain, curtainSays } from './crossing.js';
+import { inSteps } from './steps.js';
+import { interfaceWork } from './prewarm.js';
+import { steering } from './steering.js';
+import { pointerFor } from './pointers.js';
+import { actionOf, options, setOption } from './settings.js';
 
-export function play(p, api) {
+const steps = 540; // how many there are to a world, more or less, for the bar on the curtain
+export async function play(p, api) {
   const abort = new AbortController(),
     signal = abort.signal;
   const on = (el, type, fn) => el.addEventListener(type, fn, { signal });
@@ -38,19 +44,15 @@ export function play(p, api) {
     const old = localStorage.getItem('embervale.night') === 'true' ? 'night' : 'auto';
     g.clock = localStorage.getItem('embervale.time') || old;
   } catch {}
-  dress();
-  const view = viewport(g, signal),
-    draw = cartography(g),
+  await inSteps(interfaceWork(p));
+  const left = Math.max(40, steps - foreseen(p)),
+    view = await inSteps(viewport(g, signal), (n) => fillCurtain(0.2 + 0.65 * Math.min(1, n / left))),
+    draw = await inSteps(cartography(g)),
     faces = studio(),
     menu = menus(g, api, { map: draw, studio: faces });
   const canvas = $('#view'),
-    panel = $('#panel'),
-    keys = new Set();
-  const input = { forward: 0, side: 0 },
-    stick = $('#stick'),
-    touch = { forward: 0, side: 0 };
-  const pointers = new Map();
-  let pinch = 0,
+    panel = $('#panel');
+  let input = { forward: 0, side: 0 },
     frameId,
     last = performance.now(),
     nextDraw = 0,
@@ -60,146 +62,97 @@ export function play(p, api) {
     // Time stands still behind the painted curtain until the new surroundings are drawing smoothly.
     arriving = { calm: 0, frames: 0, since: performance.now() },
     arrived,
+    blind = false,
     cursor = null;
   function cast(id) {
     g.use(id);
     hud();
   }
-  const slots = [...g.spells.map((a) => a.id), 'potion', 'mana', 'mount', 'fish', 'hearth'];
-  const keycaps = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'R', 'G', 'H'];
   const frames = heads(g, { studio: faces, menu, cast });
   Object.assign(g.events, frames.events);
   function interact() {
-    if (!frames.loot('f')) g.interact();
+    if (!frames.act('interact')) g.interact();
     hud();
   }
   for (const btn of document.querySelectorAll('[data-panel]'))
-    btn.onclick = () => menu.show(btn.dataset.panel);
+    btn.onclick = () => menu.key(btn.dataset.panel);
   $('#interact').onclick = interact;
-  $('#jump').onclick = jump;
-  function jump() {
-    if (!g.jump) g.jump = 0.68;
+  $('#jump').onclick = () => hand.jump(input);
+  const conversation = chat(g, menu, on, () => hand.release());
+  menu.onMention(conversation.mention);
+  // What a press on the world means. The left button chooses, the right one acts, and a finger does both.
+  function click(x, y, button) {
+    if (g.flight) return;
+    const e = view.under(x, y),
+      acts = button !== 0,
+      walks = button === 'tap' || options.clickMove;
+    // Things cannot be chosen, only used.
+    const thing = e && !['enemy', 'npc', 'player'].includes(e.kind);
+    if (e && (acts || thing)) g.interact(e);
+    else if (e) g.pick(e);
+    else if (walks) g.route(view.spot(x, y));
+    else if (!g.fighting) g.focus = null;
+    hud();
   }
-  function release() {
-    keys.clear();
-    pointers.clear();
-    pinch = 0;
-    touch.forward = touch.side = 0;
-    $('#stick i').style.transform = '';
+  // Everything that keys and spare mouse buttons ask for, by the names in settings.js.
+  function act(e) {
+    const id = actionOf(e);
+    if (!id) return false;
+    if (e.repeat || menu.act(id) || frames.act(id)) return true;
+    if (id === 'jump') hand.jump(input);
+    else if (id === 'autorun') hand.run();
+    else if (id === 'sit') hand.sit();
+    else if (id === 'interact') interact();
+    else if (id === 'attack') g.attack();
+    else if (id === 'next' || id === 'previous') g.select(id === 'previous');
+    else if (id === 'zoomIn' || id === 'zoomOut') view.zoom(id === 'zoomIn' ? -1.4 : 1.4);
+    else if (id === 'plates') setOption('plates', !options.plates);
+    else if (id === 'chat' || id === 'command') conversation.open(id === 'command' ? '/' : '');
+    else hand.held.add(id);
+    return true;
   }
-  const conversation = chat(g, menu, on, release);
-  on(panel, 'close', release);
-  on(window, 'blur', release);
-  const windows = {
-    m: 'World map',
-    c: 'Character',
-    l: 'Quests',
-    b: 'Bag',
-    k: 'Spells',
-    n: 'Talents',
-    o: 'Party',
-    j: 'Crafting',
-    escape: 'Game menu',
-    p: p.job === 1 ? 'Pets' : null,
-    '?': 'Controls',
-  };
+  const hand = steering(g, view, { canvas, on, click, act });
   on(window, 'keydown', (e) => {
-    if (e.altKey || e.metaKey || e.ctrlKey) return;
-    const key = e.key.toLowerCase(),
-      title = windows[key];
-    if (panel.open) {
-      // Turn straight from one window to another. Escape and typing keep their usual meaning.
-      if (!title || key === 'escape' || e.repeat || e.target.matches('input[type=text]')) return;
-      e.preventDefault();
-      menu.key(title);
-      return;
-    }
-    if (key === 'enter' || key === '/') {
-      e.preventDefault();
-      conversation.open(key);
-      return;
-    }
-    if (key === 'tab' || key === ' ' || key.startsWith('arrow') || key === 'escape') e.preventDefault();
-    if (e.repeat) return;
-    keys.add(key);
-    if (key === 'escape' && frames.loot('escape')) return;
-    if (key === 'escape' && g.focus) {
-      g.clear();
-      return;
-    }
-    if (title) menu.show(title);
-    if (key === 'tab') g.select(e.shiftKey);
-    if (key === 't') g.attack();
-    if (key === 'f') interact();
-    if (key === ' ') jump();
-    const i = keycaps.indexOf(key.toUpperCase());
-    if (i >= 0) cast(slots[i]);
+    if (panel.takes(e) || !act(e)) return;
+    e.preventDefault();
   });
-  on(window, 'keyup', (e) => keys.delete(e.key.toLowerCase()));
-  on(canvas, 'wheel', (e) => {
-    if (!e.ctrlKey) view.zoom(e.deltaY * 0.009);
-  });
-  on(canvas, 'contextmenu', (e) => e.preventDefault());
+  // A key that changed its meaning while it was down (Shift, a window) still lets go.
+  on(window, 'keyup', (e) => hand.held.delete(actionOf(e)));
+  on(panel, 'close', () => hand.held.clear());
   on(
     window,
     'pointermove',
-    (e) => (cursor = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null),
+    (e) => (cursor = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY, over: e.target === canvas } : null),
   );
-  on(canvas, 'pointerdown', (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, drag: false });
-  });
-  on(canvas, 'pointermove', (e) => {
-    const point = pointers.get(e.pointerId);
-    if (!point) return;
-    const dx = e.clientX - point.x,
-      dy = e.clientY - point.y;
-    point.x = e.clientX;
-    point.y = e.clientY;
-    if (pointers.size > 1) {
-      const [a, b] = pointers.values();
-      a.drag = b.drag = true;
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch) view.zoom((pinch - d) * 0.039);
-      pinch = d;
-    } else {
-      point.travel = (point.travel || 0) + Math.abs(dx) + Math.abs(dy);
-      if (point.travel > 5) point.drag = true;
-      if (point.drag) view.look(dx * 0.006, dy * 0.005);
-    }
-  });
-  on(canvas, 'pointerup', (e) => {
-    const pt = pointers.get(e.pointerId);
-    if (pt && !pt.drag && !g.flight) view.pick(pt.x, pt.y);
-    pointers.delete(e.pointerId);
-    pinch = 0;
-  });
-  on(canvas, 'pointercancel', release);
-  function steer(e) {
-    const r = stick.getBoundingClientRect(),
-      x = e.clientX - r.left - r.width / 2,
-      y = e.clientY - r.top - r.height / 2;
-    const a = Math.max(r.width * 0.34, Math.hypot(x, y));
-    touch.forward = -y / a;
-    touch.side = x / a;
-    $('#stick i').style.transform =
-      'translate(' + (x / a) * r.width * 0.31 + 'px,' + (y / a) * r.width * 0.31 + 'px)';
+  // Look for whatever lies under the pointer a few times a second: people walk past it as well.
+  function hover() {
+    const idle = cursor?.over && !hand.dragging && !g.flight;
+    g.hover = idle ? view.under(cursor.x, cursor.y) : null;
+    canvas.style.cursor = pointerFor(g, g.hover);
   }
-  on(stick, 'pointerdown', (e) => {
-    stick.setPointerCapture(e.pointerId);
-    steer(e);
-  });
-  on(stick, 'pointermove', (e) => {
-    if (stick.hasPointerCapture(e.pointerId)) steer(e);
-  });
-  on(stick, 'lostpointercapture', () => {
-    touch.forward = touch.side = 0;
-    $('#stick i').style.transform = '';
-  });
   on(window, 'pagehide', () => g.save());
   on(document, 'visibilitychange', () => {
-    release();
+    hand.release();
     if (document.hidden) g.save();
+  });
+  // The system may take the graphics card away at any time: a laptop sleeps, a driver restarts. The hero is saved
+  // and waits behind the curtain. As soon as the card is back, the world is built afresh around him.
+  on(canvas, 'webglcontextlost', (e) => {
+    e.preventDefault();
+    blind = true;
+    save();
+    hand.release();
+    ambience(null);
+    lowerCurtain(g.zone, p.race);
+    curtainSays('The picture went out for a moment. ' + p.name + ' is safe, please wait…');
+    setTimeout(() => {
+      if (!blind || signal.aborted) return;
+      curtainSays('Your graphics card is still away. Click here to load the page again.', true);
+    }, 5000);
+  });
+  on(canvas, 'webglcontextrestored', () => {
+    curtainSays('The picture is back. One moment…');
+    api.again(Object.assign(p, g.snapshot()));
   });
   const verbs = {
     enemy: 'Attack ',
@@ -216,7 +169,9 @@ export function play(p, api) {
   };
   function hint() {
     const e = g.nearby();
-    if (p.corpse) return e ? 'Revive' : 'Return to body';
+    // Whoever is already spoken to needs no button for it.
+    if (e && windowNamed('npc')?.near === e) return '';
+    if (p.corpse) return !e ? 'Return to body' : e.kind === 'shrine' ? 'Speak with the angel' : 'Revive';
     if (g.fishing) return g.time > g.fishing.bite ? 'Splash! Reel in' : 'Waiting for a bite…';
     if (!e) return '';
     if (g.lootable(e)) return 'Loot ' + e.name;
@@ -228,19 +183,6 @@ export function play(p, api) {
     if (zoneId !== z.id) {
       zoneId = z.id;
       $('#region').textContent = z.name + ' · ' + z.level + '–' + z.high;
-      $('#zoneTitle').innerHTML = z.name + '<small>Level ' + z.level + '–' + z.high + '</small>';
-      $('#zoneTitle')
-        .getAnimations()
-        .forEach((a) => a.cancel());
-      $('#zoneTitle').animate(
-        [
-          { opacity: 0, filter: 'blur(5px)' },
-          { opacity: 1, filter: 'none', offset: 0.18 },
-          { opacity: 1, filter: 'none', offset: 0.84, easing: 'ease-in' },
-          { opacity: 0, filter: 'blur(5px)' },
-        ],
-        { duration: 2600 },
-      );
     }
     $('#play').classList.toggle('ghost', !!p.corpse);
     frames.update();
@@ -267,7 +209,8 @@ export function play(p, api) {
   // Shaders compile while the first few frames are drawn. Wait for a short even run of them.
   function settle(gap) {
     arriving.frames++;
-    arriving.calm = gap < 45 ? arriving.calm + 1 : 0;
+    arriving.calm = gap < 45 && !view.crowded ? arriving.calm + 1 : 0;
+    fillCurtain(0.86 + 0.025 * arriving.calm);
     const waited = performance.now() - arriving.since;
     if ((arriving.calm < 5 || waited < arriving.least) && waited < 6000) return;
     arriving = null;
@@ -275,14 +218,14 @@ export function play(p, api) {
     liftCurtain();
   }
   function frame(now) {
+    // Asked for first, so that a mistake in one frame is only that, and does not stop the world for good.
+    frameId = requestAnimationFrame(frame);
     const gap = now - last;
     const dt = Math.max(0, Math.min(0.09, (now - last) / 1000));
     last = now;
-    if (!panel.open && !document.hidden) {
-      const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
-      g.yaw += axis('arrowright', 'arrowleft') * dt * 2.1;
-      input.forward = touch.forward + axis('w', 's') + axis('arrowup', 'arrowdown');
-      input.side = touch.side + axis('d', 'a') + axis('e', 'q');
+    if (!panel.pauses && !document.hidden && !blind) {
+      g.walks = options.clickMove;
+      input = hand.update(dt);
       if (!arriving || !arriving.frames) g.tick(dt, input);
       if (delve !== g.dungeon) {
         delve = g.dungeon;
@@ -292,6 +235,7 @@ export function play(p, api) {
       }
       ambience(g);
       if (g.time >= nextDraw) {
+        hover();
         hud();
         nextDraw = g.time + 0.09;
       }
@@ -303,7 +247,6 @@ export function play(p, api) {
       view.render();
       if (arriving) settle(gap);
     }
-    frameId = requestAnimationFrame(frame);
   }
   frameId = requestAnimationFrame(frame);
   return {
@@ -324,6 +267,8 @@ export function play(p, api) {
       // A fresh canvas for the next journey lets the browser take back all of this one's graphics memory.
       canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.replaceWith(canvas.cloneNode());
+      // The page's own buttons would remember the whole journey until the next one starts.
+      for (const btn of document.querySelectorAll('[data-panel], #interact, #jump')) btn.onclick = null;
     },
   };
 }

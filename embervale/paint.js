@@ -1,10 +1,11 @@
 import * as T from './lib/three.module.min.js';
 import { paintWorkshop, surface, size, count } from './workshop.js';
+import { air } from './climate.js';
+import { once } from './steps.js';
 export { surface };
 
 // Three keys uploads by Source + sampler settings. Share the immutable pixel
 // sources across terrain and actors, while giving each its own disposal handles.
-let templates;
 const channels = new WeakMap();
 function layers(pixels, anisotropy) {
   const map = new T.DataArrayTexture(pixels, size, size, count);
@@ -17,15 +18,16 @@ function layers(pixels, anisotropy) {
   map.needsUpdate = true;
   return map;
 }
-function prepare() {
-  const { pigment, packed } = paintWorkshop();
+const templates = once(function* () {
+  const { pigment, packed } = yield* paintWorkshop();
   return { diffuse: layers(pigment, 8), relief: layers(packed, 2) };
-}
+});
+export const materialWork = templates.steps;
 export function texture(id) {
   if (id !== 'materials') throw new Error('Unknown texture atlas ' + id);
-  templates ??= prepare();
-  const diffuse = templates.diffuse.clone(),
-    relief = templates.relief.clone();
+  const { diffuse: colours, relief: slopes } = templates.now(),
+    diffuse = colours.clone(),
+    relief = slopes.clone();
   relief.name = 'Embervale relief';
   channels.set(diffuse, relief);
   diffuse.addEventListener('dispose', () => relief.dispose());
@@ -217,26 +219,80 @@ const settling = `
   scorch=region(at,vec2(360.,-180.));
   growth+=scorch*vec4(.05,.034,.038,.6);
   growth+=region(at,vec2(180.,-180.))*vec4(.15,.06,.34,.62);
-  growth+=region(at,vec2(0.,-180.))*vec4(.74,.86,1.,1.4);
+  growth+=region(at,vec2(0.,-180.))*vec4(.63,.765,.965,1.4);
   // Dungeons lie far to the east and stay dry.
   growth*=step(at.x,700.);
   scorch*=step(at.x,700.);
 `;
 
-// Growth collects on upward faces first and creeps down along the painted cracks.
+// One snow lies on the ground, on roofs and on every drift.
+export const snowGLSL = `
+  vec3 snowfall(float grain,float broad){return vec3(.6,.73,.92)*(.78+.5*grain+.24*broad);}
+`;
+// Cut crystal (40), ice (41) and drifted snow (42), numbered in masonry.js. The whole part of grainUV.x
+// numbers the facet, the rest runs across it, and grainUV.y climbs from root to tip.
+const cutStone = `
+else if(tile==40. || tile==41.) {
+  float facet=floor(grainUV.x),over=fract(grainUV.x),climb=clamp(grainUV.y,0.,1.);
+  float cut=fract(sin(facet*12.9898+4.1)*43758.5453);
+  float icy=tile-40.;
+  // Dark and cool at the root, its own colour in the middle, nearly white at the tip. No two facets are
+  // alike.
+  vec3 pale=mix(dye,vec3(max(dye.r,max(dye.g,dye.b)))*vec3(.96,.98,1.04),.62);
+  vec3 deep=mix(dye*dye*vec3(.5,.42,.7),dye*vec3(.12,.3,.46),icy);
+  vec3 body=mix(deep,dye*.82,smoothstep(.02,.6,climb+.2*(cut-.5)));
+  body=mix(body,pale,smoothstep(.5,1.05,climb+.16*(cut-.5))*.8);
+  body*=mix(.42,1.3,cut)*(.62+2.3*value);
+  // Old fractures inside the stone show as pale, slanting veils.
+  float veil=fract(climb*1.6+(over-.5)*(cut-.5)*1.8+cut*5.);
+  float crack=smoothstep(.07,0.,abs(veil-.5)+.16*(value-.14))+.35*smoothstep(.5,.1,veil)*step(veil,.5);
+  body=mix(body,pale*1.1,crack*.42*smoothstep(.08,.3,climb));
+  // Broken edges catch every light.
+  float arris=smoothstep(.075,.012,min(over,1.-over)-.05*(value-.17));
+  body=mix(body,pale*1.45,arris*.86*smoothstep(-.05,.22,climb));
+  diffuseColor.rgb=body;
+  detailMap=vec4(vec2(128./255.),mix(.34,.42,icy),1.);
+  // The light sits in the heart of the stone, and comes out where one looks straight into it.
+  float heart=pow(clamp(dot(normalize(vNormal),normalize(vViewPosition)),0.,1.),2.);
+  inner=body*mix(.42,.16,icy)+dye*heart*mix(.34,.07,icy)*smoothstep(1.,.25,climb)*(.4+cut);
+}
+else if(tile==42.) {
+  diffuseColor.rgb=snowfall(albedo.g,.5);
+  float lit=clamp(dot(dye,vec3(.3,.6,.1)),0.,1.3);
+  diffuseColor.rgb*=mix(vec3(.34,.46,.72),vec3(1.05,1.03,1.),smoothstep(.1,.95,lit));
+  detailMap.b=.92;
+}
+`;
+// Growth collects on upward faces first and creeps down along the painted cracks. Nothing settles on what is
+// marked as sheltered in masonry.js.
 const growthOn = `
       bool stony=tile==13.||tile==9.;
       if(stony||tile==2.||tile==4.||tile==15.){
         vec3 cushion=paint(12.,grainUV*1.7);
         float reach=skyward+(cushion.g-.2)*1.1+(.2-value)*.5;
         float cover=smoothstep(stony?.3:.62,stony?.68:1.02,reach)*growth.a;
-        // Only snow lies thickly enough to hide roofs and masonry.
-        cover=clamp(cover*(stony?1.:max(0.,growth.a-.9)*2.),0.,.96);
+        // Only snow lies thickly enough to hide masonry. On shingles it stays in the cracks: joinery.js
+        // lays the quilts of a roof.
+        cover=clamp(cover*(stony?1.:max(0.,growth.a-.9)*(tile==4.?.7:2.)),0.,.96);
         float snow=smoothstep(.9,1.3,growth.a);
         vec3 tuft=growth.rgb*mix(.3+cushion.g*4.1,.86+cushion.g*.5,snow);
         diffuseColor.rgb=mix(diffuseColor.rgb,tuft,cover);
         detailMap=mix(detailMap,vec4(vec2(128./255.),.93,1.),cover*.8);
       }
+`;
+
+// Posts, awnings and other furniture (marked in masonry.js) open up where they come between the lens and the
+// hero, and right before the lens. `sight` is how far away the hero stands.
+export const lookPast = `
+  if(abs(fract(brush.z)-.25)<.1){
+    float deep=max(vViewPosition.z,.01);
+    // Seen from the lens the hero fills an upright oval a little below the middle of the picture.
+    vec2 off=(vViewPosition.xy*sight/deep-vec2(0.,.4))/vec2(1.25,1.5);
+    float open=smoothstep(1.25,.85,length(off))*smoothstep(sight-.7,sight-1.5,deep);
+    open=max(open,smoothstep(1.9,1.1,length(vViewPosition)));
+    float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    if(open>grain+.001) discard;
+  }
 `;
 
 export function coat(shader, atlas, actor = false) {
@@ -248,7 +304,7 @@ export function coat(shader, atlas, actor = false) {
       `
     #include <begin_vertex>
     brush=paintUV;
-    ${actor ? '' : 'skyward=normal.y;' + settling}
+    ${actor ? '' : 'skyward=fract(paintUV.z*8.)>.25?-2.:normal.y;' + settling}
     #ifdef USE_COLOR
       // Blend cool occlusion into undercuts and warm the upward-facing planes.
       float exposure=clamp(.49+.35*normal.y+.21*(paintUV.y-.5),0.,1.);
@@ -260,6 +316,7 @@ export function coat(shader, atlas, actor = false) {
     );
   shader.fragmentShader =
     'varying vec3 brush;\n' +
+    snowGLSL +
     (actor ? '' : 'varying vec4 growth; varying float skyward,scorch;\n') +
     shader.fragmentShader;
   finish(
@@ -270,9 +327,11 @@ export function coat(shader, atlas, actor = false) {
     float tile=floor(brush.z+.5);
     vec4 detailMap=vec4(vec2(128./255.),.79,1.);
     float goldLeaf=0.;
+    vec3 inner=vec3(0.);
     if(tile>=0.){
       vec2 cell=swatchUV(grainUV);
-      float sheet=tile==30.?19.:tile;
+      float sheet=tile==30.?19.:tile==42.?11.:tile>=40.?13.:tile;
+      if(tile==40.||tile==41.)cell=vec2(fract(grainUV.x)*.3+floor(grainUV.x)*.37,grainUV.y*.8+floor(grainUV.x)*.23);
       vec3 albedo=paint(sheet,cell);
       detailMap=texture(reliefMap,vec3(cell,sheet));
       float value=dot(albedo,vec3(.26,.61,.13));
@@ -295,6 +354,7 @@ export function coat(shader, atlas, actor = false) {
       else if(tile==19. || tile==30.){
         diffuseColor.rgb=dye*(.796+.63*value)*vec3(1.04,.985,.946);
       }
+      ${actor ? '' : cutStone}
       else if(tile==8.) diffuseColor.rgb=dye*(.22+value*4.19);
       else if(tile==7. || tile==10. || tile>=20.) {
         vec3 thread=dye*(.19+value*7.85);
@@ -338,6 +398,7 @@ export function coat(shader, atlas, actor = false) {
     '#include <emissivemap_fragment>',
     `
     #include <emissivemap_fragment>
+    totalEmissiveRadiance+=inner;
     if(tile==9.&&scorch>.01){
       float crack=1.-smoothstep(.012,.05,dot(paint(9.,swatchUV(grainUV)),vec3(.26,.61,.13)));
       float breath=smoothstep(.2,.8,.5+.5*sin(grainUV.x*2.3+grainUV.y*3.1));
@@ -362,22 +423,54 @@ const groundGLSL = `
     detail=mix(detail,other,pick);
     return mix(a,b,pick);
   }
+  // The middle of the town whose land this is.
+  vec2 townOf(vec2 at){
+    return vec2(clamp(floor(at.x/180.+.5),0.,2.)*180.,at.y<-90.?-180.:0.);
+  }
+  // Metres across the nearest road, signed, and how far away the avenues to the dungeon gates are.
+  vec2 roadOf(vec2 at,vec2 town){
+    // Outside the map the roads turn away behind the hills.
+    vec2 turn=26.*smoothstep(24.,66.,vec2(-270.-at.y,abs(at.x-180.)-270.));
+    float a=at.x-town.x-2.1*sin(at.y*.07)-(town.x==180.?-turn.x:turn.x);
+    float b=at.y-town.y-2.25*sin(at.x*.1)-(town.y<0.?turn.y:-turn.y),far_=99.;
+    for(int i=0;i<AVENUES;i++)
+      far_=min(far_,length(at-vec2(avenue[i].x,clamp(at.y,avenue[i].y+1.,avenue[i].y+15.)))-2.6);
+    return vec2(abs(a)<abs(b)?a:b,max(0.,far_));
+  }
 `;
-export function soilPaint(shader, atlas) {
+// `avenues` lists where the dungeon gates stand. relief.js lays the same roads level.
+export function soilPaint(shader, atlas, avenues) {
+  shader.uniforms.avenue = { value: avenues };
+  shader.uniforms.wet = air.wet;
+  // lay: metres to the nearest water, and how far inside a patch of trodden ground.
   shader.vertexShader =
-    'attribute float pathWeight; varying vec4 pathUV;\n' +
+    'attribute vec2 lay; attribute vec3 stone; varying vec4 pathUV,site; varying vec3 bedrock;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
     #include <begin_vertex>
-    pathUV=vec4(position.xz+modelMatrix[3].xz,pathWeight,normal.y);
+    pathUV=vec4(position.xz+modelMatrix[3].xz,lay.y,normal.y);
+    site=vec4(position.y,normal.x,normal.z,lay.x);
+    bedrock=stone;
     #ifdef USE_COLOR
-      float sunward=clamp(.49-normal.z-.18*normal.x+position.y*.058,0.,1.);
+      float sunward=clamp(.49-normal.z-.18*normal.x+position.y*.03,0.,1.);
       vColor.rgb*=mix(vec3(.74,.82,.96),vec3(1.24,1.15,1.),sunward);
     #endif
   `,
     );
-  shader.fragmentShader = 'varying vec4 pathUV;\n' + groundGLSL + regionGLSL + shader.fragmentShader;
+  shader.fragmentShader =
+    `#define AVENUES ${avenues.length}
+    // Tiles to a metre of rock face. The great hills outside are painted with a broader brush.
+    #ifdef DISTANT
+      #define STRATA .072
+    #else
+      #define STRATA .115
+    #endif
+    uniform vec2 avenue[AVENUES]; uniform float wet; varying vec4 pathUV,site; varying vec3 bedrock;\n` +
+    snowGLSL +
+    groundGLSL +
+    regionGLSL +
+    shader.fragmentShader;
   finish(
     shader,
     atlas,
@@ -389,13 +482,15 @@ export function soilPaint(shader, atlas) {
     float patchiness=.5+.2*sin(.31*coord.x+.18*coord.y)+.17*cos(.27*coord.y-.36*coord.x)
       +.13*sin(.83*coord.x-.61*coord.y);
     float broad=.5+.5*sin(coord.x*.071+1.3*sin(coord.y*.043))*cos(coord.y*.063);
-    vec4 blades, gravel, paving, lichen, granite;
+    vec4 blades, gravel, paving, lichen, granite, face;
     vec3 grass=wildPaint(1.,grainUV/2.7,patchiness,blades);
     vec3 dirt=fieldPaint(11.,grainUV/5.2,gravel);
     vec3 cobble=fieldPaint(0.,(grainUV+vec2(1.95,1.53))/4.8,paving);
     vec3 moss=fieldPaint(12.,grainUV.yx/4.9,lichen);
-    vec3 rock=wildPaint(13.,grainUV/6.7,patchiness,granite);
-    float town=1.-smoothstep(9.,13.,length(mod(coord+90.,180.)-90.)+patchiness*1.5);
+    vec3 rock=fieldPaint(13.,grainUV/6.7,granite);
+    vec2 middle=townOf(coord);
+    float home=length(coord-middle);
+    float town=1.-smoothstep(13.,21.,home+patchiness*3.);
     vec3 base=diffuseColor.rgb;
 
     // Every zone dyes the same painting. Highlights keep some of its yellow and the roots stay cool.
@@ -409,7 +504,7 @@ export function soilPaint(shader, atlas) {
     field*=mix(vec3(.76,.9,1.),vec3(1.2,1.1,.86),broad);
 
     // Drifted snow buries the turf and leaves blue hollows between the last few blades.
-    vec3 powder=vec3(.6,.73,.92)*(.78+.5*dirt.g+.24*broad)+vec3(.1,.09,.05)*mossCover;
+    vec3 powder=snowfall(dirt.g,broad)+vec3(.1,.09,.05)*mossCover;
     field=mix(field,powder,frost*smoothstep(.06,.3,.86-blade*1.5-.3*mossCover));
     // The march is charcoal and drifts of bone-pale ash, with embers breathing in its cracks.
     vec3 clay=mix(rock*vec3(.36,.41,.5),dirt*vec3(.27,.34,.46),smoothstep(.3,.7,patchiness));
@@ -419,38 +514,101 @@ export function soilPaint(shader, atlas) {
     blades=mix(mix(blades,lichen,mossCover),granite,char*.7);
     blades=mix(blades,vec4(vec2(128./255.),.86,1.),frost*.7);
 
-    // Bare stone breaks through wherever the hill is too steep for turf.
-    float steep=1.-pathUV.w;
-    float crags=smoothstep(.16,.25,steep+.12*(rock.g-.18)+.05*(patchiness-.5));
-    vec3 cliff=rock*vec3(1.04,1.,.86)*mix(.42,1.9,smoothstep(.05,.32,rock.g));
-    cliff=mix(cliff,base*(.2+rock.g*3.),.34);
-    cliff=mix(cliff,base*(.2+moss.g*3.),.55*smoothstep(.5,.85,patchiness+moss.g));
-    cliff=mix(cliff,powder,frost*smoothstep(.35,.75,patchiness+rock.g));
+    // Around water the turf gives way to pebbles and sand, dark where the ripples have just been.
+    float shoreline=site.w+(patchiness-.5)*1.1+(blade-.16)*1.6;
+    float beach=smoothstep(1.55,.35,shoreline)*(1.-frost);
+    vec3 sand=mix(dirt*vec3(.72,.86,.96),rock*vec3(1.02,1.,.92),smoothstep(.1,.3,rock.g))*(.62+.5*patchiness);
+    sand=mix(sand,sand*normalize(base+.02)*1.9,.35);
+    // Beside the violet turf warm sand would glow orange: there it is pale lilac gravel.
+    sand=mix(sand,dot(sand,vec3(.3,.55,.15))*vec3(1.12,.98,1.5),.85*region(coord,vec2(180.,-180.)));
+    sand=mix(sand,rock*vec3(.4,.42,.5),scorch*.85);
+    float damp=smoothstep(.55,-.05,site.w+(patchiness-.5)*.35);
+    field=mix(field,sand*mix(1.,.5,damp),beach);
+    blades=mix(blades,mix(granite,vec4(granite.rg,.3,granite.a),damp),beach);
+
+    // Bare stone breaks through wherever the hill is too steep for turf. From about forty degrees on its
+    // paint is laid on from the side, so that stones keep their shape on every face. Where a wide face meets
+    // a sharp rim the smooth normals lie, and the lie of the face itself keeps them in check.
+    vec3 lie=normalize(cross(dFdx(vec3(coord.x,site.x,coord.y)),dFdy(vec3(coord.x,site.x,coord.y)))+1.e-6);
+    float steep=clamp(1.-pathUV.w,.92-abs(lie.y),1.08-abs(lie.y));
+    float crags=smoothstep(.16,.25,steep+.12*(rock.g-.18)+.05*(patchiness-.5)-.05*(blade-.16));
+    // Seen from east or north, whichever the face looks to. The change-over is short and follows the strokes,
+    // so the two paintings never blur into each other.
+    float toEast=abs(site.y)+abs(lie.x),toNorth=abs(site.z)+abs(lie.z);
+    vec4 other;
+    vec2 strata=vec2(0.,.045*sin(coord.x*.31+coord.y*.23));
+    vec3 east=fieldPaint(13.,vec2(coord.y,site.x)*STRATA+strata,face);
+    vec3 north=fieldPaint(13.,vec2(coord.x,site.x)*STRATA+strata+.31,other);
+    float turned=smoothstep(.42,.58,toNorth/(toEast+toNorth+1.e-3)+.35*(north.g-east.g));
+    vec3 wall=mix(east,north,turned);
+    face=mix(face,other,turned);
+    // Slopes that a walker can climb are still painted from above.
+    float sheer=smoothstep(.17,.25,steep+.1*(wall.g-rock.g));
+    wall=mix(rock,wall,sheer);
+    face=mix(granite,face,sheer);
+    // The carving of the stones has to follow the same side.
+    if(sheer*crags>.5)grainUV=vec2(turned>.5?coord.x:coord.y,site.x);
+    float bed=site.x*1.35+.9*sin(coord.x*.11+coord.y*.05)+.7*sin(coord.y*.13)+wall.g*2.6;
+    float beds=.5+.5*sin(bed)+.3*sin(bed*2.7+1.);
+    vec3 cliff=bedrock*(.26+wall.g*3.1)*mix(vec3(.66,.7,.84),vec3(1.2,1.12,1.),clamp(beds,0.,1.));
+    cliff=mix(cliff,wall*vec3(1.5,1.44,1.3),.3);
+    // Ledges hold moss, snow or ash.
+    float ledge=smoothstep(.42,.16,steep)*smoothstep(.35,.75,patchiness+moss.g);
+    cliff=mix(cliff,base*(.2+moss.g*3.),.7*ledge*(1.-frost)*(1.-scorch));
+    cliff=mix(cliff,powder,frost*smoothstep(.62,.3,steep-.25*(patchiness+wall.g-.6)));
     field=mix(field,cliff,crags);
 
     // Height-blend the path with the turf: blades hang over the edge and stones stand clear of it.
+    vec2 roads=roadOf(coord,middle);
+    float lateral=abs(roads.x),over=length(max(abs(coord-vec2(180.,-90.))-vec2(270.,180.),0.));
+    // Every town lays its own floor. Around it the soil is trodden bare in an uneven patch.
+    float way=max((16.-home)*.4+(patchiness-.5)*3.4,3.1-min(lateral,roads.y)+.34+(patchiness-.5)*.7);
+    // Feet, paws and hooves have worn the turf off round fires, tents and fighting floors.
+    float worn=smoothstep(-.95,.2,pathUV.z+(patchiness-.5)*1.1);
+    way=max(way,worn);
+    way=clamp(way,0.,1.)*smoothstep(78.,44.,over)*smoothstep(97.,91.,coord.y);
     float stones=smoothstep(.15,.38,cobble.g);
-    float trail=smoothstep(.36,.62,pathUV.z+(stones-.5)*.16*town-(blade-.16)*.95+(patchiness-.5)*.12);
+    // Out in the country carts have worn two ruts, and grass comes up between them.
+    float country=(1.-town)*step(lateral,roads.y)*smoothstep(15.,22.,home)*(1.-worn);
+    float weave=roads.x+.14*sin(coord.x*.41+coord.y*.37);
+    float rut=country*exp(-pow((abs(weave)-.82)/.27,2.));
+    float crown=country*exp(-weave*weave*9.)*smoothstep(.45,.7,patchiness+.4*(blade-.16));
+    float trail=smoothstep(.36,.62,way+(stones-.5)*.16*town-(blade-.16)*.95+(patchiness-.5)*.12-crown*.75);
     // The open road is wheel-worn soil with the old flagstones showing through in places.
-    float paved=max(town,smoothstep(.3,.46,patchiness*.8+stones*.2));
+    float paved=smoothstep(.3,.46,patchiness*.8+stones*.2)*(1.-.85*rut)*(1.-town)*(1.-worn);
     // Deep joints and worn, brighter faces let every flagstone read on its own.
     vec3 flags=cobble*mix(vec3(.46,.52,.6),vec3(1.18,1.15,1.08),stones);
     vec3 path=mix(dirt*vec3(.56,.78,1.04)*(.8+.4*broad),flags,paved);
     path*=mix(vec3(1.),clamp(base*vec3(2.1,3.32,6.5),vec3(.42),vec3(2.1)),.46);
     path=mix(path,dot(path,vec3(.3,.55,.15))*vec3(.84,.98,1.2),max(frost*.75,scorch*.6));
-    path=mix(path,powder,frost*.72*smoothstep(.12,.5,.62-cobble.g+.4*mossCover));
-    // Worn ruts are darker beside the grass, which seats the road in the land.
-    path*=mix(.62,1.,smoothstep(.45,.95,pathUV.z));
+    // The fen treads black peat, and the clay of the Violet Reach is a dusky mauve. The flagstones take less of it.
+    float soilTone=dot(path,vec3(.3,.55,.15)),bare=1.-.55*paved;
+    path=mix(path,soilTone*vec3(.72,.7,.46),.78*bare*region(coord,vec2(360.,0.)));
+    path=mix(path,soilTone*vec3(1.16,.88,1.22),.66*bare*region(coord,vec2(180.,-180.)));
+    path=mix(path,powder,frost*.72*smoothstep(.12,.5,.62-cobble.g+.4*mossCover)*(1.-.2*rut));
+    // In the snow a rut is only a blue hollow.
+    path*=mix(vec3(1.),mix(vec3(.7-.25*dirt.g),vec3(.7,.79,.92),frost),rut);
+    // Worn edges are darker beside the grass, which seats the road in the land.
+    path*=mix(.62,1.,smoothstep(.45,.95,way));
     float joints=(1.-stones)*paved*smoothstep(.36,.66,patchiness+moss.g*.6);
     // Moss fills the joints and creeps in over the outermost stones.
-    float verge=(1.-smoothstep(.5,.92,pathUV.z+(stones-.5)*.2))*smoothstep(.1,.3,moss.g+.12*patchiness);
+    float verge=(1.-smoothstep(.5,.92,way+(stones-.5)*.2))*smoothstep(.1,.3,moss.g+.12*patchiness);
     vec3 cushion=mix(vec3(.13,.2,.045),base,.35)*(.24+moss.g*3.);
     path=mix(path,cushion,max(joints*.7,verge*.72)*(1.-frost)*(1.-scorch));
+    // The middle of such a patch is stamped hard and pale, with darker scuffs.
+    path*=mix(1.,.82+.5*smoothstep(.1,.34,dirt.g),worn);
+    // Under a bridge the bed of the stream takes the place of the road.
+    trail*=smoothstep(.0,.9,site.w)*(1.-crags);
     diffuseColor.rgb=mix(field,path,trail);
-    vec4 wildDetail=mix(blades,granite,crags);
+    vec4 wildDetail=mix(blades,face,crags);
     vec4 pathDetail=mix(gravel,paving,paved);
     vec4 detailMap=mix(wildDetail,pathDetail,trail);
-    float embers=char*(1.-trail)*(1.-crags)*(1.-smoothstep(.012,.05,rock.g))*smoothstep(.55,.8,patchiness);
+    // Rain darkens the soil and leaves a sheen on it. Snow stays snow.
+    float soaked=wet*(1.-frost);
+    diffuseColor.rgb*=1.-.34*soaked*(1.-.4*trail*stones);
+    detailMap.b=mix(detailMap.b,.34,soaked*(.35+.5*trail));
+    float embers=char*(1.-trail)*(1.-crags)*(1.-beach);
+    embers*=(1.-smoothstep(.012,.05,rock.g))*smoothstep(.55,.8,patchiness);
   `,
   );
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -458,6 +616,16 @@ export function soilPaint(shader, atlas) {
     `
     #include <emissivemap_fragment>
     totalEmissiveRadiance+=vec3(1.6,.34,.05)*embers;
+  `,
+  ).replace(
+    '#include <fog_fragment>',
+    `
+    #include <fog_fragment>
+    #ifdef DISTANT
+      gl_FragColor.a*=1.-smoothstep(135.,205.,vFogDepth);
+      // The finishing pass takes whatever writes depth for something solid.
+      if(gl_FragColor.a<.01)discard;
+    #endif
   `,
   );
 }

@@ -8,6 +8,29 @@ const { lerp } = T.MathUtils;
 const vec = (v) => new T.Vector3(...v);
 export const bone = [0x8a6a44, 0xe9d3a0, 0xfff6dc];
 
+// The skin that covers a closed eye. It lies just under the flattened eye, which is then its dark lash line, and
+// takes its colour from the beast's own dyes: `tone` 0 is the palest, 3 the darkest.
+function lash(s, p, [u, v, f], size, tall, tone, bone) {
+  const points = [p.clone().addScaledVector(f, 0.33 * size)],
+    faces = [],
+    colors = [0.9, 0.9, 0.9],
+    n = 10;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2,
+      c = Math.sin(a) > 0 ? 0.62 : 0.5;
+    points.push(
+      p
+        .clone()
+        .addScaledVector(u, Math.cos(a) * 0.58 * size)
+        .addScaledVector(v, Math.sin(a) * 0.58 * size * tall)
+        .addScaledVector(f, 0.17 * size),
+    );
+    colors.push(c, c, c);
+    faces.push(0, 1 + i, 1 + ((i + 1) % n));
+  }
+  const uv = points.flatMap((_, i) => [Math.cos(i) * 0.1, Math.sin(i) * 0.1]);
+  s.patch(points, faces, colors, uv, { layer: pelt.hide, coat: true, tone, bone, pair: true });
+}
 // A long curved nail that leaves the toe level and hooks to the ground.
 export function claw(s, bone, [x, y, z], size, tint, { out = 0, hook = 1 } = {}) {
   s.tube(
@@ -56,6 +79,7 @@ export function eye(
     spot = 0.4,
     hood = 0.44,
     blaze = 1,
+    shutter = 1.6,
   } = {},
 ) {
   const f = vec(look).normalize(),
@@ -66,6 +90,9 @@ export function eye(
     v = up.clone().multiplyScalar(Math.cos(slant)).addScaledVector(right, -Math.sin(slant));
   const { p } = s.on(at);
   p.addScaledVector(f, -deep * size * 0.5);
+  // Nobody sees the lids of a hare or a toad.
+  if (size > 0.07 && shutter !== null) lash(s, p, [u, v, f], size, tall, shutter, s.socket(bone, p, 'lid'));
+  bone = s.socket(bone, p);
   const base = hue(iris),
     hot = base
       .clone()
@@ -218,7 +245,8 @@ export function ear(
       uv = [],
       faces = [];
     for (let j = 0; j <= rows; j++) {
-      const t = j / rows,
+      // A round ear needs its rows close together near the top.
+      const t = round > 2 ? Math.sin((j / rows) * Math.PI * 0.5) : j / rows,
         w = wide * 0.5 * (1 - t ** round) * (0.82 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.25)));
       for (let i = 0; i <= cols; i++) {
         const a = (i / cols) * 2 - 1;

@@ -3,16 +3,25 @@ import { fromLegacy, validItem, gear } from './items.js';
 import { validTalents } from './abilities.js';
 import { materials, goods, skills, feats, tallyKeys } from './crafts.js';
 import { questbook } from './questbook.js';
+import { validChart } from './discovery.js';
+import { usually } from './builds.js';
 const key = 'embervale.heroes.1';
 const needs = questbook(zones).map((q) => q.need);
 const zeroes = (keys) => Object.fromEntries(keys.map((k) => [k, 0]));
 export const validName = (s) => typeof s === 'string' && /^[\p{L}][\p{L} ’'-]{1,15}$/u.test(s);
-export function newHero(name, race, job, seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
+export function newHero(
+  name,
+  race,
+  job,
+  seed = crypto.getRandomValues(new Uint32Array(1))[0],
+  woman = usually(race),
+) {
   const p = {
     version: 2,
     seed,
     name,
     race,
+    woman,
     job,
     level: 1,
     x: 0,
@@ -43,6 +52,8 @@ export function newHero(name, race, job, seed = crypto.getRandomValues(new Uint3
     tally: zeroes(tallyKeys),
     feats: [],
     rested: 0,
+    weary: 0,
+    chart: '',
     seen: 0,
     hour: 9,
   };
@@ -125,6 +136,20 @@ export function restore(input) {
   verify(new Set(p.stable).size === p.stable.length && p.stable.includes(p.mount));
   list('bag', 40, validItem);
   list('worn', 10, (item, i) => item === null || (validItem(item) && gear(item).slot === i), true);
+  // Treasure used to suit nobody in particular. Now it is made for whoever found it.
+  const owned = (item) => (item?.u && item.j === undefined && gear(item).slot !== 4 ? { ...item, j: p.job } : item);
+  p.bag = p.bag.map(owned);
+  p.worn = p.worn.map(owned);
+  // Heroes from before there was a choice keep the body they had.
+  p.woman = data.woman ?? usually(p.race);
+  verify(typeof p.woman === 'boolean');
+  // Seconds of weariness left after a bargain with the angel. Older saves know nothing of it.
+  const weary = data.weary ?? 0;
+  verify(num(weary, 600));
+  p.weary = weary;
+  // The lands uncovered so far. An empty chart is drawn again from level and quests.
+  p.chart = data.chart ?? '';
+  verify(validChart(p.chart));
   list('pets', 5, (n) => num(n, 10), true);
   // Quests are append-only, so an older save simply has a shorter list.
   verify(Array.isArray(data.quests) && data.quests.length >= 18 && data.quests.length <= needs.length);
@@ -148,9 +173,10 @@ export function restore(input) {
   p.feats = [...new Set(p.feats)].filter((id) => known.has(id));
   verify(typeof data.riding === 'boolean' && Number.isFinite(data.hp) && Number.isFinite(data.mana));
   const s = stats(p);
-  verify(data.hp > 0 && data.hp <= s.health && data.mana >= 0 && data.mana <= s.mana);
-  p.hp = data.hp;
-  p.mana = data.mana;
+  verify(data.hp > 0 && data.hp <= 1e5 && data.mana >= 0 && data.mana <= 1e5);
+  // Maxima move whenever the game is rebalanced. Nobody keeps more than today's.
+  p.hp = Math.min(data.hp, s.health);
+  p.mana = Math.min(data.mana, s.mana);
   p.riding = data.riding && !p.corpse;
   return p;
 }

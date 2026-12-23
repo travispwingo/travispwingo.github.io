@@ -124,13 +124,20 @@ async function run(browser) {
   await load(hero);
   await capture('village');
   if (shot) return;
-  await page.keyboard.press('Escape');
-  await click('Night');
-  await page.keyboard.press('Escape');
+  // Three windows over the running world.
+  for (const key of ['c', 'b', 'l']) await page.keyboard.press(key);
+  await capture('windows');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+  const hour = async (name) => {
+    await page.keyboard.press('Escape');
+    await click('Settings');
+    await page.getByRole('tab', { name: 'Screen', exact: true }).click();
+    await click(name);
+    await page.keyboard.press('Escape');
+  };
+  await hour('Night');
   await capture('evening');
-  await page.keyboard.press('Escape');
-  await click('Day');
-  await page.keyboard.press('Escape');
+  await hour('Day');
   await page.keyboard.press('m');
   await click('Find nearest flight trainer');
   await page.locator('.flights button').filter({ hasText: 'Ochre Mill' }).click();
@@ -143,11 +150,22 @@ async function run(browser) {
   await page.waitForSelector('#heroes');
   await load({ ...newHero('Aster', 0, 0, 333), level: 6, x: 180, z: -42 });
   await capture('grove');
+  // With a wolf at his heels the first Escape only lets go of the target.
+  while (!(await page.locator('#panel').isVisible())) await page.keyboard.press('Escape');
+  await page.getByText('Return to Main Menu', { exact: true }).click();
+  await page.waitForSelector('#heroes');
+  // Within reach of the enemy nearest to the grove.
+  const { createWorld, dist } = await import('../embervale/realm.js');
+  const [foe] = createWorld(333)
+    .entities.filter((e) => e.kind === 'enemy' && e.rank === 'normal')
+    .sort((a, b) => dist(a, { x: 180, z: -42 }) - dist(b, { x: 180, z: -42 }));
+  await load({ ...newHero('Aster', 0, 0, 333), level: 6, x: foe.x, z: foe.z + 2 });
+  await page.keyboard.press('Tab');
   await page.keyboard.press('1');
   await page.waitForFunction(
     () =>
-      Array.from(document.querySelectorAll('#tags .damage')).some(
-        (tag) => tag.textContent.startsWith('−') && tag.style.color === 'rgb(255, 204, 102)',
+      Array.from(document.querySelectorAll('#tags .damage.hit')).some((tag) =>
+        tag.textContent.startsWith('−'),
       ),
     null,
     { timeout: 12000 },

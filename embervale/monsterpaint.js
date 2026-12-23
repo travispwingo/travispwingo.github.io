@@ -377,7 +377,10 @@ const noise = `
   float puffs(vec3 p){
     vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(mix(dots(i),dots(i+vec3(1,0,0)),f.x),mix(dots(i+vec3(0,1,0)),dots(i+vec3(1,1,0)),f.x),f.y),
-      mix(mix(dots(i+vec3(0,0,1)),dots(i+vec3(1,0,1)),f.x),mix(dots(i+vec3(0,1,1)),dots(i+vec3(1,1,1)),f.x),f.y),f.z);
+      mix(
+        mix(dots(i+vec3(0,0,1)),dots(i+vec3(1,0,1)),f.x), mix(dots(i+vec3(0,1,1)),dots(i+vec3(1,1,1)),f.x),
+        f.y
+      ),f.z);
   }
 `;
 
@@ -482,7 +485,9 @@ export function body(tint, accent, burn = 0x40bfff) {
           // Cool skylight wraps the silhouette, with a warm edge on the sunward side.
           vec3 halo=mix(vec3(.07,.09,.2),dye*.55,tinted)*(id==11.?0.:1.);
           #if NUM_DIR_LIGHTS > 0
-            halo+=directionalLights[0].color*vec3(.11,.09,.07)*smoothstep(-.3,.8,dot(normal,directionalLights[0].direction));
+            halo+=directionalLights[0].color*vec3(.11,.09,.07)*smoothstep(
+              -.3, .8, dot(normal,directionalLights[0].direction)
+            );
           #endif
           totalEmissiveRadiance+=halo*rim*near+diffuseColor.rgb*vec3(.10,.09,.12);
           if(metal){

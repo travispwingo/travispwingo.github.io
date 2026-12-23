@@ -1,6 +1,7 @@
 import * as T from './lib/three.module.min.js';
 import { pelt, peltMaterial } from './pelt.js';
 import { recede } from './distance.js';
+import { extremes } from './ground.js';
 
 // A clay table for creatures. A sculpture is a set of named bones, soft volumes that melt into one another, and
 // hard details such as tusks, plates and tufts. Everything ends up in one skinned mesh, so an animal of any
@@ -68,21 +69,29 @@ const a = new T.Vector3(),
   c = new T.Vector3();
 const vec = (v) => (Array.isArray(v) ? new T.Vector3().fromArray(v) : new T.Vector3(v.x, v.y, v.z));
 
+// A point where only folded faces meet, such as the tip of a horn, has no direction of its own and would be lit at
+// random. It borrows that of its neighbours.
+function settle(normal, faces) {
+  const lone = (i) => Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) < 0.5;
+  for (let i = 0; i < normal.count; i++) {
+    if (!lone(i)) continue;
+    const sum = new T.Vector3();
+    for (let f = 0; f < faces.length; f += 3) {
+      const three = [faces[f], faces[f + 1], faces[f + 2]];
+      if (three.includes(i))
+        for (const j of three) sum.add(new T.Vector3(normal.getX(j), normal.getY(j), normal.getZ(j)));
+    }
+    if (sum.lengthSq() < 1e-6) sum.set(0, 1, 0);
+    sum.normalize();
+    normal.setXYZ(i, sum.x, sum.y, sum.z);
+  }
+}
 export class Sculpt {
   // bones: [name, parent, x, y, z] at rest, in the animal's own space with its feet on y = 0.
   constructor(bones) {
     this.bones = [];
     this.index = {};
-    for (const [name, parent, x, y, z] of bones)
-      for (const [n, up, s] of name.endsWith('L')
-        ? [
-            [name, parent, 1],
-            [other(name), other(parent), -1],
-          ]
-        : [[name, parent, 1]]) {
-        this.index[n] = this.bones.length;
-        this.bones.push({ name: n, parent: up && this.index[up], at: new T.Vector3(s * x, y, z) });
-      }
+    for (const bone of bones) this.joint(...bone);
     this.volumes = [];
     this.position = [];
     this.normal = [];
@@ -92,6 +101,24 @@ export class Sculpt {
     this.weight = [];
     this.faces = [];
     this.spares = [];
+  }
+  joint(name, parent, x, y, z) {
+    for (const [n, up, s] of name.endsWith('L')
+      ? [
+          [name, parent, 1],
+          [other(name), other(parent), -1],
+        ]
+      : [[name, parent, 1]]) {
+      this.index[n] = this.bones.length;
+      this.bones.push({ name: n, parent: up && this.index[up], at: new T.Vector3(s * x, y, z) });
+    }
+  }
+  // Every pair of eyes rides on bones of its own, which sleep can press flat until only the lash line is left.
+  // A `lid` is a bone that does the opposite: it spreads as the eye closes.
+  socket(bone, { x, y, z }, kind = 'eye') {
+    const name = kind + this.bones.length + 'L';
+    this.joint(name, bone, x, y, z);
+    return name;
   }
   // Whatever `draw` adds can be left off later: a saddle and its blanket, when the rider's robe covers them.
   spare(draw) {
@@ -182,6 +209,7 @@ export class Sculpt {
     g.setIndex(faces);
     g.computeVertexNormals();
     const n = g.attributes.normal;
+    settle(n, faces);
     for (const s of pair ? [1, -1] : [1]) {
       const start = this.position.length / 3;
       const held = bone
@@ -521,6 +549,7 @@ export class Sculpt {
     { slit = false, calm = false, tilt = 0, out = 0.012, lid = 0x140c14, bone = 'head' } = {},
   ) {
     const { p } = this.on(near);
+    bone = this.socket(bone, p);
     const f = vec(facing).normalize();
     const right = new T.Vector3(0, 1, 0).cross(f).normalize(),
       up = new T.Vector3().crossVectors(f, right);
@@ -660,6 +689,87 @@ export class Sculpt {
       { layer: pelt.cloth, ...rest },
     );
   }
+  // Hard shell: an angular section swept along a spine. Every face is flat across, and every upper edge carries
+  // the light line a painter would give it. `section` lists the corners as [across, up] and rings are
+  // [x, y, z, width, height, tone]; `up` is the way the first section stands.
+  husk(
+    rings,
+    tint,
+    {
+      section = keeled,
+      up = [0, 1, 0],
+      lip = 1.55,
+      belly = 0.46,
+      tile = [1, 1],
+      layer = pelt.shell,
+      edges = section !== sixfold,
+      ...rest
+    } = {},
+  ) {
+    const tints = [].concat(tint).map(hue),
+      last = rings.length - 1,
+      sides = section.length,
+      points = [],
+      colors = [],
+      uv = [],
+      faces = [],
+      sky = vec(up);
+    const centre = rings.map((r) => new T.Vector3(r[0], r[1], r[2]));
+    // Each face is a strip of its own: a light edge, the plain middle, and the next edge.
+    const across = edges ? [0, 0.1, 0.9, 1] : [0, 1],
+      wide = across.length;
+    rings.forEach(([, , , w, h = w, tone = 1], i) => {
+      a.subVectors(centre[Math.min(i + 1, last)], centre[Math.max(i - 1, 0)]).normalize();
+      sky.addScaledVector(a, -sky.dot(a)).normalize();
+      b.crossVectors(sky, a);
+      const at = (i / last) * (tints.length - 1),
+        k = Math.min(Math.floor(at), Math.max(0, tints.length - 2));
+      const col = tints.length > 1 ? tints[k].clone().lerp(tints[k + 1], at - k) : tints[0];
+      for (let j = 0; j < sides; j++) {
+        const from = section[j],
+          to = section[(j + 1) % sides];
+        across.forEach((f, n) => {
+          const u = lerp(from[0], to[0], f),
+            v = lerp(from[1], to[1], f);
+          points.push(
+            centre[i]
+              .clone()
+              .addScaledVector(b, u * w * 0.5)
+              .addScaledVector(sky, v * h * 0.5),
+          );
+          const high = smoothstep(v, -0.9, 0.7),
+            edge = edges && n % 3 === 0 ? lerp(1, lip, high) : 1;
+          const lit = tone * lerp(belly, 1.08, high) * edge;
+          colors.push(col.r * lit, col.g * lit, col.b * lit);
+          uv.push(((j + f) / sides) * 2 * tile[0], (i / last) * tile[1]);
+          if (i < last && n < wide - 1) {
+            const q = (i * sides + j) * wide + n,
+              s = q + sides * wide;
+            faces.push(q, q + 1, s, s, q + 1, s + 1);
+          }
+        });
+      }
+    });
+    this.patch(points, outward(points, faces), colors, uv, { layer, ...rest });
+  }
+  // One ring of armour on a tail, a leg or a back: tucked dark under the plate before it, flaring to a bright lip.
+  scute(from, to, [w0, h0 = w0], [w1, h1 = w1], tint, { flare = 1.1, tuck = 0.16, ...rest } = {}) {
+    const p = vec(from),
+      q = vec(to);
+    const rings = [
+      [-tuck, 0.82, 0.25],
+      [0.12, 0.96, 0.7],
+      [0.86, (1 + flare) / 2, 1.05],
+      [0.95, flare, 1.6],
+      [1, flare * 0.95, 0.4],
+      [0.96, flare * 0.7, 0.12],
+    ].map(([t, k, tone]) => {
+      a.lerpVectors(p, q, t);
+      const u = clamp(t, 0, 1);
+      return [a.x, a.y, a.z, lerp(w0, w1, u) * k, lerp(h0, h1, u) * k, tone];
+    });
+    this.husk(rings, tint, rest);
+  }
   // Volumes that only steer the skinning of hard parts laid along them.
   guide(volumes) {
     this.volumes.push(...volumes);
@@ -681,6 +791,7 @@ export class Sculpt {
     g.setAttribute('skinIndex', new T.Uint16BufferAttribute(this.skin, 4));
     g.setAttribute('skinWeight', new T.Float32BufferAttribute(this.weight, 4));
     g.setIndex(this.faces);
+    g.computeBoundingBox();
     g.computeBoundingSphere();
     const reach = g.boundingSphere.clone();
     reach.radius *= 1.3;
@@ -693,9 +804,28 @@ export class Sculpt {
       bare.setIndex(this.faces.filter((_, i) => !this.spares.some(([from, to]) => i >= from && i < to)));
       bare.boundingSphere = g.boundingSphere;
     }
-    return { geometry: g, bare, reach, inverses, bones: this.bones };
+    const touch = extremes(this.bones, this.position, this.skin, this.weight);
+    return { geometry: g, bare, reach, inverses, touch, bones: this.bones };
   }
 }
+// Sections for husk: a flat-bottomed keel, and a plain six-sided one for limbs, claws and crystals.
+export const keeled = [
+  [-0.62, -0.8],
+  [-1, -0.1],
+  [-0.6, 0.72],
+  [0, 1],
+  [0.6, 0.72],
+  [1, -0.1],
+  [0.62, -0.8],
+];
+export const sixfold = [
+  [-0.5, -0.87],
+  [-1, 0],
+  [-0.5, 0.87],
+  [0.5, 0.87],
+  [1, 0],
+  [0.5, -0.87],
+];
 export const kite = [
   [0, -1],
   [0.62, -0.42],
@@ -761,7 +891,7 @@ export function species(draw, perform, { spirit = false, scale = 1, dyes = null 
       bone.name = name;
       const up = parent === null || parent === undefined ? null : cast.bones[parent];
       bone.userData.rest = up ? at.clone().sub(up.at) : at.clone();
-      bone.userData.touch = cast.touch?.[i];
+      bone.userData.touch = cast.touch[i];
       bone.position.copy(bone.userData.rest);
       rig[name] = bone;
       return bone;
@@ -769,13 +899,15 @@ export function species(draw, perform, { spirit = false, scale = 1, dyes = null 
     cast.bones.forEach(({ parent }, i) =>
       (parent === null || parent === undefined ? group : bones[parent]).add(bones[i]),
     );
-    const mesh = new T.SkinnedMesh(cast.geometry, peltMaterial(tint, spirit, dyes));
+    const mesh = new T.SkinnedMesh(cast.geometry, peltMaterial(tint, spirit, dyes, cast.creases));
     mesh.boundingSphere = cast.reach.clone();
     mesh.castShadow = true;
     recede(mesh);
     mesh.bind(new T.Skeleton(bones, cast.inverses), new T.Matrix4());
     group.add(mesh);
     group.scale.setScalar(scale);
+    // Names hang just over the head, however tall it is.
+    group.userData.height = cast.geometry.boundingBox.max.y * scale;
     const pose = perform(rig, group);
     // A mount sheds its saddle and blanket under a robe, which would only poke through the skirt.
     group.userData.pose = !cast.bare

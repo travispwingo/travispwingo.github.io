@@ -3,6 +3,8 @@
 import * as T from './lib/three.module.min.js';
 import { sprite, spriteUV } from './foliage.js';
 
+// Leaves under hoar frost.
+const frosted = new T.Color(1.6, 1.7, 4.8);
 // Creepers borrow the painted spray that is closest to the dye they are asked for.
 const hue = {};
 const sprays = new Map();
@@ -13,7 +15,7 @@ export function sprayFor(color) {
     const [cut, natural] =
       // Near white, even a faint blue counts as fully saturated, so snow is told by its lightness alone.
       l > 0.8 || (s < 0.35 && l > 0.7)
-        ? ['snowbough', 0xffffff]
+        ? ['oak', frosted]
         : h > 0.62 && h < 0.92
           ? ['violet', 0xffffff]
           : h < 0.13 || h > 0.92

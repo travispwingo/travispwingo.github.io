@@ -1,0 +1,817 @@
+/* The screen of a hero: names in the world, portraits, news, auras and casting. The rest is in corners.css. */
+#play > :is(button, div, form):not(#tags) {
+  position: absolute;
+  zoom: calc(var(--size, 1) * var(--fit, 1));
+}
+#tags,
+#news,
+#toasts,
+.castbar {
+  pointer-events: none;
+}
+/* Labels stay beneath the interface, however they stack among themselves. */
+#tags {
+  isolation: isolate;
+}
+#tags > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  text-shadow:
+    1px 1px 1px #0a0614,
+    -1px -1px 1px #0a0614,
+    1px -1px 1px #0a0614,
+    0 2px 5px #000;
+  font: bold 14px Georgia;
+  text-align: center;
+  white-space: nowrap;
+}
+#tags small,
+#tags strong,
+#tags b {
+  display: block;
+}
+#tags small {
+  font-size: 11px;
+  opacity: 0.86;
+}
+#tags strong {
+  font: 700 42px/1 var(--type);
+  color: #ffd91f;
+  -webkit-text-stroke: 5px #4a1d04;
+  text-shadow:
+    0 3px 2px #1a0c06,
+    0 0 14px #ffb80b;
+  paint-order: stroke fill;
+  margin-bottom: 3px;
+}
+#tags b {
+  background: linear-gradient(#fffaea, #ecdcb8);
+  color: #2a1c22;
+  text-shadow: none;
+  font-weight: normal;
+  border: 1px solid #6b4a24;
+  border-radius: 9px;
+  box-shadow: 0 2px 8px #0009;
+  padding: 6px 10px;
+  margin-bottom: 4px;
+  max-width: min(58vw, 245px);
+  white-space: normal;
+}
+#tags .npc {
+  z-index: 2;
+  color: #a8ff8a;
+}
+#tags .enemy {
+  color: #ffd94a;
+}
+#tags .player {
+  color: #cfe0ff;
+}
+#tags .companion {
+  color: #7fc4ff;
+}
+:is(.herb, .chest, .beacon, .ore, .portal) {
+  color: #ffe08a;
+}
+:is(.wild, .shrine) {
+  color: #8dfbff;
+}
+/* How an enemy's level compares with yours. */
+.deadly,
+#tags .deadly {
+  color: #ff4a35;
+}
+.hard,
+#tags .hard {
+  color: #ff9a3c;
+}
+.even,
+#tags .even {
+  color: #ffe04a;
+}
+.easy,
+#tags .easy {
+  color: #7be35a;
+}
+.trivial,
+#tags .trivial {
+  color: #a9abb5;
+}
+/* Whether it would attack of its own accord. */
+#tags .hostile {
+  color: #ff6a52;
+}
+#tags .neutral {
+  color: #ffe04a;
+}
+#tags .focused {
+  font-size: 15px;
+  z-index: 3;
+}
+#tags .damage {
+  font: 900 23px Georgia;
+  color: #fff1a0;
+  z-index: 4;
+}
+#tags .damage.crit {
+  font-size: 34px;
+  text-shadow:
+    0 0 2px #5a1200,
+    0 2px 3px #2a0800,
+    0 0 16px #ff8a1c;
+}
+#tags .damage.heal {
+  color: #7dff9a;
+}
+#tags .damage.wound {
+  color: #ff5a48;
+}
+#tags .damage.xp {
+  color: #d9a2ff;
+  font-size: 19px;
+}
+#tags .damage.tick {
+  font-size: 18px;
+  opacity: 0.85;
+}
+#tags .damage.text {
+  color: #f2ecff;
+  font-size: 18px;
+}
+.plate,
+.cast {
+  display: block;
+  width: 84px;
+  height: 9px;
+  margin: 3px auto 0;
+  padding: 1px;
+  overflow: hidden;
+  background: #0b0812;
+  border: 1px solid #c1904c;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px #000c;
+}
+.plate i,
+.cast i {
+  display: block;
+  width: var(--fill, 100%);
+  height: 100%;
+  border-radius: 1px;
+  background: linear-gradient(#ffffff70, #fff0 45%, #0005), #d2362a;
+}
+.cast {
+  position: relative;
+  overflow: visible;
+}
+.cast em {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: bold 11px Georgia;
+  color: #ffe3a6;
+}
+.cast {
+  height: 7px;
+  border-color: #8f7f9f;
+}
+.cast i {
+  background: linear-gradient(#ffffff80, #fff0 45%, #0004), #f0a92c;
+}
+/* ——— Portraits ——— */
+#unit,
+#target {
+  top: 16px;
+  height: 84px;
+}
+#unit {
+  left: max(16px, env(safe-area-inset-left));
+  width: 262px;
+  text-align: left;
+}
+#portrait {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 84px;
+  height: 84px;
+  z-index: 1;
+}
+#portrait:not(:has(img)) {
+  border-radius: 50%;
+  background: center / cover;
+}
+#portrait img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+}
+#portrait::after,
+#targetFace::after,
+#bossFace::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  background: var(--hoop) center / 100% 100%;
+  filter: drop-shadow(0 3px 5px #000a);
+}
+#level,
+#targetLevel {
+  position: absolute;
+  z-index: 2;
+  bottom: -5px;
+  left: -5px;
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  background:
+    radial-gradient(circle at 40% 25%, #4a5fd0, #131447 78%) padding-box,
+    var(--bronze) border-box;
+  box-shadow: var(--edge-shade);
+  color: #ffe9a8;
+  font: 700 14px var(--type);
+}
+#info,
+.plaque {
+  position: absolute;
+  top: 11px;
+  border: 5px solid transparent;
+  border-image: var(--edge) 9 / 6px;
+  background:
+    linear-gradient(#4a5aa838, #0a0a1ea0) padding-box,
+    var(--hide) center / 220px padding-box;
+  box-shadow: 0 4px 12px #0009;
+  text-shadow: var(--shadow);
+  color: #ffe9aa;
+}
+#info {
+  left: 56px;
+  right: 0;
+  padding: 4px 8px 6px 38px;
+}
+#info b,
+.plaque b,
+#boss b {
+  display: block;
+  font: 700 15px/18px var(--type);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#info .bar {
+  margin-top: 2px;
+}
+#mana {
+  --c: var(--resource);
+  line-height: 12px;
+  font-size: 10px;
+}
+.low #health {
+  animation: alarm 0.9s infinite alternate;
+}
+.fighting #portrait::after {
+  filter: drop-shadow(0 0 7px #ff3a20);
+}
+@keyframes alarm {
+  to {
+    filter: brightness(1.7) hue-rotate(-90deg);
+  }
+}
+#target {
+  left: 300px;
+  width: 274px;
+  isolation: isolate;
+}
+#target.boss {
+  width: 316px;
+}
+#target.long .plaque b {
+  font-size: 13px;
+}
+/* In two lines, for which the line below them gives way. */
+#target.folded .plaque b {
+  line-height: 15px;
+  white-space: normal;
+}
+#target.folded .plaque small {
+  display: none;
+}
+.plaque {
+  left: 0;
+  right: 54px;
+  padding: 3px 38px 5px 8px;
+  height: 71px;
+}
+.plaque small {
+  display: block;
+  font: 11px/13px Georgia;
+  color: #d8cdb4;
+  height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plaque .life,
+#boss .bar,
+#targetOf .bar {
+  --c: #c4332a;
+}
+.plaque .power {
+  margin-top: 1px;
+  font-size: 9px;
+  line-height: 9px;
+}
+#target.friend .life {
+  --c: #2f9a4a;
+}
+.foe .plaque b {
+  color: #ffcfae;
+}
+#targetFace {
+  position: absolute;
+  right: 0;
+  top: 3px;
+  width: 78px;
+  height: 78px;
+  z-index: 1;
+}
+#targetLevel {
+  left: auto;
+  right: -8px;
+  background:
+    radial-gradient(circle at 40% 25%, #4a3a4a, #16101c 78%) padding-box,
+    var(--bronze) border-box;
+}
+/* Behind the plate and the face, so that only what stands out beyond the ring is seen. */
+.wings {
+  position: absolute;
+  z-index: -1;
+  right: -37px;
+  top: -25px;
+  width: 152px;
+  height: 152px;
+  background: center / 100% 100% no-repeat;
+}
+.elite .wings {
+  background-image: var(--elite);
+}
+.rare .wings {
+  background-image: var(--rare);
+}
+.boss .wings {
+  background-image: var(--boss);
+}
+.auto #targetLevel {
+  color: #fff;
+  background:
+    radial-gradient(circle at 40% 25%, #ff6a4a, #6a0c10 78%) padding-box,
+    var(--bronze) border-box;
+}
+/* Whom the target is after hangs below its portrait, red and glowing when that is you. */
+#targetOf {
+  position: absolute;
+  left: calc(100% + 22px);
+  top: 34px;
+  display: flex;
+  align-items: center;
+  width: 124px;
+  text-align: left;
+}
+#targetOf .face {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  z-index: 1;
+}
+#targetOf > span {
+  flex: 1;
+  min-width: 0;
+  margin-left: -9px;
+  padding: 2px 6px 4px 15px;
+  border: 1px solid #a87a3c;
+  border-radius: 0 5px 5px 0;
+  background: linear-gradient(90deg, #1a1d3cf2, #0c0d20e0);
+  box-shadow: var(--edge-shade);
+}
+#targetOf b {
+  display: block;
+  font: 700 11px/14px var(--type);
+  color: #ffe7b0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#targetOf .bar {
+  --c: inherit;
+  height: 7px;
+}
+#targetOf.me > span {
+  border-color: #ff5a40;
+  background: linear-gradient(90deg, #7a1414f2, #3a0a10e0);
+  box-shadow: 0 0 11px #ff3a20b0;
+}
+#targetOf.me b {
+  color: #ffd0c0;
+}
+#targetAuras {
+  position: absolute;
+  left: 4px;
+  top: 87px;
+  display: flex;
+  gap: 5px;
+}
+#targetCast {
+  position: absolute;
+  left: 4px;
+  top: 126px;
+  width: 188px;
+}
+#targetAuras:empty + #targetCast {
+  top: 90px;
+}
+
+/* Party and pet */
+#party {
+  left: max(16px, env(safe-area-inset-left));
+  top: 118px;
+  display: grid;
+  gap: 12px;
+}
+.member {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 176px;
+  text-align: left;
+}
+.member .face {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  z-index: 1;
+}
+.member > span:not(.woes) {
+  flex: 1;
+  margin-left: -12px;
+  padding: 3px 7px 4px 20px;
+  border: 1px solid #a87a3c;
+  border-radius: 0 5px 5px 0;
+  background: linear-gradient(90deg, #1a1d3cf2, #0c0d20e0);
+  box-shadow: var(--edge-shade);
+}
+.member b {
+  display: block;
+  font: 700 12px/15px var(--type);
+  color: #ffe7b0;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member .bar {
+  font-size: 9px;
+  line-height: 11px;
+}
+.member .power {
+  height: 6px;
+  margin-top: 1px;
+}
+.member small {
+  position: absolute;
+  left: -3px;
+  bottom: -5px;
+  z-index: 2;
+  padding: 1px 5px;
+  border-radius: 7px;
+  font:
+    bold 9px Verdana,
+    Arial,
+    sans-serif;
+  color: #fff;
+  background: #7a3a2a;
+  box-shadow: 0 0 0 1px #e0ad5a;
+}
+.member[data-role='tank'] small {
+  background: #2c56a8;
+}
+.member[data-role='healer'] small {
+  background: #2a8048;
+}
+.member.chosen > span:not(.woes) {
+  border-color: #ffe08a;
+  box-shadow: 0 0 10px #ffce5a;
+}
+.member.low .life {
+  --c: #d2452a;
+}
+.member.down {
+  filter: grayscale(0.9);
+}
+.member.away {
+  opacity: 0.55;
+}
+.woes {
+  position: absolute;
+  left: calc(100% + 6px);
+  display: flex;
+  gap: 4px;
+}
+.woes .aura {
+  width: 20px;
+  height: 20px;
+}
+.woes em {
+  display: none;
+}
+
+/* ——— News: one column below the top of the screen, where nothing lies over anything else ——— */
+#news {
+  top: 118px;
+  left: var(--middle, 50%);
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, 62vw, var(--free, 100vw));
+}
+/* Beside an open window there is only room for one thing at a time. */
+#play:has(#desk .window) #news:has(.fanfare, #boss:not([hidden])) ~ #tracker {
+  visibility: hidden;
+}
+#news #notice {
+  position: static;
+  order: 1;
+  max-width: 100%;
+  padding: 6px 46px;
+  transform: none;
+}
+#boss {
+  position: relative;
+  width: min(440px, 100%);
+  height: 62px;
+  margin-bottom: 4px;
+  padding: 7px 14px 8px 62px;
+  border: 6px solid transparent;
+  border-image: var(--plate) 27 / 20px;
+  background:
+    linear-gradient(#a0202a50, #14040ca0) padding-box,
+    var(--hide) center / 220px padding-box;
+  box-shadow: 0 5px 18px #000a;
+}
+#bossFace {
+  position: absolute;
+  left: -18px;
+  top: -12px;
+  width: 66px;
+  height: 66px;
+}
+#boss b {
+  color: #ffd0a0;
+  text-align: center;
+  font-size: 16px;
+}
+#boss .bar {
+  line-height: 17px;
+}
+#bossCast {
+  position: absolute;
+  left: 62px;
+  right: 14px;
+  top: 56px;
+}
+#boss:has(#bossCast:not([hidden])) {
+  margin-bottom: 24px;
+}
+#banner {
+  order: 2;
+  margin-top: 34px;
+}
+#banner:empty {
+  display: none;
+}
+#play:has(#desk[data-crowded]) .fanfare:not(.boss) {
+  visibility: hidden;
+}
+.fanfare {
+  position: relative;
+  text-align: center;
+  width: max-content;
+  padding: 16px min(110px, 14vw) 18px;
+  max-width: 96vw;
+  color: #fff0c8;
+  text-shadow:
+    0 2px 3px #000,
+    0 0 9px #000;
+  background:
+    linear-gradient(90deg, transparent, #ffd37a, transparent) top / 100% 2px no-repeat,
+    linear-gradient(90deg, transparent, #ffd37a, transparent) bottom / 100% 2px no-repeat,
+    radial-gradient(closest-side, #1a1450e8, #150f3cc0 55%, transparent);
+}
+/* Between two windows it keeps to the gap. */
+#play:has(#desk .window) .fanfare {
+  max-width: min(96vw, var(--free));
+  padding-inline: 24px;
+}
+.fanfare::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 26px);
+  width: 118px;
+  height: 128px;
+  transform: translateX(-50%);
+  background: var(--sun) center / contain no-repeat;
+  filter: drop-shadow(0 3px 5px #000) drop-shadow(0 0 14px #ffae30a0);
+}
+/* Room for the sun or the crest that stands on top of it, or it would lie over the words above. */
+#banner:has(.fanfare:not(.zone, .place)) {
+  margin-top: 116px;
+}
+#banner:has(.fanfare.boss) {
+  margin-top: 136px;
+}
+.fanfare small {
+  display: block;
+  font: 700 14px var(--type);
+  letter-spacing: 0.12em;
+  color: #ffd98c;
+}
+.fanfare strong {
+  display: block;
+  font: 700 clamp(26px, 3.4vw, 44px) / 1.15 var(--type);
+  color: transparent;
+  background: linear-gradient(#fffbe0 15%, #ffdf8a 48%, #dc8f34 62%, #ffe6a3);
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 2px #000);
+}
+.fanfare p {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+/* The name of a land needs no medal, only its name and what waits there. */
+.fanfare.zone {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 6px 14vw 10px;
+  background: radial-gradient(closest-side, #0a062290, transparent);
+}
+.fanfare.zone::before,
+.fanfare.place::before {
+  display: none;
+}
+.fanfare.zone small {
+  margin-top: 5px;
+  padding-top: 5px;
+  letter-spacing: 0.05em;
+  background: linear-gradient(90deg, transparent, #ffd37a, transparent) top / 100% 2px no-repeat;
+}
+.medal {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 6px;
+  box-shadow:
+    0 0 0 2px #14080a,
+    0 0 0 4px #e3ac50,
+    0 0 18px #ffb648;
+}
+.fanfare:has(.medal)::before {
+  bottom: calc(100% - 20px);
+}
+.fanfare.boss {
+  background:
+    linear-gradient(90deg, transparent, #ff7a4a, transparent) top / 100% 2px no-repeat,
+    linear-gradient(90deg, transparent, #ff7a4a, transparent) bottom / 100% 2px no-repeat,
+    radial-gradient(closest-side, #4a0a16ee, #2c0612c0 55%, transparent);
+}
+.fanfare.boss::before {
+  width: 150px;
+  height: 150px;
+  bottom: calc(100% - 20px);
+  background-image: var(--boss);
+}
+
+/* ——— Auras and casting ——— */
+#auras {
+  top: 14px;
+  right: 262px;
+  display: grid;
+  gap: 18px;
+  justify-items: end;
+}
+#buffs,
+#debuffs {
+  display: flex;
+  flex-flow: row-reverse wrap;
+  gap: 18px 6px;
+  max-width: 244px;
+  min-height: 34px;
+}
+.aura {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #0a0610,
+    0 0 0 2px #d5a24f,
+    0 3px 7px #000a;
+}
+.aura.bad {
+  box-shadow:
+    0 0 0 1px #0a0610,
+    0 0 0 2px #e0382c,
+    0 3px 7px #000a;
+}
+.aura em {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 100%;
+  margin-top: 2px;
+  text-align: center;
+  font: bold 11px Georgia;
+  color: #ffe9a8;
+  text-shadow:
+    1px 1px 1px #000,
+    0 0 4px #000;
+}
+.aura.fading .art {
+  animation: alarm-soft 0.5s infinite alternate;
+}
+@keyframes alarm-soft {
+  to {
+    opacity: 0.45;
+  }
+}
+#targetAuras .aura {
+  width: 24px;
+  height: 24px;
+}
+#targetAuras em {
+  font-size: 10px;
+  margin-top: 0;
+}
+.castbar {
+  height: 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 7px;
+  gap: 8px;
+  color: #fff;
+  font: bold 12px Georgia;
+  text-shadow:
+    1px 1px 1px #000,
+    0 0 4px #000;
+  border: 4px solid transparent;
+  border-image: var(--edge) 9 / 5px;
+  background:
+    linear-gradient(#ffffff80, #ffffff1a 40%, #0000 52%, #0000004d) padding-box,
+    linear-gradient(90deg, var(--c, #e8a22c) var(--fill, 0%), #0c0a18f0 0) padding-box;
+}
+.castbar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.castbar em {
+  font-style: normal;
+}
+.castbar[data-school='fire'] {
+  --c: #e2591c;
+}
+.castbar:is([data-school='frost'], [data-school='ward'], [data-school='storm']) {
+  --c: #3a9ade;
+}
+.castbar:is([data-school='arcane'], [data-school='shadow']) {
+  --c: #8a48d8;
+}
+.castbar:is([data-school='nature'], [data-school='life'], [data-school='venom'], [data-school='arrow']) {
+  --c: #57a02c;
+}
+.castbar.landed {
+  --fill: 100% !important;
+  filter: brightness(1.5);
+  opacity: 0;
+  transition: opacity 0.55s;
+}
+.castbar.cut {
+  --c: #c41e1e;
+  background: linear-gradient(#ff7a60, #b01818) padding-box;
+}
+#casting {
+  left: 50%;
+  bottom: 164px;
+  width: 260px;
+  height: 27px;
+  transform: translateX(-50%);
+  font-size: 14px;
+  box-shadow: 0 4px 14px #000a;
+}

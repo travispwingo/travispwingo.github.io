@@ -47,7 +47,7 @@ async function freshPage(options = {}) {
   page = await context.newPage();
   watch(page);
   await page.addInitScript(() => {
-    // Watch the two independent audio buses, and the echo they share, without changing what is heard.
+    // Watch the three independent audio buses, and the echoes of two of them, without changing what is heard.
     window.meters = [];
     window.echoes = [];
     const rings = new WeakSet();
@@ -98,15 +98,42 @@ const key = (k) => page.keyboard.press(k);
 const button = (name) => page.getByRole('button', { name, exact: true }).first();
 const click = (name) => button(name).click();
 const option = (words) => page.locator('.option').filter({ hasText: words }).click();
+const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
+// Windows lie docked over the world and several can be open. A page over the paused game is the dialog #panel.
+const win = (name) => page.locator('.window[data-name="' + name + '"]');
 const title = (s) =>
-  page.waitForFunction((s) => document.querySelector('#panel[open] h2')?.textContent === s, s);
-const close = () => click('Close');
+  page.waitForFunction(
+    (s) =>
+      document.querySelector('#panel[open] h2')?.textContent === s ||
+      [...document.querySelectorAll('#desk .window')].some(
+        (w) => w.dataset.name === s || w.querySelector('h2').textContent === s,
+      ),
+    s,
+  );
+const opened = () =>
+  page.evaluate(
+    () => document.querySelectorAll('#desk .window').length + document.querySelector('#panel').open,
+  );
+const close = async () => {
+  const before = await opened(),
+    dialog = await page.locator('#panel[open]').count();
+  await page
+    .locator(dialog ? '#panel .shut' : '#desk .window .shut')
+    .last()
+    .click();
+  assert.equal(await opened(), before - 1);
+};
+const closeAll = async () => {
+  while (await opened()) await close();
+};
 const says = (sel, words, timeout = 25000) =>
   page.waitForFunction(
     ([sel, words]) => document.querySelector(sel).textContent.includes(words),
     [sel, words],
     { timeout },
   );
+// What a part of the game is called, on the server and in the packed file.
+const part = (name) => (offline ? 'embervale/' : './') + name + '.js';
 const send = async (line) => {
   await key('/');
   assert.equal(await page.inputValue('#speech'), '/');
@@ -124,8 +151,9 @@ const importHero = async (hero) => {
   await click('Continue as ' + hero.name);
 };
 // Start a journey from a prepared hero, through the same import that players use.
-const begin = async (state = {}, options) => {
+const begin = async (state = {}, options, before = () => {}) => {
   await freshPage(options);
+  await before();
   const hero = { ...newHero('Syl', state.race ?? 0, state.job ?? 0, SEED), ...state };
   const s = realm.stats(hero);
   hero.hp = state.hp ?? s.health;
@@ -155,15 +183,17 @@ const beside = (test, world, gap = 1.5) => {
 // Every open window has to stay on the screen, without sideways scrolling.
 const fits = async (name) => {
   const faults = await page.evaluate(() => {
-    const r = document.querySelector('#panel').getBoundingClientRect(),
-      c = document.querySelector('#content');
-    return [
-      r.left < 0 && 'left',
-      r.top < 0 && 'top',
-      r.right > innerWidth + 1 && 'right',
-      r.bottom > innerHeight + 1 && 'bottom',
-      c.scrollWidth > c.clientWidth + 1 && 'scrolls sideways',
-    ].filter(Boolean);
+    return [...document.querySelectorAll('#desk .window, #panel[open]')].flatMap((w) => {
+      const r = w.getBoundingClientRect(),
+        c = w.querySelector('.content');
+      return [
+        r.left < 0 && 'left',
+        r.top < 0 && 'top',
+        r.right > innerWidth + 1 && 'right',
+        r.bottom > innerHeight + 1 && 'bottom',
+        c.scrollWidth > c.clientWidth + 1 && 'scrolls sideways',
+      ].filter(Boolean);
+    });
   });
   const { width, height } = page.viewportSize();
   assert.deepEqual(faults, [], name + ' at ' + width + 'x' + height);
@@ -234,6 +264,61 @@ const sections = {
     await page.click('#random');
     assert.match(await page.inputValue('#name'), /^\p{L}{2,16}$/u);
     console.log('Character creation passed');
+
+    // Man or woman. Each race was painted as one of the two, and the other is drawn from the model.
+    await freshPage();
+    const chosen = () => page.locator('#sexes button[aria-pressed=true]').textContent();
+    const drawn = (sel) => page.waitForSelector(sel + '[style*="data:image"]');
+    assert.equal(await chosen(), 'Man');
+    await page.getByText('Wood Elf', { exact: true }).click();
+    assert.equal(await chosen(), 'Woman', 'A race begins as the person in its painting');
+    await page.getByText('Human', { exact: true }).click();
+    assert.equal(await chosen(), 'Man');
+    assert.equal(await page.locator('#figure.drawn, .portrait.drawn').count(), 0);
+    await page.locator('#classes button').last().focus();
+    await key('Tab');
+    await key('Tab');
+    await key('Enter');
+    assert.equal(await chosen(), 'Woman', 'The choice is not next for the keyboard');
+    await page.waitForSelector('#figure.drawn');
+    for (const n of [1, 3, 4]) await drawn('#races button:nth-child(' + n + ') .portrait');
+    assert.equal(await page.locator('#races .portrait.drawn').count(), 3, 'The elf is painted as a woman');
+    await page.waitForTimeout(300);
+    const solid = await page.evaluate(() => {
+      const c = document.querySelector('#figure canvas');
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      return data.filter((x, i) => i % 4 === 3 && x > 200).length / (c.width * c.height);
+    });
+    assert(solid > 0.08 && solid < 0.6, 'Nobody stands on the stage: ' + solid);
+    await shot('woman');
+    // The choice stays from race to race, and is remembered in the world, in the save and in the list.
+    await page.getByText('Orc', { exact: true }).click();
+    assert.equal(await chosen(), 'Woman');
+    await page.getByText('Human', { exact: true }).click();
+    await page.fill('#name', 'Maren');
+    await page.click('#enter');
+    await page.waitForSelector('#play:not([hidden])');
+    await drawn('#portrait');
+    assert.equal((await saved()).woman, true);
+    await key('Escape');
+    await click('Return to Main Menu');
+    await drawn('#heroes .portrait');
+    await page.waitForSelector('#figure.drawn');
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.click('#create');
+      for (const b of await page.locator('#sexes button').all()) {
+        const r = await b.boundingBox();
+        assert(r.x >= 0 && r.x + r.width <= size.width && r.y + r.height <= size.height && r.height >= 30);
+        await b.click();
+      }
+      await page.click('#roster');
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    console.log('Man or woman, on the stage, in the world and in the list, passed');
   },
 
   async chat() {
@@ -250,7 +335,13 @@ const sections = {
     await says('.tip', 'Health Potion');
     await page.mouse.move(640, 300);
     assert.equal(await page.locator('.tip').count(), 0);
-    await page.waitForFunction(() => meters.length === 2 && meters.every((m) => m.peak > 0.001));
+    await page
+      .waitForFunction(() => meters.length === 3 && meters.every((m) => m.peak > 0.001))
+      .catch(async (e) => {
+        // Say which of music, effects and surroundings was silent, and whether the sound card was awake at all.
+        const heard = await page.evaluate(() => meters.map((m) => [m.peak, m.bus.context.state, m.bus.context.currentTime]));
+        throw new Error('Silent: ' + JSON.stringify(heard) + ' ' + e.message);
+      });
     await send('help');
     assert.match(await page.textContent('#stream'), /roll/);
     await send('w Mara hello');
@@ -277,7 +368,7 @@ const sections = {
     await says('#tracker', 'has work for you');
     await key('f');
     await click('Accept Quest');
-    if (await page.locator('#panel').isVisible()) await close();
+    await closeAll();
     await says('#tracker', '0/3');
     await key('l');
     await title('Quests');
@@ -313,7 +404,14 @@ const sections = {
     assert.equal(after.version, 2);
     assert.equal(after.bag.length, hero.bag.length + 1);
     assert(after.coin > hero.coin);
-    if (await page.locator('#panel').isVisible()) await close();
+    await closeAll();
+    // What was earned stands in the chat by its name, and a click opens its card.
+    const link = page.locator('#stream .link').last();
+    assert.equal(await link.textContent(), '[' + gift + ']');
+    await link.click();
+    assert((await page.textContent('.tip')).includes(gift));
+    await key('Escape');
+    await closeAll();
     await page.waitForSelector('.fanfare.quest');
     await key('b');
     await title('Bag');
@@ -337,20 +435,25 @@ const sections = {
     for (const [name, k] of Object.entries(keys)) {
       await key(k);
       await title(name);
-      await key(k === 'Escape' ? 'Escape' : k);
-      await page.waitForSelector('#panel', { state: 'hidden' });
+      assert.equal(await opened(), 1, name);
+      await key(k);
+      assert.equal(await opened(), 0, 'The key of ' + name + ' closes it again');
     }
     await key('c');
     await title('Character');
-    await page.locator('#content').getByText('Bag', { exact: true }).click();
+    await key('b');
     await title('Bag');
-    await page.locator('#content .grid .slot').first().click();
+    assert.equal(await opened(), 2, 'The bag and the character lie side by side');
+    await win('Bag').locator('.grid .slot').first().click();
     assert.equal((await saved()).worn[0].s, 0, 'Clicking a helmet should wear it');
+    // The open doll wears it as well, within a second.
+    await win('Character').locator('.slot:not(.bare)').nth(1).waitFor({ timeout: 1000 });
+    await closeAll();
     await key('n');
     await title('Talents');
     await page.locator('.talent.open').first().click();
     assert.equal(Object.values((await saved()).talents)[0], 1);
-    await page.getByRole('button', { name: /Forget all talents/ }).click();
+    await page.getByRole('button', { name: /Forget all/ }).click();
     assert.deepEqual((await saved()).talents, {});
     await key('j');
     await title('Crafting');
@@ -362,19 +465,26 @@ const sections = {
     assert.equal(made.bag.length, bag + 1);
     assert.equal(made.tally.crafted, 1);
     assert.equal(made.skill.smithing, 1);
-    await close();
+    await closeAll();
     console.log('Window keys, equipment, talents and crafting passed');
 
-    await key('Escape');
+    const settings = async (page) => {
+      await key('Escape');
+      await click('Settings');
+      await title('Settings');
+      await tab(page);
+    };
+    await settings('Screen');
     await click('Night');
     assert.equal(await page.evaluate(() => localStorage.getItem('embervale.time')), 'night');
-    await click('Resume');
+    await close();
     await page.waitForSelector('#clock.night', { state: 'attached' });
     await page.waitForTimeout(2500);
     await shot('moonrise');
-    await key('Escape');
+    await settings('Screen');
     await click('Day');
-    for (const name of ['Music', 'Effects']) {
+    await tab('Sound');
+    for (const name of ['Music', 'Effects', 'Ambience']) {
       await page.getByRole('slider', { name }).press('Home');
       assert.equal(await page.evaluate((k) => localStorage.getItem('embervale.volume.' + k), name), '0');
     }
@@ -389,13 +499,23 @@ const sections = {
     let now = await saved();
     assert.equal(now.potions, made.potions + 1);
     assert.equal(now.coin, made.coin - 5);
-    await page.getByRole('tab', { name: 'Sell' }).click();
-    await page.locator('#content .grid .slot').first().click();
+    // The bag opened beside the shop, and a click in it sells.
+    await title('Bag');
+    const first = win('Bag').locator('.grid .slot').first(),
+      piece = await first.getAttribute('aria-label');
+    await first.click();
     assert.equal((await saved()).bag.length, made.bag.length - 1);
-    await page.locator('.supplies .slot').first().click();
-    assert((await saved()).coin > now.coin);
-    await close();
-    console.log('Buying and selling passed');
+    const purse = (await saved()).coin;
+    assert(purse > now.coin);
+    await tab('Buy back');
+    await page.locator('.ware').first().click();
+    now = await saved();
+    assert.equal(now.bag.length, made.bag.length);
+    assert(now.coin < purse);
+    // The same thing comes back, within a second.
+    await win('Bag').getByRole('button', { name: piece, exact: true }).first().waitFor({ timeout: 1000 });
+    await closeAll();
+    console.log('Buying, selling and buying back passed');
 
     for (const [width, height] of [
       [1280, 800],
@@ -432,11 +552,15 @@ const sections = {
       return page.evaluate(() => textures());
     };
     await enter('Myra');
-    await key('f');
+    // The world of a new hero is his own. A flower may grow nearer to him than Mara stands.
+    for (let i = 0; i < 6 && !(await button('Accept Quest').isVisible()); i++) {
+      await key('f');
+      await page.waitForTimeout(900);
+    }
     await click('Accept Quest');
-    if (await page.locator('#panel').isVisible()) await close();
+    await closeAll();
     await key('Escape');
-    for (const link of ['#creator nav a', '#content a'])
+    for (const link of ['#creator nav a', '#panel a'])
       assert.equal(await page.locator(link).evaluate((a) => a.href), projects);
     const data = await exported();
     assert.equal(data.name, 'Myra');
@@ -475,7 +599,7 @@ const sections = {
     await click('Return to Main Menu');
     await title('Game menu');
     assert(await page.locator('#play').isVisible());
-    assert.match(await page.textContent('#content'), /Storage unavailable/);
+    assert.match(await page.textContent('#panel .content'), /Storage unavailable/);
     // Make a real in-memory change with writes disabled, then try an import.
     await close();
     await key('h');
@@ -486,7 +610,7 @@ const sections = {
     await key('Escape');
     await importHero(incoming);
     await title('Game menu');
-    assert.match(await page.textContent('#content'), /Export your save/);
+    assert.match(await page.textContent('#panel .content'), /Export your save/);
     const rescued = await exported();
     assert.equal(rescued.name, 'Myra');
     assert.equal(rescued.z, 2);
@@ -512,7 +636,7 @@ const sections = {
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
     await click('Return to Main Menu');
     await title('Game menu');
-    assert.match(await page.textContent('#content'), /another tab/);
+    assert.match(await page.textContent('#panel .content'), /another tab/);
     assert((await readHeroes(newer))[0].riding);
     await page.close();
     assert((await readHeroes(newer))[0].riding);
@@ -524,9 +648,23 @@ const sections = {
     await title('Import failed');
     await close();
     assert.equal(await page.evaluate(() => localStorage.length), 0);
+    await page.setInputFiles('#file', file({ ...newHero('Elder', 0, 0, 5), woman: 'yes' }));
+    await title('Import failed');
+    await close();
     // A hero from the first release: four gear slots, eighteen quests, items as plain numbers.
     const old = newHero('Elder', 1, 1, 5);
-    for (const k of ['talents', 'mats', 'goods', 'skill', 'tally', 'feats', 'rested', 'seen', 'hour'])
+    for (const k of [
+      'talents',
+      'mats',
+      'goods',
+      'skill',
+      'tally',
+      'feats',
+      'rested',
+      'seen',
+      'hour',
+      'woman',
+    ])
       delete old[k];
     Object.assign(old, { version: 1, level: 5, worn: [0, 5, null, null], bag: [2, 7] });
     old.quests = [-2, 1, ...Array(16).fill(-1)];
@@ -534,6 +672,7 @@ const sections = {
     await page.waitForSelector('#play:not([hidden])');
     const elder = await saved();
     assert.equal(elder.version, 2);
+    assert.equal(elder.woman, true, 'An elf from before the choice was a woman, and stays one');
     assert.equal(elder.worn.length, 10);
     assert.equal(elder.worn[4].l, 5);
     assert.equal(elder.quests[0], -2);
@@ -590,7 +729,16 @@ const sections = {
     }
     const fisherman = await saved();
     assert.equal(fisherman.fish, 2);
+    await key('f');
+    await says('#desk .content', 'This pond can take you to 25.');
+    await says('#desk .content', 'Sell 2 silverfin · 2c');
     console.log('Fishing lessons and two timed catches passed');
+    // From the middle of the town the one key for everything picks no fight beyond the walls.
+    await begin({ job: 1, level: 3, x: -4, z: -8 });
+    assert.doesNotMatch(await page.textContent('#interact'), /Attack/);
+    await key('f');
+    await says('#notice', 'There is nothing here to use.');
+    assert.equal(await page.locator('#target:visible').count(), 0);
 
     // Look for a realm where the spirit has no neighbours to interrupt the meeting.
     let seed = SEED,
@@ -608,12 +756,12 @@ const sections = {
     await says('#notice', 'joins you');
     await key('p');
     await title('Pets');
-    await page.locator('#content .row').last().getByText('Train', { exact: true }).click();
+    await win('Pets').locator('.row').last().getByText('Train', { exact: true }).click();
     await shot('pets');
     const trained = await saved();
     assert.equal(trained.pets[spirit.pet], 2);
     assert.equal(trained.pet, spirit.pet);
-    await page.locator('#content .row.chosen').getByText('Dismiss', { exact: true }).click();
+    await win('Pets').locator('.row.chosen').getByText('Dismiss', { exact: true }).click();
     assert.equal((await saved()).pet, -1);
     await close();
     await page.waitForFunction(() => !document.querySelector('.member'));
@@ -624,11 +772,34 @@ const sections = {
     await page.waitForSelector('#play.ghost', { timeout: 20000 });
     await says('#tracker', 'Find your body');
     await page.click('#interact');
-    await says('#interact', 'Revive', 25000);
+    // The way leads past the shrine of the angel. Only close to the body does the button bring it back to life.
+    await page.waitForFunction(
+      () =>
+        parseInt(document.querySelector('#guidance').textContent.split('·')[1]) <= 20 &&
+        document.querySelector('#interact').textContent.startsWith('Revive'),
+      null,
+      { timeout: 30000 },
+    );
     await page.click('#interact');
     await page.waitForSelector('#play:not(.ghost)');
     assert.equal((await saved()).corpse, null);
-    console.log('Death and recovery passed');
+    // The other way: a bargain with the angel, who names her price before anybody agrees.
+    const shrine = world.entities.find((e) => e.kind === 'shrine' && e.zone === 0);
+    await begin({ level: 8, x: shrine.x, z: shrine.z + 2, corpse: { x: shrine.x, z: shrine.z - 60 } });
+    await says('#interact', 'Speak with the angel');
+    await key('f');
+    await says('#desk .content', 'Return to life here?');
+    assert.match(await page.textContent('#desk .content'), /15%[^]*ten minutes/);
+    await option('Look for my body');
+    assert.equal(await opened(), 0);
+    assert.notEqual((await saved()).corpse, null, 'Nobody agreed to anything yet');
+    await key('f');
+    await option('Return to life');
+    await page.waitForSelector('#play:not(.ghost)');
+    assert.equal(await page.locator('#debuffs [aria-label=Weariness]').count(), 1);
+    const back = await saved();
+    assert(back.weary > 590 && back.worn[4].d === 15, 'The price was not paid');
+    console.log('Death, the walk to the body and the bargain with the angel passed');
   },
 
   async dungeon() {
@@ -638,10 +809,10 @@ const sections = {
     await begin({ level: 9, ...door });
     await key('f');
     await title('Dungeon');
-    assert.match(await page.textContent('#content'), /You are alone/);
+    assert.match(await page.textContent('#desk .content'), /You are alone/);
     await shot('dungeon-door');
     await click('Assemble party');
-    await says('#content', 'party of five');
+    await says('#desk .content', 'party of five');
     await click('Enter');
     await says('#region', name);
     assert.equal(await page.locator('.member').count(), 4);
@@ -674,15 +845,15 @@ const sections = {
     await key('Enter');
     assert.match(await page.textContent('#stream'), /Nearby/);
     await page.tap('#interact');
-    await page.tap('#content .primary');
-    if (await page.locator('#panel').isVisible()) await page.tap('#close');
+    await page.tap('#desk .primary');
+    while (await opened()) await page.locator('#desk .window .shut').tap();
     await page.tap('#mapButton');
     await page.waitForSelector('#atlas');
-    await page.tap('#close');
+    await page.tap('#desk .shut');
     await page.tap('#more');
     await page.tap('#tools [aria-label=Bag]');
     await title('Bag');
-    await page.tap('#close');
+    await page.tap('#desk .shut');
     const session = await page.context().newCDPSession(page);
     const point = (type, x, y) =>
       session.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y }] : [] });
@@ -700,7 +871,10 @@ const sections = {
     await says('#guidance', 'Riding');
     await page.setViewportSize({ width: 844, height: 390 });
     await shot('landscape');
-    await page.tap('#pause');
+    // The small screen has no button of its own for the menu. It lies in the drawer with the other doors.
+    assert(await page.locator('#pause').isHidden());
+    await page.tap('#more');
+    await page.tap('#tools [aria-label="Game menu"]');
     await title('Game menu');
     const moved = await exported();
     assert(moved.x > 1 && moved.riding && moved.job === 1 && moved.quests[0] === 0);
@@ -726,6 +900,31 @@ const sections = {
 };
 
 (async () => {
+  const tools = {
+    begin,
+    freshPage,
+    part,
+    key,
+    click,
+    tab,
+    win,
+    title,
+    opened,
+    close,
+    closeAll,
+    fits,
+    says,
+    send,
+    saved,
+    beside,
+    shot,
+    SEED,
+  };
+  Object.assign(
+    sections,
+    require('./_check_screen.cjs')(tools, () => ({ page, realm, newHero })),
+    require('./_check_crowd.cjs')(tools, () => ({ page })),
+  );
   if (process.argv.includes('--list')) return console.log(Object.keys(sections).join('\n'));
   const wanted = Object.keys(sections).filter((name) => process.argv.includes('--' + name));
   const asked = process.argv.slice(2).filter((x) => x !== '--offline');

@@ -1,0 +1,800 @@
+/* Touch and small screens: the bars move under the thumbs, and one window at a time fills the page.
+   Everything has a place of its own. Held upright, from the bottom: the pad under the right thumb, orders for a pet,
+   what can be done here, the chat to the left of those, the bar of a cast, messages, and what was found. */
+@media (pointer: coarse), (max-width: 840px) {
+  #play {
+    --key: 46px;
+    /* The width of the page in the pixels of the screen, which may be drawn larger or smaller (desk.js). */
+    --wide: calc(100vw / var(--size, 1) / var(--fit, 1));
+    /* How far the pad reaches up from the lower edge, and how far the last message stands above that edge. */
+    --pad: calc(max(12px, env(safe-area-inset-bottom)) + var(--key) * 3 + 8px);
+    --told: calc(max(12px, env(safe-area-inset-bottom)) + 302px);
+  }
+  #play:has(#petbar:not([hidden])) {
+    --orders: 46px;
+  }
+  #play > :is(#stick, #jump, #more) {
+    display: grid;
+    place-items: center;
+  }
+  #stick,
+  #jump {
+    border: 2px solid #ffdfaaa8;
+    border-radius: 50%;
+    background: radial-gradient(#1a1c4a80, #0a0a2090);
+    box-shadow:
+      0 0 0 1px #150a0a,
+      inset 0 0 18px #000a;
+    touch-action: none;
+  }
+  #stick {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 26px);
+    width: 104px;
+    height: 104px;
+  }
+  #stick i {
+    width: 44%;
+    height: 44%;
+    background: radial-gradient(circle at 40% 30%, #ffe2a0, #b9782c 55%, #5a3010);
+    border: 2px solid #ffe0a0;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  /* The five by three pad sits under the right thumb. Its last two places are jump and the window drawer. */
+  #dock {
+    left: auto;
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: none;
+    padding: 0;
+    border: 0;
+    border-image: none;
+    background: none;
+    box-shadow: none;
+    width: calc(var(--key) * 5 + 16px);
+    display: block;
+  }
+  #experience {
+    position: fixed;
+    inset: auto 0 0;
+    height: 7px;
+    border: 0;
+    border-image: none;
+    border-radius: 0;
+  }
+  #actions {
+    display: grid;
+    grid-template-columns: repeat(5, var(--key));
+    gap: 4px;
+  }
+  .spells,
+  .kit {
+    display: contents;
+  }
+  #actions kbd {
+    display: none;
+  }
+  #jump,
+  #more {
+    width: var(--key);
+    height: var(--key);
+    bottom: max(12px, env(safe-area-inset-bottom));
+    font-size: 22px;
+  }
+  #jump {
+    right: calc(max(6px, env(safe-area-inset-right)) + var(--key) + 4px);
+    color: #ffe9b0;
+  }
+  #more {
+    right: max(6px, env(safe-area-inset-right));
+  }
+  #tools {
+    display: none;
+    position: fixed;
+    right: max(6px, env(safe-area-inset-right));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--key) * 3 + 18px);
+    grid-template-columns: repeat(5, 58px);
+    gap: 8px 6px;
+    padding: 10px;
+    z-index: 9;
+    border: 7px solid transparent;
+    border-image: var(--frame) 44 / 26px;
+    background: var(--hide) center / 240px padding-box;
+    box-shadow: 0 8px 30px #000c;
+  }
+  #tools.open {
+    display: grid;
+  }
+  #tools button {
+    height: 58px;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+  #tools .art {
+    height: 40px;
+    width: 40px;
+    margin: 0 auto;
+    background-size: 100%;
+    box-shadow: 0 0 0 1px #c4924a;
+  }
+  #tools span {
+    display: block;
+    margin-top: 3px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  #unit,
+  #target {
+    height: 58px;
+  }
+  #unit {
+    left: max(8px, env(safe-area-inset-left));
+    top: max(10px, env(safe-area-inset-top));
+    width: 178px;
+  }
+  #portrait {
+    width: 58px;
+    height: 58px;
+  }
+  #portrait::after,
+  #targetFace::after {
+    inset: -7px;
+  }
+  #info {
+    top: 2px;
+    left: 38px;
+    padding: 2px 4px 3px 28px;
+  }
+  #info b,
+  .plaque b {
+    font-size: 12px;
+    line-height: 14px;
+  }
+  .bar {
+    font-size: 10px;
+    line-height: 12px;
+  }
+  #level,
+  #targetLevel {
+    width: 25px;
+    height: 25px;
+    font-size: 11px;
+    border-width: 2px;
+  }
+  #target {
+    left: max(8px, env(safe-area-inset-left));
+    top: calc(max(10px, env(safe-area-inset-top)) + 72px);
+    width: 178px;
+  }
+  .plaque {
+    top: 0;
+    right: 38px;
+    padding: 2px 28px 3px 5px;
+    height: 58px;
+  }
+  .plaque .power {
+    line-height: 8px;
+    font-size: 8px;
+  }
+  #target.boss {
+    width: 178px;
+  }
+  #target.long .plaque b {
+    font-size: 11px;
+  }
+  #target.folded .plaque b {
+    line-height: 13px;
+  }
+  .plaque small {
+    line-height: 12px;
+    font-size: 10px;
+    height: 12px;
+  }
+  #targetFace {
+    width: 54px;
+    height: 54px;
+  }
+  .wings {
+    right: -33px;
+    top: -25px;
+    width: 120px;
+    height: 120px;
+  }
+  #targetAuras {
+    top: 64px;
+  }
+  #targetCast {
+    top: 97px;
+    width: 140px;
+  }
+  #targetAuras:empty + #targetCast {
+    top: 64px;
+  }
+  #targetOf {
+    left: calc(100% + 10px);
+    top: 8px;
+    width: 76px;
+  }
+  #targetOf .face {
+    width: 26px;
+    height: 26px;
+  }
+  #targetOf b {
+    font-size: 10px;
+  }
+  #party {
+    left: max(8px, env(safe-area-inset-left));
+    top: calc(max(10px, env(safe-area-inset-top)) + 184px);
+    gap: 8px;
+  }
+  .member {
+    width: 118px;
+    min-height: 40px;
+  }
+  .member .face {
+    width: 36px;
+    height: 36px;
+  }
+  .member b {
+    font-size: 11px;
+    max-width: 66px;
+  }
+  .woes {
+    left: 40px;
+    top: calc(100% - 3px);
+    z-index: 2;
+  }
+  .woes .aura {
+    width: 14px;
+    height: 14px;
+  }
+  /* Praise stands below the target, messages just above the chat. */
+  #news {
+    top: calc(max(10px, env(safe-area-inset-top)) + 198px);
+    bottom: var(--told);
+    width: calc(var(--wide) - 24px);
+  }
+  #news > * {
+    flex: none;
+  }
+  #news #notice {
+    order: 3;
+    margin-top: auto;
+    padding: 6px 14px;
+  }
+  #notice p:nth-last-child(n + 3) {
+    display: none;
+  }
+  #loot {
+    z-index: 10;
+  }
+  /* The frames of a party keep the left side for themselves. */
+  #play:has(.member) #news {
+    left: calc(max(8px, env(safe-area-inset-left)) + 126px);
+    transform: none;
+    width: calc(var(--wide) - 134px - env(safe-area-inset-left));
+  }
+  #play:has(.member) #notice {
+    font-size: 14px;
+  }
+  #boss {
+    width: 300px;
+  }
+  #auras {
+    top: max(10px, env(safe-area-inset-top));
+    right: calc(max(8px, env(safe-area-inset-right)) + 118px);
+    gap: 14px;
+  }
+  .aura {
+    width: 24px;
+    height: 24px;
+  }
+  #buffs,
+  #debuffs {
+    min-height: 0;
+    width: 62px;
+    gap: 14px 6px;
+  }
+  .aura em {
+    font-size: 9px;
+    margin-top: 0;
+  }
+  #surroundings {
+    width: 96px;
+    height: 96px;
+    right: max(14px, env(safe-area-inset-right));
+    top: calc(max(8px, env(safe-area-inset-top)) + 26px);
+  }
+  #mapButton::before {
+    inset: -6px;
+  }
+  #region {
+    font-size: 10px;
+    padding: 1px 4px 2px;
+    top: -26px;
+    left: auto;
+    right: -8px;
+    transform: none;
+  }
+  /* A touch on the map opens the large one, so its own button can go. The others stand in a row below. */
+  #mapOpen {
+    display: none;
+  }
+  .stud {
+    width: 36px;
+    height: 36px;
+  }
+  /* The game menu waits in the drawer with all the others. */
+  #pause {
+    display: none;
+  }
+  :is(#mapTrack, #mapOut, #mapIn) {
+    right: auto;
+    top: 118px;
+  }
+  #mapTrack {
+    left: -20px;
+  }
+  #mapOut {
+    left: 24px;
+  }
+  #mapIn {
+    left: 68px;
+  }
+  #tracks {
+    right: 0;
+    top: 154px;
+  }
+  #tracks button {
+    min-height: 40px;
+  }
+  #clock {
+    font-size: 10px;
+    bottom: -16px;
+  }
+  #tracker {
+    top: calc(max(8px, env(safe-area-inset-top)) + 184px);
+    right: max(4px, env(safe-area-inset-right));
+    width: 148px;
+  }
+  #tracker .log {
+    min-height: 40px;
+  }
+  #tracker .goal {
+    min-height: 42px;
+  }
+  .goal b {
+    font-size: 12px;
+  }
+  .goal small {
+    font-size: 11px;
+  }
+  .goal:nth-of-type(n + 5),
+  #tracker .goal ~ .log {
+    display: none;
+  }
+  #chat {
+    left: 8px;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 166px);
+    width: min(var(--wide) * 0.5, 260px);
+    font-size: 12px;
+    line-height: 1.3;
+    padding: 4px 6px;
+  }
+  #chat :is(#stream, #battle) {
+    height: 48px;
+  }
+  /* Both pages of the chat are there as soon as somebody touches it. */
+  #pages {
+    display: none;
+  }
+  #chat:focus-within #pages {
+    display: flex;
+  }
+  #pages button {
+    min-height: 40px;
+    min-width: 90px;
+    font-size: 14px;
+  }
+  #speech {
+    font-size: 16px;
+    min-height: 32px;
+  }
+  #speech::placeholder {
+    font-size: 12px;
+  }
+  #chat:focus-within {
+    z-index: 10;
+    bottom: 10px;
+    width: min(var(--wide) - 16px, 450px);
+    background: #0d1026f5;
+  }
+  #chat:focus-within :is(#stream, #battle) {
+    height: 30vh;
+  }
+  #context {
+    left: auto;
+    right: max(6px, env(safe-area-inset-right));
+    transform: none;
+    align-items: flex-end;
+    bottom: calc(var(--pad) + 12px + var(--orders, 0px));
+  }
+  #interact {
+    max-width: calc(var(--wide) * 0.46);
+    min-height: 44px;
+    white-space: normal;
+    padding: 5px 10px;
+    font-size: 13px;
+  }
+  #casting {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 268px);
+    width: 210px;
+  }
+  #toasts {
+    right: 6px;
+    bottom: calc(var(--told) + 74px);
+    gap: 5px;
+  }
+  .toast:nth-last-child(n + 3),
+  #news:has(.fanfare) ~ #toasts .toast:nth-last-child(n + 2) {
+    display: none;
+  }
+  .toast {
+    max-width: 246px;
+    padding: 3px 9px 3px 3px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  .toast span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .toast b {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toast .art {
+    width: 36px;
+    height: 36px;
+    flex: none;
+  }
+  #banner {
+    margin-top: 14px;
+  }
+  #banner:has(.fanfare:not(.zone)) {
+    margin-top: 66px;
+  }
+  /* There is only room for one thing at a time beside a celebration. */
+  #news:has(.fanfare, #boss:not([hidden])) ~ #tracker {
+    visibility: hidden;
+  }
+  .fanfare::before {
+    width: 84px;
+    height: 92px;
+  }
+  /* A medal is enough of a jewel here. */
+  .fanfare:has(.medal)::before {
+    display: none;
+  }
+  #banner:has(.fanfare .medal) {
+    margin-top: 0;
+  }
+  #play:has(.member) .fanfare {
+    max-width: 100%;
+    padding-inline: 12px;
+  }
+  #play:has(.member) .fanfare strong {
+    font-size: 21px;
+  }
+  .fanfare.boss::before {
+    width: 104px;
+    height: 104px;
+    bottom: calc(100% - 16px);
+  }
+  #tags > div {
+    font-size: 12px;
+  }
+  #tags strong {
+    font-size: 32px;
+  }
+  #notice {
+    font-size: 15px;
+    padding: 6px 26px;
+  }
+  #petbar {
+    position: fixed;
+    left: auto;
+    right: max(6px, env(safe-area-inset-right));
+    bottom: calc(var(--pad) + 5px);
+  }
+  #petbar button {
+    width: 40px;
+    height: 40px;
+  }
+  #petbar kbd {
+    display: none;
+  }
+  .small {
+    min-height: 40px;
+  }
+  .shut {
+    right: -8px;
+    top: -14px;
+    width: 40px;
+    height: 40px;
+  }
+  .window > h2 {
+    font-size: 16px;
+    padding: 5px 16px 6px;
+    max-width: calc(100% - 76px);
+  }
+  .content,
+  dialog .content {
+    --side: 12px;
+    padding: 24px var(--side) 14px;
+  }
+  .questlist button,
+  .segmented button,
+  .binding button {
+    min-height: 40px;
+  }
+  .tabs button {
+    min-height: 40px;
+    font-size: 12px;
+    padding: 6px 2px;
+  }
+  .card {
+    width: 214px;
+  }
+}
+/* One window at a time, as large as the page allows. The world waits behind it. */
+@media (max-width: 840px), (max-height: 540px) {
+  #desk {
+    z-index: 12;
+  }
+  #desk[data-count]:not([data-count='0']) {
+    pointer-events: auto;
+    background: #05051299;
+  }
+  #desk > .window,
+  #desk > [data-side] {
+    left: 50% !important;
+    right: auto !important;
+    top: 32px;
+    bottom: auto;
+    transform: translateX(-50%);
+    width: min(96vw, 560px);
+    max-height: calc(100dvh / var(--size, 1) - 42px);
+  }
+}
+/* On a tall screen the map is drawn as high as fits and slides sideways under the finger. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .spread {
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  .spread #atlas {
+    width: auto;
+    height: min(56vh, 520px);
+  }
+}
+/* Between the quests and the buttons of a short phone there is room for one find. */
+@media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {
+  .toast:nth-last-child(n + 2) {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .book,
+  .help {
+    grid-template-columns: 1fr;
+  }
+  .window .book.parchment {
+    padding: 14px 20px 18px;
+  }
+  .keys {
+    columns: 1;
+  }
+  .binding {
+    grid-template-columns: 1fr 90px 90px;
+  }
+  .trees {
+    gap: 4px;
+  }
+  .tree {
+    padding: 0 2px 10px;
+    border-width: 3px;
+  }
+  .window .tree h3 {
+    margin: 0 -2px 12px;
+    padding: 6px 4px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .tree h3 .art {
+    display: none;
+  }
+  .node {
+    font-size: 11px;
+    text-align: center;
+  }
+  .node > span {
+    min-height: 26px;
+  }
+  .cardsrow {
+    flex-wrap: wrap;
+  }
+  .comrade {
+    flex: 1 0 28%;
+  }
+  .flights button {
+    padding: 3px 5px;
+  }
+  .flights b {
+    font-size: 10px;
+  }
+  .flights small {
+    font-size: 9px;
+  }
+  .pay {
+    grid-template-columns: 1fr;
+  }
+  .vista strong {
+    font-size: 24px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) and (pointer: coarse),
+  (max-height: 540px) and (max-width: 900px) and (orientation: landscape) {
+  /* Held sideways the pad has the right corner. Orders, and what can be done here, stand beside it. */
+  #play {
+    --key: 44px;
+    --told: 152px;
+    --beside: calc(max(6px, env(safe-area-inset-right)) + var(--key) * 5 + 26px);
+  }
+  #target {
+    top: max(10px, env(safe-area-inset-top));
+    left: calc(max(8px, env(safe-area-inset-left)) + 192px);
+  }
+  #party {
+    top: calc(max(10px, env(safe-area-inset-top)) + 72px);
+    grid-template-columns: auto auto;
+  }
+  #chat {
+    left: calc(max(10px, env(safe-area-inset-left)) + 122px);
+    bottom: 16px;
+    width: min(var(--wide) * 0.29, 250px);
+  }
+  #stick {
+    bottom: 22px;
+  }
+  #tracker {
+    top: max(8px, env(safe-area-inset-top));
+    right: calc(max(8px, env(safe-area-inset-right)) + 164px);
+    width: 160px;
+  }
+  .goal:nth-of-type(n + 4) {
+    display: none;
+  }
+  #auras {
+    top: calc(max(10px, env(safe-area-inset-top)) + 158px);
+    right: 14px;
+  }
+  #buffs,
+  #debuffs {
+    width: auto;
+  }
+  #petbar {
+    right: var(--beside);
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  #news,
+  #play:has(.member) #news {
+    top: 92px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(var(--wide) * 0.4);
+  }
+  /* Below the quests, one at a time. */
+  #toasts {
+    right: calc(max(8px, env(safe-area-inset-right)) + 164px);
+    bottom: 210px;
+  }
+  .toast:nth-last-child(n + 2) {
+    display: none;
+  }
+  /* There the quests have made room. */
+  #news:has(.fanfare) ~ #toasts {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+  /* Praise has to be brief: its medal stands beside the words. */
+  .fanfare,
+  #play:has(.member) .fanfare {
+    max-width: 100%;
+    padding: 9px 16px 11px;
+  }
+  #banner:has(.fanfare) {
+    margin-top: 0;
+  }
+  #banner:has(.fanfare:not(.zone, .place, .boss, :has(.medal))) {
+    margin-top: 48px;
+  }
+  .fanfare::before {
+    width: 62px;
+    height: 68px;
+  }
+  #play .fanfare:has(.medal) {
+    padding-left: 74px;
+  }
+  .fanfare .medal {
+    position: absolute;
+    left: 14px;
+    top: calc(50% - 23px);
+  }
+  .fanfare strong,
+  #play:has(.member) .fanfare strong {
+    font-size: 22px;
+  }
+  .fanfare p {
+    font-size: 13px;
+  }
+  #desk > [data-kind~='bag'] {
+    width: 430px;
+  }
+  /* The map of the flights takes the height there is, and the rest stands beside it. */
+  #desk > [data-kind~='flight'] {
+    width: min(96vw, 800px);
+  }
+  [data-kind~='flight'] .content {
+    display: grid;
+    grid-template: auto 1fr auto / auto 1fr;
+    column-gap: 16px;
+  }
+  [data-kind~='flight'] .service {
+    grid-area: 1 / 1 / 4 / 2;
+  }
+  [data-kind~='flight'] .content > :is(header, .options) {
+    grid-column: 2;
+  }
+  .flights .atlas {
+    width: auto;
+    height: calc(100dvh / var(--size, 1) - 114px);
+  }
+  .vista {
+    height: 118px;
+    padding: 8px;
+  }
+  .vista strong {
+    font-size: 24px;
+  }
+  #boss {
+    width: 280px;
+  }
+  #context {
+    right: var(--beside);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--orders, 0px));
+    display: none;
+  }
+  #context:has(#interact:not([hidden])),
+  #context:has(#guidance:not(:empty)) {
+    display: flex;
+  }
+  #interact {
+    max-width: 130px;
+  }
+  #casting {
+    bottom: 118px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #play *,
+  .toast {
+    animation: none !important;
+    transition: none !important;
+  }
+}

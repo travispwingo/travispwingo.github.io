@@ -15,8 +15,11 @@ export function studio() {
     camera = new T.PerspectiveCamera(26, 1, 0.1, 80),
     faces = new Map(),
     queue = [];
+  // The hero of the character window is kept, with the way he faces, for the next time it is drawn.
   let busy = false,
-    doll;
+    doll,
+    dressed,
+    turn = 0.35;
   const key = new T.DirectionalLight(0xffe2b0, 3.4),
     rim = new T.DirectionalLight(0x7fa8ff, 3.2);
   key.position.set(-2.4, 3.4, 4);
@@ -63,7 +66,8 @@ export function studio() {
     setStage(FACE, FACE);
     const body = build();
     // The hero in the character window steps aside while someone else sits for a portrait.
-    if (doll) doll.visible = false;
+    const other = doll?.parent;
+    doll?.removeFromParent();
     scene.add(body);
     animate(body, 0.4, false);
     body.updateMatrixWorld(true);
@@ -78,8 +82,17 @@ export function studio() {
     c.fillRect(0, 0, FACE, FACE);
     c.drawImage(renderer.domElement, 0, 0, FACE, FACE);
     body.removeFromParent();
-    if (doll) doll.visible = true;
-    done(canvas.toDataURL('image/webp', 0.9));
+    if (other) scene.add(doll);
+    // Packed in the background, because it takes longer than the painting.
+    canvas.toBlob(
+      (blob) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result);
+        reader.readAsDataURL(blob);
+      },
+      'image/webp',
+      0.9,
+    );
   }
   // Paint one face at a time between frames, so meeting a crowd never stalls the world.
   function work() {
@@ -91,35 +104,43 @@ export function studio() {
       work();
     }, 60);
   }
-  function face(id, job) {
+  // With `peek` a face is only looked up. Whoever is asked for again is wanted now and sits next.
+  function face(id, job, peek) {
+    if (peek) return faces.get(id);
     if (!faces.has(id)) {
       faces.set(id, '');
-      queue.push({ ...job, done: (url) => faces.set(id, url) });
+      queue.push({ ...job, id, done: (url) => faces.set(id, url) });
       if (!busy) work();
+    } else if (!faces.get(id)) {
+      const at = queue.findIndex((x) => x.id === id);
+      if (at > 0) queue.unshift(...queue.splice(at, 1));
     }
     return faces.get(id);
   }
-  const creature = (key) => {
+  const creature = (key, peek) => {
     const s = species[key];
     if (s.model === 'person')
-      return face('look' + key, {
-        build: () => person(s.race, s.job, [1, 1, null, null], false, s.look, s.woman),
-        mood: 'dark',
-      });
-    return face('beast' + key, { build: () => animal(s.model, s.tint), mood: 'dark' });
+      return face(
+        'look' + key,
+        { build: () => person(s.race, s.job, [1, 1, null, null], false, s.look, s.woman), mood: 'dark' },
+        peek,
+      );
+    return face('beast' + key, { build: () => animal(s.model, s.tint), mood: 'dark' }, peek);
   };
   return {
     creature,
     beast: (name) => face('pet' + name, { build: () => animal(name) }),
     // A picture for anyone who can be selected or spoken to. Empty until it has been painted.
-    portrait(e) {
-      if (e.species) return creature(e.species);
+    portrait(e, peek) {
+      if (e.species) return creature(e.species, peek);
       if (e.race === undefined) return '';
       // A villager's trade is also a costume, exactly as it is outside.
       const role = e.kind === 'npc' ? e.role : '';
-      return face(['folk', e.race, e.job, e.woman, role, JSON.stringify(e.worn)].join(), {
-        build: () => person(e.race, e.job, e.worn, false, role, e.woman),
-      });
+      return face(
+        ['folk', e.race, e.job, e.woman, role, JSON.stringify(e.worn)].join(),
+        { build: () => person(e.race, e.job, e.worn, false, role, e.woman) },
+        peek,
+      );
     },
     // Fill an element with a portrait as soon as there is one.
     hang(el, get) {
@@ -130,11 +151,11 @@ export function studio() {
           if (el.isConnected) this.hang(el, get);
         }, 80);
     },
-    // The hero on a turntable. Returns a function that ends the show.
-    present(canvas, p) {
-      let worn,
-        frame,
-        turn = 0.35,
+    // The hero on a turntable. The menu shows small and tall people equally large, as its paintings do. Returns a
+    // function that ends the show.
+    present(canvas, p, menu = false) {
+      let frame,
+        last = 0,
         grip = null;
       const c = canvas.getContext('2d'),
         start = performance.now();
@@ -150,19 +171,23 @@ export function studio() {
       canvas.onpointerup = canvas.onpointercancel = () => (grip = null);
       function draw(now) {
         frame = requestAnimationFrame(draw);
-        const t = (now - start) / 1000;
-        if (worn !== JSON.stringify(p.worn)) {
-          worn = JSON.stringify(p.worn);
+        // Thirty pictures a second are enough for someone who only breathes, and leave time for the world.
+        if (now - last < 30) return;
+        last = now;
+        const t = (now - start) / 1000,
+          worn = JSON.stringify([p.worn, p.race, p.job, p.woman]);
+        if (dressed !== worn) {
           doll?.removeFromParent();
           doll = person(p.race, p.job, p.worn, false, '', p.woman);
-          scene.add(doll);
+          dressed = worn;
         }
+        if (!doll.parent) scene.add(doll);
         setStage(canvas.width, canvas.height);
         doll.rotation.y = turn;
         doll.position.y = 0.01 * Math.sin(t * 3);
         animate(doll, t, false);
         const tall = buildOf(p.race, doll.userData.woman).crown + 0.16;
-        camera.position.set(0, tall * 0.6, 7.4);
+        camera.position.set(0, tall * 0.6, menu ? tall * 3 : 7.4);
         camera.lookAt(0, tall * 0.47, 0);
         renderer.render(scene, camera);
         c.clearRect(0, 0, canvas.width, canvas.height);
@@ -172,7 +197,6 @@ export function studio() {
       return () => {
         cancelAnimationFrame(frame);
         doll?.removeFromParent();
-        doll = null;
       };
     },
     dispose() {

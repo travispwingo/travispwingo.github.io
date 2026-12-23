@@ -1,18 +1,38 @@
 import { crawlers } from './crawlers.js';
+import { scorpids } from './scorpids.js';
 import { canines } from './canines.js';
+import { dire } from './dire.js';
 import { wildlings } from './wildlings.js';
 import { steeds } from './steeds.js';
 import { flyers } from './skywing.js';
-import { titans } from './titans.js';
+import { fowl } from './fowl.js';
+import { critters } from './critters.js';
+import { frogs } from './frogs.js';
+import { boars } from './boars.js';
+import { snapjaws } from './snapjaws.js';
+import { swarm } from './swarm.js';
+import { brutes } from './brutes.js';
+import { hulks } from './hulks.js';
+import { shades } from './shades.js';
 import { dragon } from './wyrm.js';
 
 // Every creature that is drawn as a beast, by the name realm.js and bestiary.js know it by.
 export const beasts = {
   ...canines,
+  ...dire,
   ...wildlings,
   ...steeds,
   ...flyers,
+  ...fowl,
+  ...critters,
+  ...frogs,
+  ...boars,
+  ...snapjaws,
+  ...swarm,
   ...crawlers,
-  ...titans,
+  ...scorpids,
+  ...brutes,
+  ...hulks,
+  ...shades,
   Dragon: dragon,
 };

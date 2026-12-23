@@ -20,13 +20,14 @@ function collect(name) {
   return key;
 }
 const entry = collect('main.js');
-const css = text('style.css').replace(
-  /url\(['"]?(art\/[^'")]+)['"]?\)/g,
-  (_, name) => 'url(' + data(extname(name) === '.woff2' ? 'font/woff2' : 'image/webp', file(name)) + ')',
-);
+const css = (sheet) =>
+  text(sheet).replace(
+    /url\(['"]?(art\/[^'")]+)['"]?\)/g,
+    (_, name) => 'url(' + data(extname(name) === '.woff2' ? 'font/woff2' : 'image/webp', file(name)) + ')',
+  );
 const html = text('index.html')
   .replace(/src="\.\/(art\/\w+\.webp)"/g, (_, name) => 'src="' + data('image/webp', file(name)) + '"')
-  .replace(/<link rel="stylesheet".*?>/, () => '<style>' + css + '</style>')
+  .replace(/<link rel="stylesheet" href="\.\/([\w-]+\.css)">/g, (_, sheet) => '<style>' + css(sheet) + '</style>')
   .replace(/<link rel="modulepreload".*?>/, '')
   .replace('./crest.svg', data('image/svg+xml', file('crest.svg')))
   .replaceAll('../projects/', 'https://traviswingo.com/projects/')
@@ -43,6 +44,7 @@ const html = text('index.html')
     '</body>',
     () => '<!--\n' + text('lib/LICENSE.txt') + '\n' + text('art/Cinzel-LICENSE.txt') + '\n-->\n</body>',
   );
+if (/<link rel="stylesheet"/.test(html)) throw Error('A style sheet was left outside the packed page.');
 writeFileSync(out, html);
 console.log(
   out,

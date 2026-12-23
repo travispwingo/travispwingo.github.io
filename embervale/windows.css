@@ -1,0 +1,669 @@
+/* Windows, and those a hero carries with him; pages.css has the others. Most lie docked over the living world on
+   #desk; the game menu is a dialog. */
+#desk {
+  --fit: 1;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+#play > #desk {
+  position: absolute;
+}
+/* Dark hide inside a jewelled gold moulding, with the title on a plaque across the top edge. */
+.window {
+  padding: 0;
+  width: 418px;
+  color: #eee4ca;
+  overflow: visible;
+  border: 11px solid transparent;
+  border-radius: 8px;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 0, #6b7ad047, transparent) padding-box,
+    linear-gradient(#0c0e2430, #070716b0) padding-box,
+    var(--hide, linear-gradient(#232a47, #141a30)) center / 320px padding-box,
+    var(--bronze) border-box;
+  border-image: var(--frame) 44 / 38px;
+  box-shadow:
+    inset 0 0 60px #02030fd0,
+    0 10px 34px #000a;
+  outline: none;
+}
+#desk > .window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  top: 120px;
+  /* Down to the bars, or over them on a screen that is not tall enough for both. */
+  --tall: calc(100dvh / var(--size, 1));
+  --most: max(var(--tall) - 268px, min(536px, var(--tall) - 132px));
+  max-height: var(--most);
+}
+#desk > [data-side='right'] {
+  top: auto;
+  bottom: 122px;
+  max-height: calc(100dvh / var(--size, 1) - 262px);
+}
+#desk > [data-side='middle'] {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 44px;
+  max-height: calc(100dvh / var(--size, 1) - 60px);
+}
+.window:focus-visible > h2 {
+  filter: brightness(1.25) drop-shadow(0 0 7px #ffc23a);
+}
+dialog.window {
+  zoom: var(--size, 1);
+  width: min(440px, 94vw);
+  max-height: calc((91dvh - 34px) / var(--size, 1));
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  margin-top: max(8dvh, 34px);
+}
+dialog::backdrop {
+  background: radial-gradient(#0a0a2060, #04040eb0);
+}
+.content {
+  --side: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 26px var(--side) 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #b98a48 #0c0f20;
+}
+dialog .content {
+  padding: 30px 22px 20px;
+}
+/* The last row, where things are decided, stays in view while the page above it scrolls. As long as there is more
+   to read (desk.js says so), the page fades out above that row, or at the lower edge where there is none. */
+#desk .content > :is(.pair, .foot, .parting) {
+  position: sticky;
+  bottom: -14px;
+  z-index: 1;
+  margin: 12px calc(-1 * var(--side)) -14px;
+  padding: 0 var(--side) 14px;
+}
+#desk .content > .parting {
+  margin-top: 5px;
+}
+#desk > [data-more] .content > :is(.pair, .foot, .parting) {
+  background: linear-gradient(#14173a, #0a0b1e);
+}
+#desk > [data-more] .content > :is(.pair, .foot, .parting)::before,
+#desk > [data-more]:not(:has(.content > :is(.pair, .foot, .parting)))::after {
+  content: '▾';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 40px;
+  font: 24px/46px Georgia;
+  text-align: center;
+  color: #ffd98c;
+  text-shadow:
+    0 0 3px #000,
+    0 0 6px #000;
+  background: linear-gradient(#14173a00, #14173a);
+  pointer-events: none;
+}
+#desk > [data-more]:not(:has(.content > :is(.pair, .foot, .parting)))::after {
+  bottom: 0;
+}
+.shut {
+  position: absolute;
+  right: -13px;
+  top: -15px;
+  font-size: 22px;
+  color: #ffe2a0;
+  width: 36px;
+  height: 36px;
+  line-height: 1;
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 40% 25%, #cf4a34, #5a1218 75%) padding-box,
+    var(--bronze) border-box;
+  box-shadow:
+    0 0 0 1px #1d0c08,
+    0 3px 9px #000b;
+  z-index: 2;
+}
+.window > h2 {
+  position: absolute;
+  top: -31px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 70px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  line-height: 1.2;
+  color: var(--gold);
+  padding: 6px 26px 7px;
+  text-shadow:
+    0 2px 2px #040610,
+    0 0 10px #c56a175c;
+  border: 7px solid transparent;
+  background:
+    linear-gradient(#3a55c84a, #0b0d2ab0) padding-box,
+    var(--hide, linear-gradient(#2a3563, #141a38)) center / 200px padding-box;
+  border-image: var(--plate, linear-gradient(#d9a550, #7d4a1c)) 27 / 21px;
+  z-index: 1;
+}
+.window h3 {
+  color: #ffd88a;
+  font-size: 16px;
+  margin: 14px 0 8px;
+}
+.window h3 small {
+  margin-left: 10px;
+  font: 12px Georgia;
+  color: #b3b6cc;
+}
+.window h4 {
+  margin: 10px 0 5px;
+  font: 700 14px var(--type);
+  color: #e5bd78;
+}
+.window p {
+  line-height: 1.45;
+  margin: 6px 0 12px;
+}
+.window button.metal:hover:not(:disabled) {
+  border-color: #f3ce79;
+  background: linear-gradient(#5b4672, #2b2150);
+}
+.metal[aria-pressed='true'] {
+  color: #fff;
+  box-shadow:
+    0 0 0 1px #ffe89a,
+    0 0 11px 2px #ffc23a;
+}
+.content > button:not(.option) {
+  width: 100%;
+  margin: 5px 0;
+  flex: none;
+}
+.content > a {
+  display: block;
+  text-align: center;
+  padding: 12px;
+  color: #eec687;
+}
+.pair {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+.pair button {
+  flex: 1;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 7px 4px;
+  border-bottom: 1px solid #d9a5502e;
+}
+.row > .art,
+.row > .face {
+  width: 42px;
+  height: 42px;
+  flex: none;
+}
+.row span:not(.coins, .meter) {
+  flex: 1;
+  min-width: 0;
+}
+.row small {
+  display: block;
+  color: #b3b6cc;
+  margin-top: 3px;
+}
+.row.chosen {
+  background: linear-gradient(90deg, #e9a93c2e, transparent);
+}
+.note {
+  color: #c3bfd4;
+  text-align: center;
+  margin: 8px 0;
+}
+.window .note {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 2px solid #c08a42;
+}
+.tabs button {
+  flex: 1;
+  min-height: 34px;
+  padding: 5px 8px;
+  font: 700 13px var(--type);
+  color: #bfae92;
+  border: 1px solid #7a5a34;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: linear-gradient(#20244a, #111329);
+}
+.tabs button[aria-selected='true'] {
+  color: #ffe6a4;
+  border-color: #e9b45c;
+  background: linear-gradient(#5a3f9c, #241a4e);
+  box-shadow: inset 0 1px #ffffff40;
+}
+/* Tabs that hang from the lower edge, as on a book. */
+.tabs.below {
+  margin: 12px 0 0;
+  border-top: 2px solid #c08a42;
+  border-bottom: 0;
+}
+.tabs.below button {
+  border: 1px solid #7a5a34;
+  border-top: 0;
+  border-radius: 0 0 7px 7px;
+}
+.tabs.below button[aria-selected='true'] {
+  border-color: #e9b45c;
+}
+.slot {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid var(--q, #8f8f95);
+  border-radius: 4px;
+  background: #0a0a18;
+  box-shadow:
+    0 0 0 1px #07050c,
+    inset 0 0 6px #000;
+}
+button.slot:hover {
+  box-shadow:
+    0 0 0 1px #07050c,
+    0 0 11px var(--q, #ffd98c);
+}
+.slot em,
+.slot > kbd {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font: bold 13px Georgia;
+  color: #fff;
+  text-shadow:
+    1px 1px 1px #000,
+    -1px -1px 1px #000,
+    0 0 4px #000;
+}
+.slot u {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  font-size: 11px;
+  text-decoration: none;
+  color: #7dff5a;
+  text-shadow:
+    0 0 3px #000,
+    0 1px 2px #000;
+}
+.slot.void {
+  border-color: #3a3a5c;
+  background:
+    radial-gradient(#15173200, #05060f),
+    var(--hide) center / 160px;
+}
+.slot.wrong .art,
+.slot.broken .art {
+  box-shadow: inset 0 0 0 40px #a010106e;
+}
+.slot.bare .art {
+  filter: grayscale(0.8) brightness(0.5) contrast(0.85);
+}
+.slot.carried {
+  opacity: 0.4;
+}
+.lifted {
+  position: fixed;
+  z-index: 61;
+  left: -20px;
+  top: -20px;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px #ffe08a,
+    0 6px 16px #000c;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  padding: 7px;
+  border-radius: 5px;
+  background: #05061180;
+  box-shadow: inset 0 0 14px #000c;
+}
+.foot {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.foot .coins {
+  flex: 1;
+  text-align: right;
+  font-size: 15px;
+}
+
+/* ——— Bag ——— */
+#desk > [data-kind~='bag'] {
+  width: 372px;
+}
+[data-kind~='bag'] .content {
+  --side: 12px;
+  padding-top: 24px;
+}
+[data-kind~='bag'] h3 {
+  margin: 10px 2px 6px;
+  font-size: 14px;
+}
+.splitter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 9px;
+  padding: 7px;
+  border: 1px solid #c4924a;
+  border-radius: 5px;
+  background: linear-gradient(#2c2f62, #14162e);
+}
+.splitter .art {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.splitter b {
+  min-width: 20px;
+  text-align: center;
+  color: #ffe6a4;
+}
+.splitter input[type='range'] {
+  flex: 1;
+  min-width: 40px;
+  width: 40px;
+}
+
+/* ——— Character ——— */
+.window .title {
+  margin: -4px 0 7px;
+  text-align: center;
+  color: #e8dcc0;
+  font-size: 13px;
+}
+.doll {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  gap: 8px;
+}
+.side {
+  display: grid;
+  align-content: space-between;
+}
+.stage {
+  position: relative;
+  height: 250px;
+  overflow: hidden;
+  border: 6px solid transparent;
+  border-image: var(--plate) 27 / 18px;
+  background:
+    radial-gradient(ellipse 55% 9% at 50% 91%, #000b, transparent) padding-box,
+    linear-gradient(#0a083000 55%, #06051a70 84%, #06051ac0) padding-box,
+    url(art/vale.webp) 50% 100% / auto 126% padding-box;
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: grab;
+  touch-action: none;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 9px;
+}
+.stats dl {
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid #8a673a;
+  border-radius: 4px;
+  background: linear-gradient(#23264cb0, #0c0d22c0);
+}
+.stats dl > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+.stats dt {
+  color: #ffd88a;
+}
+.stats dd {
+  margin: 0;
+  font-weight: bold;
+  color: #fff;
+}
+.feats {
+  max-height: 380px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b98a48 #0c0f20;
+}
+.undone {
+  opacity: 0.5;
+}
+.undone .art {
+  filter: grayscale(1);
+}
+
+/* ——— Spells: ink on parchment ——— */
+#desk > [data-kind~='spells'] {
+  width: 540px;
+}
+.book {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+}
+.window .book.parchment {
+  padding: 14px 30px 18px;
+}
+.book > h3 {
+  grid-column: 1/-1;
+  text-align: center;
+  border-bottom: 1px solid #8a5a2c70;
+}
+.book article {
+  display: flex;
+  gap: 10px;
+}
+.book .slot {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.book .slot > kbd {
+  bottom: auto;
+  top: 1px;
+  font-size: 11px;
+}
+.book article > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.window .book h4 {
+  clear: none;
+  margin: 0 0 1px;
+  border: 0;
+  font-size: 14px;
+  color: #5a1a10;
+}
+.book small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 9px;
+  color: #6a4a34;
+  font-size: 11px;
+}
+.book p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.book .unknown {
+  opacity: 0.55;
+}
+.unknown .art {
+  filter: grayscale(0.6) brightness(0.75);
+}
+
+/* ——— Talents ——— */
+#desk > [data-kind~='talents'] {
+  width: 640px;
+}
+.trees {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+.tree {
+  position: relative;
+  padding: 0 8px 12px;
+  overflow: hidden;
+  border: 5px solid transparent;
+  border-image: var(--edge) 9 / 6px;
+  background:
+    linear-gradient(#0a0a2210, #06061650) padding-box,
+    radial-gradient(ellipse at 50% 26%, var(--glow), transparent 78%) padding-box,
+    linear-gradient(#0a0a22a0, #06061690) padding-box,
+    var(--stone) center / 230px padding-box;
+}
+/* The emblem of the tree, painted large and faint on the stone behind it. */
+.tree::before {
+  content: '';
+  position: absolute;
+  inset: 46px -34px auto;
+  aspect-ratio: 1;
+  background: var(--emblem) center / cover;
+  mix-blend-mode: screen;
+  opacity: 0.34;
+  mask: radial-gradient(closest-side, #000 40%, transparent);
+}
+[data-tree='0'] {
+  --glow: #b0402ab0;
+}
+[data-tree='1'] {
+  --glow: #3a62c8b0;
+}
+[data-tree='2'] {
+  --glow: #3a9a5aa0;
+}
+.window .tree h3 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 -8px 15px;
+  padding: 7px 10px;
+  text-shadow: var(--shadow);
+  background: linear-gradient(#0a0a22d0, #0a0a2290);
+  border-bottom: 1px solid #c4924a90;
+}
+.tree h3 .art {
+  width: 26px;
+  height: 26px;
+  box-shadow: 0 0 0 1px #c4924a;
+}
+.tree h3 b {
+  margin-left: auto;
+  min-width: 24px;
+  text-align: center;
+  color: #fff;
+  border: 1px solid #c4924a;
+  border-radius: 8px;
+  background: #0b0a1c;
+}
+.node {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  margin-bottom: 21px;
+  text-shadow: var(--shadow);
+  font-size: 13px;
+  color: #a9a6b8;
+}
+.node.reached {
+  color: #fff2d0;
+}
+.node:last-child {
+  margin-bottom: 0;
+}
+/* Rows are joined by an arrow, which turns to gold once the way is open. */
+.node + .node::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 1px);
+  width: 16px;
+  height: 18px;
+  background: linear-gradient(90deg, #4a4658, #8a8698 45%, #4a4658);
+  clip-path: polygon(34% 0, 66% 0, 66% 45%, 100% 45%, 50% 100%, 0 45%, 34% 45%);
+}
+.node.reached::before {
+  background: linear-gradient(90deg, #a4661c, #ffe79a 45%, #a4661c) !important;
+}
+.talent {
+  width: 46px;
+  height: 46px;
+}
+.talent.open {
+  --q: #56e04a;
+  box-shadow: 0 0 13px #56e04a90;
+}
+.talent.some {
+  --q: #56a04a;
+}
+.talent.full {
+  --q: #ffd048;
+  box-shadow: 0 0 11px #ffc23a80;
+}
+.talent.sealed .art {
+  filter: grayscale(0.7) brightness(0.62);
+}
+.talent em {
+  right: -9px;
+  bottom: -7px;
+  padding: 1px 5px;
+  font-size: 12px;
+  border: 1px solid #c4924a;
+  border-radius: 8px;
+  background: #0b0a1c;
+}
+.free {
+  flex: 1;
+}
+.free.some {
+  color: #7de35a;
+  font-weight: bold;
+}

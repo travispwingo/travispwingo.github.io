@@ -3,6 +3,7 @@ import { Sculpt, species, ball, limb, ramp } from './sculpt.js';
 import { pelt } from './pelt.js';
 import { mood, turn, shift, chain, legs, bump } from './gait.js';
 import { near, dyes, ivory } from './details.js';
+import { footing } from './ground.js';
 
 // The winter dragon. A quadruped with a serpent's neck and a second pair of limbs for the wings.
 const spine = [
@@ -447,7 +448,15 @@ export const dragon = species(
     const feel = mood(group),
       step = legs(rig, { beats: [0, 0.5, 0.72, 0.22], reach: 0.4, fold: 0.6 });
     const neck = chain(rig, 'neck'),
-      tails = chain(rig, 'tail');
+      tails = chain(rig, 'tail'),
+      soil = footing(rig),
+      limbs = ['L', 'R'].flatMap((side) =>
+        [
+          ['arm', 'fore', 'paw'],
+          ['hip', 'shin', 'hock'],
+          ['wing1', 'wing2', 'wing3'],
+        ].map((limb) => limb.map((name) => rig[name + side])),
+      );
     let last,
       busy = 9,
       rest = 0,
@@ -586,6 +595,9 @@ export const dragon = species(
       if (fall) {
         rig.root.rotation.z += 0.6 * fall;
         rig.root.position.y += (0.56 - rig.root.position.y) * fall;
+        // Legs, wings and tail come to rest on the snow instead of in it.
+        soil.place(rig.root);
+        for (const limb of [...limbs, tails]) soil.lay(limb, 0, 1.1 * fall);
       }
     };
   },

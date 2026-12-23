@@ -1,6 +1,6 @@
 import * as T from './lib/three.module.min.js';
 import { canvasOf } from './gallery.js';
-import { blend, emptyMood, interiors } from './climate.js';
+import { blend, breathe, emptyMood, interiors, overcast } from './climate.js';
 import { setVitals } from './grade.js';
 import { random, zones } from './realm.js';
 
@@ -212,8 +212,8 @@ export function regionWeight(region, x, z, radius) {
 
 export const skyBlendRadius = 42;
 // The parts of a mood that the sky shader reads directly.
-const dyes = ['cool', 'warm', 'zenith', 'ember', 'fog', 'aurora'];
-const strengths = ['remap', 'gain', 'haze', 'clouds', 'stars', 'curtains'];
+const dyes = ['cool', 'warm', 'zenith', 'ember', 'fog', 'aurora', 'azure', 'veil', 'cloud', 'under', 'pall'];
+const strengths = ['noon', 'remap', 'gain', 'haze', 'clouds', 'stars', 'curtains', 'cover'];
 const degree = Math.PI / 180;
 // Degrees right of north and above the horizon, as a direction.
 const bearing = (out, azimuth, height) =>
@@ -225,21 +225,39 @@ const bearing = (out, azimuth, height) =>
 const moon = { azimuth: -8, height: 44 };
 // A place over the camera's left shoulder.
 const behind = (out, player, yaw, reach, height) =>
-  out.set(player.x - Math.sin(yaw + 0.55) * reach, player.y + height, player.z + Math.cos(yaw + 0.55) * reach);
+  out.set(
+    player.x - Math.sin(yaw + 0.55) * reach,
+    player.y + height,
+    player.z + Math.cos(yaw + 0.55) * reach,
+  );
 const step = (n, size) => Math.round(n / size) * size;
-// The sun climbs from behind the painted castle and comes to rest in the painted sunset.
-function sunPath(hour) {
-  const u = (hour - 5.6) / 13.7;
-  return {
-    azimuth: T.MathUtils.lerp(-17.9, 20.3, T.MathUtils.clamp(u, 0, 1)),
-    height: 52 * Math.sign(Math.sin(Math.PI * u)) * Math.abs(Math.sin(Math.PI * u)) ** 1.25,
-  };
+// In the evening the sun sinks along a fixed line into the painted sunset, a little right of north.
+const dusk = 17.2;
+function sinking(out, hour) {
+  const u = (hour - 5.6) / 13.7,
+    height = Math.sin(Math.PI * u);
+  return bearing(
+    out,
+    T.MathUtils.lerp(-17.9, 20.3, T.MathUtils.clamp(u, 0, 1)),
+    52 * Math.sign(height) * Math.abs(height) ** 1.25,
+  );
+}
+// Before that it crosses the whole sky on one great circle: up in the south soon after six, high in the east
+// at noon and on over the hero's shoulder, so that shadows turn from morning to evening.
+const handing = sinking(new T.Vector3(), dusk),
+  noonday = bearing(new T.Vector3(), 104, 67),
+  axle = new T.Vector3().crossVectors(handing, noonday).normalize(),
+  hourly = handing.angleTo(noonday) / (dusk - 12.3);
+function sunward(out, hour) {
+  if (hour >= dusk || hour < 3) return sinking(out, hour);
+  return out.copy(handing).applyAxisAngle(axle, (dusk - hour) * hourly);
 }
 
 function weatherwatch(scene, { sky, sun, hemi, fill, lantern }) {
   const u = sky.material.uniforms,
     weights = new Float32Array(zones.length),
     outside = emptyMood(),
+    disc = new T.Vector3(),
     toLight = new T.Vector3(),
     across = new T.Vector3(),
     above = new T.Vector3(),
@@ -247,6 +265,7 @@ function weatherwatch(scene, { sky, sun, hemi, fill, lantern }) {
     focus = new T.Vector3(),
     texel = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x;
   let shownHour,
+    last = 0,
     land = null;
   // The panorama turns into the next one over a few seconds, once the hero is truly in another land.
   function turnPanorama(time) {
@@ -269,27 +288,36 @@ function weatherwatch(scene, { sky, sun, hemi, fill, lantern }) {
     shownHour = Math.abs(gap) < 0.05 ? p.hour : (shownHour + gap * 0.045 + 24) % 24;
     const hour = shownHour;
     for (const region of zones) weights[region.id] = regionWeight(region, player.x, player.z, skyBlendRadius);
+    if (cave) weights.fill(0);
+    breathe(game, weights, T.MathUtils.clamp(time - last, 0, 0.5));
+    last = time;
     let night = 1;
     if (!cave) {
       night = blend(outside, weights, hour).night;
+      overcast(outside, night);
       turnPanorama(time);
     }
     const mood = cave || outside;
 
-    const disc = sunPath(hour),
-      moonlit = hour < 5.1 || hour > 19.8;
+    sunward(disc, hour);
+    const moonlit = hour < 5.1 || hour > 19.8,
+      height = Math.asin(disc.y) / degree;
     u.clock.value = time;
     u.night.value = night;
     u.altitude.value = game.altitude || 0;
     u.indoors.value = Number(!!cave);
-    bearing(u.sunward.value, disc.azimuth, disc.height);
+    u.sunward.value.copy(disc);
     for (const key of dyes) u[key].value.copy(mood[key]);
     for (const key of strengths) u[key].value = mood[key];
     u.sunTint.value.copy(mood.sun);
 
     // Lift the key above the rooftops, then turn it in steps too small to notice. The light is at its
     // faintest when it changes hands between the sun and the moon.
-    const key = cave ? { azimuth: -24, height: 66 } : moonlit ? moon : disc;
+    const key = cave
+      ? { azimuth: -24, height: 66 }
+      : moonlit
+        ? moon
+        : { azimuth: Math.atan2(disc.x, -disc.z) / degree, height };
     bearing(toLight, step(key.azimuth, 0.1), step(Math.max(33, key.height), 0.1));
     const change = Math.min(Math.abs(hour - 5.1), Math.abs(hour - 19.8));
     const handover = cave ? 1 : 0.3 + 0.7 * T.MathUtils.smoothstep(change, 0, 0.9);
@@ -322,10 +350,11 @@ function weatherwatch(scene, { sky, sun, hemi, fill, lantern }) {
     const { look } = scene.userData;
     for (const key of ['shade', 'dye']) look[key].copy(mood[key]);
     look.rein = mood.rein;
+    look.noon = mood.noon;
     const rays = scene.userData.sunlight;
-    bearing(rays.direction, disc.azimuth, disc.height);
+    rays.direction.copy(disc);
     rays.color.copy(mood.sun);
-    rays.strength = cave ? 0 : mood.haze * (1 - night) * T.MathUtils.smoothstep(disc.height, -3, 3);
+    rays.strength = cave ? 0 : mood.haze * (1 - night) * T.MathUtils.smoothstep(height, -3, 3);
     setVitals({ health: p.corpse ? 1 : p.hp / game.maxOf(p), ghost: !!p.corpse, time });
   };
 }
@@ -337,9 +366,9 @@ const skyVertex = `
 const skyFragment = `
   varying vec3 ray;
   uniform sampler2D dusk,moonrise,mist;
-  uniform float turning,night,clock,altitude,indoors,remap,gain,haze,clouds,stars,curtains;
+  uniform float turning,night,clock,altitude,indoors,noon,remap,gain,haze,clouds,stars,curtains,cover;
   uniform vec3 oldLand[8],newLand[8],midnight[8];
-  uniform vec3 cool,warm,zenith,ember,fog,sunTint,aurora,sunward;
+  uniform vec3 cool,warm,zenith,ember,fog,sunTint,aurora,sunward,azure,veil,cloud,under,pall;
   vec3 brush(sampler2D canvas,float s,vec3 strip,float v,vec2 dx,vec2 dy){
     return textureGrad(canvas,vec2(strip.y+(s-strip.x)*strip.z,v),dx,dy).rgb;
   }
@@ -365,6 +394,22 @@ const skyFragment = `
     vec3 dye=mix(cool*1.5,warm*1.12,heat);
     return mix(c,dye*(value*.94+.02)+.12*c,remap)*gain;
   }
+  // The same brushwork under a high sun. Warm strokes are cloud, and turn white over blue. Low down their
+  // warmth is only the glow of evening, so there it fades into haze. The land below keeps its paint without
+  // the sunset.
+  vec3 daylit(vec3 c,float rise){
+    c=sqrt(c);
+    float value=dot(c,vec3(.3,.52,.18));
+    float heat=smoothstep(-.36,.12,(c.r-c.b)/(c.r+c.b+.03));
+    float low=1.-smoothstep(2.,9.5,rise);
+    float billow=heat*(1.-low*(1.-.55*smoothstep(.62,.86,value)));
+    vec3 open=mix(sqrt(veil),sqrt(azure),smoothstep(-2.,13.,rise))*(.82+.3*value);
+    vec3 day=mix(open,mix(sqrt(under),sqrt(cloud),smoothstep(.42,.8,value)),billow);
+    vec3 earth=vec3(c.r*.8+.02,c.g+.03,c.b*.94+.02);
+    earth=mix(earth,value*vec3(.8,.98,1.06),min(1.,.35+.84*max(0.,c.r-c.b)));
+    day=clamp(mix(earth,day,smoothstep(.2,2.6,rise)),0.,1.);
+    return day*day;
+  }
   void main(){
     if(indoors>.5){gl_FragColor=vec4(fog*.7,1.);return;}
     // Look down into a second layer of valleys from the flight route.
@@ -375,7 +420,7 @@ const skyFragment = `
     vec2 dx=vec2(dFdx(around),dFdx(rise)),dy=vec2(dFdy(around),dFdy(rise));
     dx.x-=round(dx.x);
     dy.x-=round(dy.x);
-    vec4 vapour=texture2D(mist,vec2(around*3.+clock*.0011,rise*.021));
+    vec4 vapour=textureGrad(mist,vec2(around*3.+clock*.0011,rise*.021),dx*vec2(3.,.021),dy*vec2(3.,.021));
     // The painted clouds breathe very slightly.
     float churn=(vapour.r-.5)*smoothstep(8.,20.,rise);
     float wander=.05*(vapour.g-.5)+.02*sin(rise*.35);
@@ -398,13 +443,26 @@ const skyFragment = `
       dark=mix(dark,vec3(.006,.018,.1),smoothstep(17.,25.,rise));
       col=mix(col,dark,night);
     }
-    col=regrade(clamp(col,0.,1.));
+    vec3 paint=clamp(col,0.,1.);
+    col=regrade(paint);
     // By day the sky deepens towards the zenith, and burns low down on the side where the sun will set.
     float sunset=.45+.55*max(0.,cos(around*6.2831853-.35));
     vec3 deep=mix(vec3(1.),zenith,smoothstep(3.,17.,rise));
     vec3 flare=ember*sunset*smoothstep(12.,3.,rise);
     col=mix(1.-(1.-col*deep)*(1.-flare),col,night);
     col=mix(col,zenith*zenith*.42,.7*smoothstep(15.,28.,rise)*(1.-night));
+    if(noon>0.){
+      vec3 bright=daylit(paint,rise);
+      // The painting ends some 24 degrees up. Above it the open sky goes on, with only the drifting cloud.
+      bright=mix(bright,mix(azure,veil,.08)*mix(.86,.56,smoothstep(20.,70.,rise)),smoothstep(14.,23.5,rise));
+      col=mix(col,bright,noon);
+    }
+    // Bad weather draws a ragged grey lid over the painting and leaves only the shapes of its clouds.
+    if(cover>0.){
+      float heap=mix(dot(sqrt(paint),vec3(.3,.52,.18)),.55,smoothstep(14.,23.5,rise))+.9*(vapour.r-.5);
+      vec3 lid=pall*mix(.5,1.12,smoothstep(.2,.9,heap));
+      col=mix(col,mix(lid,pall,smoothstep(12.,0.,rise)*.6),cover);
+    }
     col=mix(col,fog,.5*smoothstep(3.5,0.,rise));
 
     // A high thin layer of cloud drifts over the painting on its own plane.
@@ -412,9 +470,13 @@ const skyFragment = `
     vec2 a=texture2D(mist,plane*.055+vec2(clock*.0013,clock*.0006)).rg;
     vec2 b=texture2D(mist,plane*.14-vec2(clock*.0009,0.)).rg;
     float wisp=smoothstep(.47,.72,a.r*.72+b.r*.3)*smoothstep(5.,18.,rise);
-    vec3 lit=mix(cool*.5,warm,clamp(.2+a.g*.7,0.,1.))*mix(.8,.2,night);
+    vec3 lit=mix(
+      mix(cool*.5,under,noon),
+      mix(warm,cloud,noon),
+      clamp(.2+a.g*.7,0.,1.)
+    )*mix(.8+.2*noon,.2,night);
     float towards=max(0.,dot(d,sunward));
-    col=mix(col,lit*(1.+.5*pow(towards,6.)),wisp*clouds*.5);
+    col=mix(col,lit*(1.+.5*pow(towards,6.)),wisp*clouds*mix(.5,1.5,noon)*(1.-cover));
 
     float high=smoothstep(9.,24.,rise);
     float star=texture2D(mist,plane*.9).b;
@@ -443,7 +505,7 @@ const skyFragment = `
     col=min(col,vec3(.965));
     // Undo the finishing curve, so the brushwork reaches the screen as it was painted.
     col=-log(1.-col)/1.25;
-    float disc=(1.-smoothstep(1.45,1.7,off))*below*day;
+    float disc=(1.-smoothstep(1.45,1.7,off))*below*day*(1.-smoothstep(.1,.7,cover));
     col=mix(col,vec3(5.4,4.6,3.2)*mix(vec3(1.),sunTint,.6),disc);
     col=mix(col,fog,smoothstep(1.5,-5.,rise));
     gl_FragColor=vec4(col,1.);
@@ -456,7 +518,7 @@ export function atmosphere(scene) {
   // The finishing pass reads this to cast shafts when the sun is in view.
   scene.userData.sunlight = { direction: new T.Vector3(0, 1, 0), color: new T.Color(), strength: 0 };
   // It also holds back the colour this land is steeped in, and mixes another into the darks.
-  scene.userData.look = { shade: new T.Color(), dye: new T.Color(), rein: 0 };
+  scene.userData.look = { shade: new T.Color(), dye: new T.Color(), rein: 0, noon: 0 };
   const uniforms = { dusk: { value: maps[0] }, moonrise: { value: maps[1] }, mist: { value: maps[2] } };
   for (const key of ['night', 'clock', 'altitude', 'indoors', ...strengths]) uniforms[key] = { value: 0 };
   for (const key of [...dyes, 'sunTint']) uniforms[key] = { value: new T.Color() };

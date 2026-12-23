@@ -1,22 +1,33 @@
-import { combat, impactProgress } from './effects.js';
+import { combat } from './effects.js';
 import { finishingPass } from './grade.js';
-import { prewarm } from './prewarm.js';
+import { prewarm, compiled, coats, skins } from './prewarm.js';
 import { campsite } from './camp.js';
 import { halls } from './halls.js';
 import { weather } from './weather.js';
 import * as T from './lib/three.module.min.js';
 import { animal } from './creatures.js';
-import { person, animate, pickup, blob, disposeModelTexture } from './models.js';
+import { fiends } from './fiends.js';
+import { fauna, faunaOf } from './fauna.js';
+import { person, animate, pickup, disposeModelTexture } from './models.js';
+import { contacts } from './contacts.js';
 import { actors } from './acting.js';
 import { bladeTrails } from './trails.js';
 import { fallTime } from './motion.js';
-import { scenery } from './terrain.js';
-import { petKinds, mounts, dist, clamp, inside } from './realm.js';
+import * as terrain from './terrain.js';
+import { createWorld, petKinds, mounts, dist, clamp, inside, waterDepth, groundAt, zoneAt } from './realm.js';
+import { footstep } from './audio.js';
 import { species } from './bestiary.js';
+import { chase } from './lens.js';
+import { plates } from './plates.js';
+import { dressed, veil, unveil } from './veil.js';
+import { jumpTime, jumpHeight } from './steering.js';
+import { options } from './settings.js';
+import { once } from './steps.js';
 import { $ } from './ui.js';
 
 // How long the clothes of the fallen take to come to rest, in seconds.
 const settling = 1.4;
+const deep = 1.15; // metres of water in which people swim, as the hero does (travel.js)
 // Choose a body for anyone or anything in the world.
 function figure(e) {
   // A villager's trade doubles as a costume.
@@ -33,33 +44,67 @@ function figure(e) {
   return mesh;
 }
 
-export function viewport(game, signal) {
+// Everybody in this world who looks different from the others, the nearest to `p` first, and how to build each.
+export function crowd(p, entities) {
+  const looks = new Map([['hero', () => person(p.race, p.job, p.worn, !!p.corpse, '', p.woman)]]);
+  for (const e of [...entities].sort((a, b) => dist(p, a) - dist(p, b))) {
+    if (!['enemy', 'wild', 'npc', 'player'].includes(e.kind)) continue;
+    const look = e.species ?? [e.kind, e.name, e.race, e.job, e.role, e.woman, e.worn].join();
+    if (!looks.has(look)) looks.set(look, () => figure(e));
+  }
+  return [...looks.values()];
+}
+// The land around a hero. Nothing in it asks for the graphics card, so it can be made while the menu is open.
+const homeland = ({ seed, x, z }, height, entities) =>
+  once(function* () {
+    const scene = new T.Scene(),
+      land = yield* terrain.growing(scene, seed, height, entities);
+    yield* land.around({ x, z });
+    return { scene, light: land.update };
+  });
+let ahead = null;
+// Begin with the land of whoever will probably be chosen (prewarm.js). viewport() goes on from there.
+export function foresee(p) {
+  if (ahead?.seed !== p.seed) {
+    const { height, entities } = createWorld(p.seed);
+    ahead = { seed: p.seed, land: homeland(p, height, entities) };
+  }
+  return ahead.land.steps();
+}
+// How many steps of this hero's land have been taken already.
+export const foreseen = (p) => (ahead?.seed === p.seed ? ahead.land.taken : 0);
+// Built in short steps, so that the curtain in front of it can show how far it has come (steps.js).
+export function* viewport(game, signal) {
   const p = game.p,
-    canvas = $('#view'),
-    tags = $('#tags');
+    canvas = $('#view');
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
-  const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(56, 1, 0.12, 310);
-  const light = scenery(scene, p.seed, game.height);
+  const camera = new T.PerspectiveCamera(56, 1, 0.12, 310);
+  yield;
+  const land = ahead?.seed === p.seed ? ahead.land : homeland(p, game.height, game.entities);
+  ahead = null;
+  const { scene, light } = yield* land.steps();
   game.solids.add(scene.userData.terrain.trunks);
+  const life = fauna(scene, game);
   const finish = finishingPass(renderer);
   const camp = campsite(scene, game, finish.emit);
   const interior = halls(scene, game, finish.emit);
-  const shadows = new Map(),
-    models = new Map(),
-    labels = new Map();
+  yield;
+  const models = new Map();
   const me = new T.Group();
   // Equipment, pets and mounts can change many times within a session.
   // Remember their shared buffers even after the last instance leaves the scene.
   const geometries = new Set(),
-    materials = new Set();
+    materials = new Set(),
+    skeletons = new Set();
   function remember(obj) {
     if (obj.geometry) geometries.add(obj.geometry);
     if (obj.material) materials.add(obj.material);
+    if (obj.skeleton) skeletons.add(obj.skeleton);
   }
   function retire(obj) {
+    if (obj.userData.veil) unveil(obj);
     obj.traverse(remember);
     obj.removeFromParent();
   }
@@ -69,20 +114,23 @@ export function viewport(game, signal) {
   const last = { facing: 0, look: 0 };
   // Springing backward carries the body, and the camera, through the air instead of moving it at once.
   const glide = { x: p.x, z: p.z, dx: 0, dz: 0, at: -9 };
+  const ground = { x: 1e4, z: 0, y: 0, fall: 0 };
+  let drawn = performance.now(),
+    trodden = 0,
+    ridden = 0,
+    airborne = false,
+    crowded = false;
   scene.add(me);
-  const shadow = blob(1.7);
-  scene.add(shadow);
+  const soles = contacts(scene, game.height);
   const cast = actors(game),
     blades = bladeTrails(scene);
   const effects = combat(scene, game, finish.emit);
   const sky = weather(scene, game);
-  const petShadow = blob(1.45);
-  scene.add(petShadow);
   const raycaster = new T.Raycaster(),
-    v = new T.Vector3();
-  const marker = new T.Vector3();
-  let zoom = 8.6,
-    tilt = 0.199;
+    v = new T.Vector3(),
+    feet = new T.Vector3();
+  const lens = chase(game, camera, scene),
+    words = plates(game, camera);
   let quality = 1,
     previous = 0,
     elapsed = 0,
@@ -120,44 +168,6 @@ export function viewport(game, signal) {
   }
   resize();
   window.addEventListener('resize', resize, { signal });
-  const nameplates = [];
-  function label(id, x, y, z, words, style, used) {
-    v.set(x, y, z).project(camera);
-    if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.12) return;
-    used.add(id);
-    let l = labels.get(id);
-    if (!l) {
-      l = document.createElement('div');
-      tags.append(l);
-      labels.set(id, l);
-    }
-    if (l.innerHTML !== words) l.innerHTML = words;
-    if (l.className !== style) l.className = style;
-    const left = Math.round((1 + v.x) * innerWidth * 0.5);
-    const bottom = Math.round((1 - v.y) * innerHeight * 0.5);
-    l.style.transform = 'translate(' + left + 'px,' + bottom + 'px) translate(-50%,-100%)';
-    if (id.kind === 'npc' || id.kind === 'player') {
-      const speech = words.includes('<b>');
-      const width = speech ? 148 : Math.max(id.name.length, id.role?.length || 0) * 4 + 7;
-      const height =
-        (id.kind === 'npc' ? 36 : 18) + (words.includes('<strong>') ? 45 : 0) + (speech ? 36 : 0);
-      nameplates.push({ l, left, bottom, width, height, npc: id.kind === 'npc' });
-    }
-  }
-  function separateNames() {
-    // Keep quest markers and NPC names clear even when a traveler passes behind them.
-    const visible = nameplates.filter((n) => n.npc);
-    for (const n of nameplates) {
-      if (n.npc) continue;
-      n.l.hidden = visible.some(
-        (o) =>
-          Math.abs(o.left - n.left) < o.width + n.width &&
-          n.bottom > o.bottom - o.height &&
-          n.bottom - n.height < o.bottom,
-      );
-      if (!n.l.hidden) visible.push(n);
-    }
-  }
   // Simple bodies fall onto their sides. Everyone with a skeleton folds up in their own way.
   function topple(mesh, amount) {
     mesh.userData.fall = amount;
@@ -177,20 +187,13 @@ export function viewport(game, signal) {
     const left = (1 - clamp((t - glide.at) / 0.55, 0, 1)) ** 2;
     return { x: p.x + glide.dx * left, z: p.z + glide.dz * left };
   }
-  function render() {
-    tuneResolution();
-    const t = game.time,
-      here = whereabouts(t),
-      dying = here === p.corpse,
-      h = game.height(here.x, here.z),
-      used = new Set(),
-      visible = new Set();
-    const pose = effects.update(t);
-    cast.begin(pose);
-    nameplates.length = 0;
+  // The hero in whatever clothes, saddle and company the moment asks for.
+  function dress() {
     const mount = game.flight ? 'Skywing' : p.riding ? mounts[p.mount] : null;
-    if (heroKey !== JSON.stringify(p.worn) + !!p.corpse) {
-      heroKey = JSON.stringify(p.worn) + !!p.corpse;
+    // Wear and tear does not show.
+    const looks = JSON.stringify(p.worn.map((item) => item && { ...item, d: 0 })) + !!p.corpse;
+    if (heroKey !== looks) {
+      heroKey = looks;
       if (hero) retire(hero);
       hero = person(p.race, p.job, p.worn, !!p.corpse, '', p.woman);
       me.add(hero);
@@ -210,24 +213,53 @@ export function viewport(game, signal) {
       companion = petKey === -1 ? null : animal(petKinds[p.pet]);
       if (companion) scene.add(companion);
     }
-    petShadow.visible = false;
-    if (companion) {
-      companion.visible = !game.flight && !p.corpse && !game.pet.down;
-      const c = game.pet;
-      companion.position.set(c.x, game.height(c.x, c.z), c.z);
-      petShadow.visible = companion.visible;
-      petShadow.position.copy(companion.position);
-      petShadow.position.y += 0.049;
-      companion.rotation.y = c.yaw ?? 0;
-      animate(companion, pose, c.moving, false, t - (c.strike ?? -9));
+  }
+  // Feet cling to a slope, climb a step at once, and drop off an edge as anything does.
+  function tread(here, h, dt) {
+    const far = Math.hypot(here.x - ground.x, here.z - ground.z),
+      jumped = far > 4;
+    Object.assign(ground, { x: here.x, z: here.z });
+    if (jumped || Math.abs(h - ground.y) > 6) ground.y = h;
+    else if (h >= ground.y) ground.y += (h - ground.y) * (1 - Math.exp(-dt * 24));
+    else {
+      ground.fall = ground.y - h > far * 1.2 + 0.03 ? ground.fall + 19 * dt : 0;
+      ground.y = Math.max(h, ground.y - Math.max(far * 1.2 + 0.03, ground.fall * dt));
     }
-    if (rider) animate(rider, pose, game.moving);
+    return ground.y;
+  }
+  function render() {
+    tuneResolution();
+    const t = game.time,
+      now = performance.now(),
+      dt = clamp((now - drawn) / 1000, 0, 0.1),
+      here = whereabouts(t),
+      dying = here === p.corpse,
+      visible = new Set();
+    drawn = now;
+    // Only so many milliseconds of a frame go into new bodies. Whoever is left waits for the next.
+    let rest = 14;
+    crowded = false;
+    const pose = effects.update(t);
+    cast.begin(pose);
+    words.begin(t);
+    soles.begin();
+    dress();
+    // A swimmer hangs in the water with the shoulders just above it.
+    const afloat = game.swimming && !dying,
+      bed = game.height(here.x, here.z);
+    const h = tread(here, bed + bathe(hero, waterDepth(here.x, here.z), afloat), dt);
+    if (rider) {
+      animate(rider, pose, game.moving);
+      hero.userData.wade = 0;
+    }
     const play = cast.hero(hero, !!rider);
     // Every mount says where its saddle is, so the rider takes each rise and dip of the canter.
     const seat = rider?.userData.seat;
     hero.userData.saddle = seat && { rise: seat.y - seat.rest, tip: seat.pitch };
     animate(hero, pose, play.moving, !!rider, play.since, play.casting);
-    const jump = Math.sin((Math.PI * game.jump) / 0.68) * 1.15;
+    tramp(here, play.way.speed, dt);
+    const flown = game.jump / jumpTime,
+      jump = 4 * jumpHeight * flown * (1 - flown);
     const cruising = (game.altitude || 0) / 36;
     // Seat the pelvis on the saddle for each race. On foot, motion.js sets the pace.
     hero.position.y = seat ? seat.y - hero.userData.hipHeight * hero.scale.y : 0;
@@ -236,30 +268,28 @@ export function viewport(game, signal) {
     const beat = cruising * 0.121 * Math.cos(t * 4.7);
     me.position.set(here.x, h + (game.altitude || 0) + jump + beat, here.z);
     me.visible = !dying;
-    shadow.position.set(here.x, h + 0.045, here.z);
+    if (!afloat && !dying) soles.under(here.x, here.z, 1.7, h);
     me.rotation.y = play.way.yaw;
     if (!p.corpse) Object.assign(last, { facing: play.way.yaw, look: game.yaw });
     if (me.visible) blades.follow(hero, pose);
-    const yaw = (dying ? last.look : game.yaw) + cruising * 1.304,
-      angle = game.flight ? 0.64 - 0.341 * cruising : tilt;
-    const distance = game.flight ? 13 - 2.6 * cruising : zoom;
-    const back = distance * Math.cos(angle);
-    const up = distance * Math.sin(angle);
-    camera.position.set(
-      here.x - back * Math.sin(yaw),
-      me.position.y + 1.5 + up - jump * 0.8,
-      here.z + back * Math.cos(yaw),
-    );
-    camera.position.y = Math.max(camera.position.y, game.height(camera.position.x, camera.position.z) + 1);
-    marker.set(here.x, me.position.y + 1.66 - jump * 0.8 + (mount ? 0.66 : 0) - (dying ? 0.6 : 0), here.z);
-    camera.lookAt(marker);
-    effects.shake(camera, t);
+    const yaw = (dying ? last.look : game.yaw) + cruising * 1.304;
+    // The view takes only a little of a leap, so the ground stays calm.
+    feet.set(here.x, me.position.y - jump * 0.8, here.z);
+    lens.follow(feet, (rider ? 0.66 : 0) - (dying ? 0.6 : 0) + (afloat ? 0.45 : 0), yaw, game.flight ? cruising : null, rival());
+    // With a wall at the hero's back the lens comes so close that it looks past him.
+    const solid = clamp((lens.distance - 0.95) / 0.9, 0, 1);
+    veil(hero, solid, dt);
+    if (rider) veil(rider, solid, dt);
+    hero.visible = hero.userData.solid !== 0;
+    if (options.shake) effects.shake(camera, t);
     camera.updateMatrixWorld();
     light(camera, me.position, yaw, game);
 
     camp(t, effects.mote);
     interior(t, effects.mote);
     sky(t, camera);
+    walkPet(t, pose, dt);
+    life(t, dt);
     const drift = game.flight ? 32 : 62;
     for (const e of game.entities) {
       const d = dist(here, e);
@@ -268,206 +298,235 @@ export function viewport(game, signal) {
       const alive = game.live(e),
         lying = !alive && e.kind === 'enemy' && !e.gone && e.fell !== undefined ? t - e.fell : -1;
       if (!alive && (lying < 0 || lying > (game.lootable(e) ? 75 : 7))) continue;
-      if (e.kind === 'player' && game.focus !== e) {
-        // Cull passers-by directly between the avatar and the orbit camera.
-        v.set(e.x, game.height(e.x, e.z) + 1.18, e.z).project(camera);
-        if (
-          d < 1.2 ||
-          (Math.abs(v.x) < 0.2 &&
-            Math.abs(v.y) < 0.38 &&
-            (camera.position.x - e.x) ** 2 + (camera.position.z - e.z) ** 2 < back * back)
-        )
+      if (!models.has(e)) {
+        if (rest < 0) {
+          crowded = true;
           continue;
+        }
+        const began = performance.now();
+        embody(e);
+        rest -= performance.now() - began;
       }
-      // Nothing may stand between the lens and the hero.
-      const lens = Math.hypot(camera.position.x - e.x, camera.position.z - e.z);
-      if (lens < (['shrine', 'beacon'].includes(e.kind) ? 4.2 : 1.6) && d > 1.5) continue;
-      const y = game.height(e.x, e.z);
-      let mesh = models.get(e);
-      if (!mesh) {
-        mesh = figure(e);
-        models.set(e, mesh);
-        shadows.set(e, blob(1.55));
-        scene.add(mesh, shadows.get(e));
-      }
+      const mesh = place(e, d, t, pose, dt, alive, lying);
       visible.add(e);
-      // The contact decal remains visible beyond the dynamic shadow range.
-      const near = d < 20;
-      if (mesh.userData.near !== near) {
-        mesh.userData.near = near;
-        mesh.traverse((child) => {
-          if (child.isMesh) child.castShadow = near;
-        });
-      }
-      mesh.visible = shadows.get(e).visible = true;
-      const sinking = game.lootable(e) ? 0 : Math.max(0, lying - 5) * 0.6;
-      const bob = e.moving && !mesh.userData.rig && !mesh.userData.pose ? 0.042 * Math.abs(Math.sin(t * 10)) : 0;
-      mesh.position.set(e.x, y - sinking + bob, e.z);
-      shadows.get(e).position.set(e.x, y + 0.052, e.z);
-      const part = cast.other(mesh, e, alive);
-      mesh.rotation.y = mesh.userData.way.yaw;
-      topple(mesh, cast.falling(mesh, e, lying));
-      // Creatures freeze when stunned or slain. People reel and fall, then rest once they lie still.
-      const still = !mesh.userData.rig && (part.held || lying > 0 || e.down);
-      const laid = mesh.userData.fall === 1 ? (mesh.userData.laid ?? pose) : undefined;
-      mesh.userData.laid = laid;
-      if (laid === undefined || pose - laid < settling)
-        animate(mesh, still ? e.id : pose + e.id, part.moving, false, part.since, part.casting);
-      if (mesh.userData.rig) blades.follow(mesh, pose);
-      if (lying >= 0) {
-        if (game.lootable(e))
-          for (let i = 0; i < 6; i++) {
-            const u = (t * 0.5 + i / 6) % 1;
-            effects.mote(e.x + Math.sin(i * 2.4 + t) * 0.6, y + 0.3 + u * 1.3, e.z + Math.cos(i * 2.4 + t) * 0.6, 0.05 * Math.sin(u * Math.PI), 0xffd86b);
-          }
-        continue;
-      }
-      if (game.flight || d > 32 || p.corpse) continue;
-      let name = e.name,
-        kind = e.kind,
-        top = mesh.userData.height ?? 2.5;
-      if (e.kind === 'npc') {
-        const mark = game.questMark(e) || (e.role === 'Flight trainer' ? '✦' : '');
-        name = (mark ? '<strong>' + mark + '</strong>' : '') + e.name + '<small>' + e.role + '</small>';
-        if (e.speaking > t && d < 14 && !mark) name = '<b>' + e.speech + '</b>' + name;
-        if (d > 17 && !mark) continue;
-      } else if (e.kind === 'player') {
-        if (e.companion) kind += ' companion';
-        else if (d > 15 || d < 1.8 || game.entities.some((n) => n.kind === 'npc' && dist(e, n) < 2.8)) continue;
-        name = (e.speaking > t ? '<b>' + e.speech + '</b>' : '') + name;
-      } else if (e.kind === 'enemy') {
-        if (d > (e.engaged ? 32 : 14) && e !== game.focus) continue;
-        top = (mesh.userData.height ?? 2.2) * (species[e.species].scale || 1);
-        // Colour by difficulty, as every adventurer learns to read at a glance.
-        const gap = e.level - p.level;
-        kind += gap > 4 ? ' deadly' : gap > 2 ? ' hard' : gap > -3 ? ' even' : gap > -7 ? ' easy' : ' trivial';
-        if (e.rank !== 'normal') kind += ' ' + e.rank;
-        name = '<span>' + e.level + ' · ' + name + '</span>';
-        if (e.engaged || e.hp < e.max) name += '<span class="plate"><i></i></span>';
-        if (e.casting) name += '<span class="cast"><i></i><em>' + e.casting.name + '</em></span>';
-      } else if (e.kind === 'wild') {
-        name = e.name + ' ✦';
-        top = e.name === 'Spirit stag' ? 3.44 : 2.3;
-      } else {
-        if (d > (e.kind === 'portal' ? 32 : 12) && e.kind !== 'beacon') continue;
-        top = { herb: 1.15, chest: 1.15, ore: 1.6, portal: 5.6 }[e.kind] || 3.4;
-      }
-      if (e === game.focus) kind += ' focused';
-      label(e, e.x, y + top, e.z, name, kind, used);
-      const tag = e.kind === 'enemy' && labels.get(e);
-      if (tag) {
-        // Move the bars without rebuilding their markup.
-        tag.querySelector('.plate i')?.style.setProperty('width', (100 * e.hp) / e.max + '%');
-        const c = e.casting;
-        if (c) tag.querySelector('.cast i')?.style.setProperty('width', (100 * (t - c.start)) / (c.end - c.start) + '%');
-      }
+      if (lying < 0 && !game.flight && d <= 32 && !p.corpse) words.name(e, mesh, mesh.position.y, d);
     }
     effects.finish(t);
     for (const [e, m] of models)
-      if (!visible.has(e)) m.visible = shadows.get(e).visible = false;
+      if (!visible.has(e)) {
+        m.visible = false;
+        if (m.userData.veil) unveil(m);
+      }
     blades.draw(pose);
-    if (p.corpse) {
-      if (!corpse) {
-        corpse = person(p.race, p.job, p.worn, false, '', p.woman);
-        corpse.userData.alert = true;
-        animate(corpse, t - 0.02, false);
-        corpse.rotation.y = last.facing;
-        scene.add(corpse);
-      }
-      if (corpse.userData.fall !== 1 || t - fallen < fallTime + settling) {
-        corpse.userData.fall = clamp((t - fallen) / fallTime, 0, 1);
-        animate(corpse, t, false);
-      }
-      const { x, z } = p.corpse,
-        y = game.height(x, z);
-      corpse.position.set(x, y, z);
-      label('corpse', x, y + 1.66, z, '✦ Your body', 'wild', used);
-    } else if (corpse) {
-      retire(corpse);
-      corpse = null;
-    }
-    for (const f of game.effects) {
-      const age = impactProgress(f, t, p.job);
-      if (age < 0 || age > 1 || !f.text) continue;
-      const drift = (f.from?.x ?? f.x) - f.x;
-      const x = f.x + Math.sign(drift) * 0.51 * age;
-      label(f, x, game.height(f.x, f.z) + 2.19 + age * 1.81, f.z, f.text, 'damage ' + (f.kind || '') + (f.crit ? ' crit' : '') + (f.tick ? ' tick' : ''), used);
-      const tag = labels.get(f);
-      if (!tag) continue;
-      tag.style.color = '#' + f.color.toString(16).padStart(6, '0');
-      tag.style.opacity = Math.min(1, (1 - age) * 3.45);
-      tag.style.transform += ' scale(' + (f.crit ? 1.35 : 1) * (1 + 0.3 * Math.sin(Math.min(1, age * 4) * Math.PI)) + ')';
-    }
-    for (const [id, el] of labels)
-      if (!used.has(id)) {
-        el.remove();
-        labels.delete(id);
-      }
-    separateNames();
+    layToRest(t);
+    words.finish(models);
+    soles.finish();
     finish.draw(scene, camera);
   }
-  function pick(x, y) {
-    raycaster.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, camera);
-    const objects = [];
-    for (const [e, m] of models)
-      if (m.visible) {
-        if (e.kind === 'enemy' && !game.live(e) && !game.lootable(e)) continue;
-        m.userData.entity = e;
-        objects.push(m);
+  // Whom the hero fights hand to hand, for the lens to look over his shoulder at.
+  function rival() {
+    const e = game.focus,
+      mesh = models.get(e);
+    if (!mesh || !e.engaged || !game.live(e) || dist(p, e) > 9) return null;
+    return { x: e.x, y: mesh.position.y, z: e.z, tall: bulk(e, mesh)[0] };
+  }
+  // Tell a body about the water around it. Returns how far above the bottom it hangs.
+  function bathe(mesh, depth, afloat) {
+    mesh.userData.swim = afloat;
+    mesh.userData.wade = clamp(depth / 0.8, 0, 1);
+    return afloat ? depth - mesh.userData.hipHeight * mesh.scale.y * 1.24 : 0;
+  }
+  // The sound of each step, when the foot comes down. Hooves fall by the metre.
+  function tramp(here, pace, dt) {
+    const { steps = 0 } = hero.userData;
+    ridden = rider && !game.flight ? ridden + Math.min(pace, 20) * dt : 0;
+    const landed = airborne && !game.jump;
+    airborne = game.jump > 0;
+    if (steps === trodden && ridden < 2.9 && !landed) return;
+    trodden = steps;
+    if (ridden > 2.9) ridden -= 2.9;
+    if (!game.flight && !game.swimming && !p.corpse && !airborne)
+      footstep(groundAt(here.x, here.z), landed ? 1.35 : 0.9);
+  }
+  function walkPet(t, pose, dt) {
+    if (!companion) return;
+    companion.visible = !game.flight && !p.corpse && !game.pet.down;
+    const c = game.pet;
+    companion.position.set(c.x, game.height(c.x, c.z), c.z);
+    if (companion.visible) soles.under(c.x, c.z, 1.45);
+    companion.rotation.y = c.yaw ?? 0;
+    animate(companion, pose, c.moving, false, t - (c.strike ?? -9));
+    veil(companion, lens.solidity(c, companion.position.y, companion.userData.height ?? 1.2, 0.8, 0.35), dt);
+  }
+  function embody(e) {
+    const mesh = figure(e);
+    models.set(e, mesh);
+    scene.add(mesh);
+  }
+  // Show anybody or anything of the world for this moment, and return its body.
+  function place(e, d, t, pose, dt, alive, lying) {
+    const y = game.height(e.x, e.z),
+      mesh = models.get(e);
+    // Further away only the patch under the feet is left of the shadow.
+    const near = d < 20;
+    if (mesh.userData.near !== near) {
+      mesh.userData.near = near;
+      mesh.traverse((child) => {
+        if (child.isMesh) child.castShadow = near;
+      });
+    }
+    mesh.visible = true;
+    const depth = mesh.userData.rig ? waterDepth(e.x, e.z) : 0,
+      afloat = depth > deep && alive,
+      lift = mesh.userData.rig ? bathe(mesh, depth, afloat) : 0;
+    if (!afloat) soles.under(e.x, e.z, 1.55, y);
+    const sinking = game.lootable(e) ? 0 : Math.max(0, lying - 5) * 0.6;
+    const bob = e.moving && !mesh.userData.rig && !mesh.userData.pose ? 0.042 * Math.abs(Math.sin(t * 10)) : 0;
+    mesh.position.set(e.x, y - sinking + bob + lift, e.z);
+    const part = cast.other(mesh, e, alive);
+    mesh.rotation.y = mesh.userData.way.yaw;
+    topple(mesh, cast.falling(mesh, e, lying));
+    // Creatures of stone, bone and fire freeze when stunned, and all of them when slain. The others reel and fall.
+    const still = !mesh.userData.rig && ((part.held && !mesh.userData.pose) || lying > 0 || e.down);
+    const laid = mesh.userData.fall === 1 ? (mesh.userData.laid ?? pose) : undefined;
+    mesh.userData.laid = laid;
+    if (laid === undefined || pose - laid < settling)
+      animate(mesh, still ? e.id : pose + e.id, part.moving, false, part.since, part.casting);
+    if (mesh.userData.rig) blades.follow(mesh, pose);
+    const [tall, long, broad] = bulk(e, mesh);
+    veil(mesh, lying > 0 ? 1 : lens.solidity({ x: e.x, z: e.z, yaw: mesh.rotation.y }, y, tall, long, broad), dt);
+    if (lying >= 0 && game.lootable(e))
+      for (let i = 0; i < 6; i++) {
+        const u = (t * 0.5 + i / 6) % 1,
+          x = e.x + Math.sin(i * 2.4 + t) * 0.6,
+          z = e.z + Math.cos(i * 2.4 + t) * 0.6;
+        effects.mote(x, y + 0.3 + u * 1.3, z, 0.05 * Math.sin(u * Math.PI), 0xffd86b);
       }
-    const hit = raycaster.intersectObjects(objects, true)[0];
-    if (hit && !p.corpse) {
-      let obj = hit.object;
-      while (obj && !obj.userData.entity) obj = obj.parent;
-      const e = obj.userData.entity;
-      game.focus = e;
-      if (dist(p, e) < game.reach(e)) game.interact(e);
-      else game.route(e, true);
+    return mesh;
+  }
+  // The hero's own body, from the moment of death until the spirit finds it again.
+  function layToRest(t) {
+    if (!p.corpse) {
+      if (corpse) retire(corpse);
+      corpse = null;
       return;
     }
-    for (const [e, el] of labels)
-      if (typeof e === 'object' && e.kind) {
-        const r = el.getBoundingClientRect();
-        if (x > r.left - 6 && x < r.right + 6 && y > r.top - 5 && y < r.bottom + 6)
-          return game.route(e, true);
-      }
+    if (!corpse) {
+      corpse = person(p.race, p.job, p.worn, false, '', p.woman);
+      corpse.userData.alert = true;
+      animate(corpse, t - 0.02, false);
+      corpse.rotation.y = last.facing;
+      scene.add(corpse);
+    }
+    if (corpse.userData.fall !== 1 || t - fallen < fallTime + settling) {
+      corpse.userData.fall = clamp((t - fallen) / fallTime, 0, 1);
+      animate(corpse, t, false);
+    }
+    const { x, z } = p.corpse,
+      y = game.height(x, z);
+    corpse.position.set(x, y, z);
+    words.label('corpse', x, y + 1.66, z, '✦ Your body', 'wild');
+  }
+  // How tall a body is, how far it reaches forward and to its sides, in metres.
+  const sizes = { herb: [1, 0.4, 0.4], chest: [1, 0.6, 0.6], ore: [1.4, 0.7, 0.7], portal: [5.4, 0.8, 2.4], shrine: [3.6, 1.2, 1.2], beacon: [3.6, 1, 1] }; // prettier-ignore
+  function bulk(e, mesh) {
+    if (sizes[e.kind]) return sizes[e.kind];
+    const s = species[e.species],
+      tall = (mesh.userData.height ?? 1.6) * (s?.scale || 1);
+    if (!s) return [tall, e.kind === 'wild' ? 0.9 : 0.4, 0.4];
+    const long = s.long ?? 0.6;
+    return [tall, long, clamp(long * 0.42, 0.4, 3)];
+  }
+  // Whoever stands under this point of the page: the nearest body there, then the nearest name.
+  function under(x, y) {
+    let best = null,
+      least = Infinity;
+    for (const [e, mesh] of models) {
+      if (!mesh.visible || p.corpse || (e.kind === 'enemy' && !game.live(e) && !game.lootable(e))) continue;
+      const [tall, long, broad] = bulk(e, mesh),
+        fallen = e.kind === 'enemy' && !game.live(e);
+      v.set(e.x, mesh.position.y + (fallen ? 0.3 : tall / 2), e.z);
+      const away = v.distanceTo(camera.position),
+        scale = innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360) * away);
+      v.project(camera);
+      if (v.z > 1) continue;
+      const wide = Math.max(13, ((long + broad) / 2) * scale),
+        high = Math.max(13, (fallen ? 0.5 : tall / 2) * scale),
+        aside = Math.abs((1 + v.x) * innerWidth * 0.5 - x) / wide,
+        above = Math.abs((1 - v.y) * innerHeight * 0.5 - y) / high;
+      if (aside > 1 || above > 1.05) continue;
+      // The living come before the dead, and whoever stands closer before whoever stands behind.
+      const rank = away + aside * aside * 3 + (fallen ? 40 : 0);
+      if (rank < least && lens.sees(e.x, mesh.position.y + tall * 0.7, e.z)) [best, least] = [e, rank];
+    }
+    return best ?? (p.corpse ? null : words.under(x, y));
+  }
+  // The place on the ground under this point of the page.
+  function spot(x, y) {
+    raycaster.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, camera);
     for (let step = 0.2; step < 120; step += 0.28) {
       const point = raycaster.ray.at(step, v);
-      if (point.y <= game.height(point.x, point.z)) {
-        if (inside(point)) game.route(point);
-        return;
-      }
+      if (point.y <= game.height(point.x, point.z)) return inside(point) ? { x: point.x, z: point.z } : null;
     }
+    return null;
   }
-  // Everyone in the realm, nearest first, is carved and painted between frames.
-  const crowd = new Map();
-  for (const e of [...game.entities].sort((a, b) => dist(p, a) - dist(p, b))) {
-    if (!['enemy', 'wild', 'npc', 'player'].includes(e.kind)) continue;
-    const look = e.species ?? [e.kind, e.name, e.race, e.job, e.role, e.woman, e.worn].join();
-    if (!crowd.has(look)) crowd.set(look, () => figure(e));
+  // Whoever stands nearby is there from the first moment on, and so are all their shaders.
+  const near = new T.Group(),
+    others = crowd(p, game.entities);
+  camera.position.set(p.x, game.height(p.x, p.z) + 4, p.z + 8);
+  // With no monster in sight their skins can wait until the hero has arrived.
+  if (game.entities.some((e) => fiends[species[e.species]?.model] && dist(e, p) < 60)) yield* skins();
+  for (const build of others.splice(0, 12)) {
+    near.add(build());
+    yield;
   }
-  prewarm([...crowd.values()], { renderer, camera, scene, signal });
+  near.add(...near.children.slice(0, 1).map(dressed));
+  yield* coats();
+  finish.prepare(camera);
+  yield compiled(near, { renderer, camera, scene, signal });
+  near.traverse(remember);
+  // The great paintings go to the graphics card one by one, and not all with the first picture.
+  const surfaces = new Set(materials),
+    paintings = new Set();
+  scene.traverse(({ material }) => material && surfaces.add(material));
+  for (const m of surfaces)
+    for (const { value } of [{ value: m.map }, ...Object.values(renderer.properties.get(m).uniforms ?? {})])
+      if (value?.isTexture && !value.isRenderTargetTexture && value.image) paintings.add(value);
+  for (const map of paintings) {
+    renderer.initTexture(map);
+    yield;
+  }
+  // The rest follow between frames, and so does every mount that may be called for.
+  const steeds = p.stable.map((n) => () => animal(mounts[n]));
+  prewarm([...steeds, ...others, ...faunaOf(zoneAt(p.x, p.z).id)], { renderer, camera, scene, signal, remember });
 
   return {
     render,
-    pick,
-    look: (dx, dy) => {
-      game.yaw += dx;
-      tilt = clamp(tilt + dy, 0.075, 1.2);
+    // Is somebody in sight who has no body yet?
+    get crowded() {
+      return crowded;
     },
-    zoom: (n) => (zoom = clamp(zoom + n, 3.5, 18)),
+    under,
+    spot,
+    tilt: lens.tilt,
+    zoom: lens.zoom,
     dispose() {
-      tags.replaceChildren();
+      words.dispose();
       scene.traverse((obj) => {
         if (obj.isInstancedMesh) obj.dispose();
         remember(obj);
       });
       scene.traverse((o) => o.shadow?.dispose());
       geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => {
+      skeletons.forEach((s) => s.dispose());
+      // Paint that outlives this journey would hold on to everything the renderer knows, so it has to let go of
+      // every texture, also of those that only a shader has heard of.
+      for (const m of materials) {
+        for (const { value } of Object.values(renderer.properties.get(m).uniforms ?? {}))
+          if (value?.isTexture) value.dispose();
         m.map?.dispose();
         m.dispose();
-      });
+      }
       scene.userData.terrain.atlas.dispose();
       for (const map of scene.userData.skyTextures) map.dispose();
       disposeModelTexture(renderer);

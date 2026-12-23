@@ -501,7 +501,7 @@ function relief(data, pigment, packed, tile, rand) {
 }
 
 // Returns one square layer per surface, ready for a texture array.
-export function paintWorkshop() {
+export function* paintWorkshop() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const c = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
@@ -549,6 +549,7 @@ export function paintWorkshop() {
     painters[key]();
     c.restore();
     relief(c.getImageData(0, 0, size, size).data, pigment, packed, tile, rand);
+    yield;
   }
   return { pigment: new Uint8Array(pigment.buffer), packed: new Uint8Array(packed.buffer) };
 }

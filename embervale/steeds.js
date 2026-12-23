@@ -465,7 +465,9 @@ steeds['Night runner'] = steed(
 );
 
 // The spirit stag: a deep-chested king of the wood under a crown wider than its shoulders.
-function stag() {
+// The spirit of the pets' stable, or the wild red stag, which carries bone on its head instead of light. A doe is
+// the same animal without a crown and with a thinner ruff.
+function stag(spirit, crowned = true) {
   const at = frame([0, 1.98, 0.9], 0.62, 1.16);
   const s = new Beast([
     ['root', null, 0, 1.24, -0.52],
@@ -633,7 +635,7 @@ function stag() {
       [0, -0.05, 0.495, 0.074, 0.056, 1],
       [0, -0.068, 0.48, 0.02, 0.02, 0.5],
     ].map((p) => at(p)),
-    0x16305c,
+    spirit ? 0x16305c : 0x1c1517,
     {
       sides: 8,
       smooth: 1,
@@ -641,12 +643,10 @@ function stag() {
       layer: pelt.plain,
     },
   );
-  eye(s, at([0.106, 0.034, 0.104]), at.way([0.9, 0.12, 0.42]), 0.092, 0xf0ffff, {
-    lid: 0x143468,
-    slant: 0,
-    glow: true,
-    calm: true,
-  });
+  const gaze = spirit ? {
+    lid: 0x143468, slant: 0, glow: true, calm: true,
+  } : { slant: 0.2, hood: 0.4, blaze: 0.5 };
+  eye(s, at([0.106, 0.034, 0.104]), at.way([0.9, 0.12, 0.42]), 0.092, spirit ? 0xf0ffff : 0xd8822a, gaze);
   ear(s, at([0.1, 0.078, -0.07]), at.way([1, 0.35, -0.55]), at.way([0.2, -0.2, 1]), 0.28, 0.15, {
     tone: 2.2,
     tip: 2.8,
@@ -658,38 +658,9 @@ function stag() {
     ['toeL', 0.23, 0.42],
     ['footL', 0.22, -0.64],
   ])
-    hoof(s, bone, [x, z], 0.082, 0x1c3c74, { cloven: true, long: 1.2 });
+    hoof(s, bone, [x, z], 0.082, spirit ? 0x1c3c74 : 0x2a1c18, { cloven: true, long: 1.2 });
 
-  // One sweeping beam a side with five rising tines.
-  const beam = [
-    [0.05, 0.08, -0.06],
-    [0.19, 0.26, -0.22],
-    [0.42, 0.46, -0.3],
-    [0.57, 0.74, -0.18],
-    [0.5, 1.0, 0.04],
-  ];
-  const horn = { layer: pelt.plain, bone: 'head', pair: true };
-  s.tube(
-    beam.map((p, i) => at([...p, [0.13, 0.115, 0.098, 0.07, 0][i]])),
-    [0x3a7ec4, 0x9adcf8, 0xf4ffff],
-    { sides: 7, smooth: 3, tile: [1, 2], ...horn },
-  );
-  for (const [from, mid, to, w] of [
-    [[0.09, 0.14, -0.1], [0.12, 0.24, 0.1], [0.15, 0.4, 0.23], 0.08],
-    [[0.23, 0.3, -0.24], [0.23, 0.48, -0.11], [0.25, 0.68, 0.0], 0.082],
-    [[0.4, 0.44, -0.3], [0.36, 0.64, -0.22], [0.34, 0.85, -0.08], 0.078],
-    [[0.53, 0.62, -0.24], [0.68, 0.77, -0.24], [0.76, 0.96, -0.13], 0.07],
-    [[0.42, 0.46, -0.3], [0.58, 0.5, -0.42], [0.7, 0.64, -0.5], 0.068],
-  ])
-    s.tube(
-      [
-        [...from, w],
-        [...mid, w * 0.78],
-        [...to, 0],
-      ].map((p) => at(p)),
-      [0x86d0f4, 0xffffff],
-      { sides: 6, smooth: 2, tile: [1, 1], ...horn },
-    );
+  if (crowned) antlers(s, at, spirit);
 
   // A winter ruff in three falls, the brightest thing below the antlers.
   s.fringe(
@@ -785,28 +756,65 @@ function stag() {
     );
   return s;
 }
+// One sweeping beam a side with five rising tines.
+function antlers(s, at, spirit) {
+  const beam = [
+    [0.05, 0.08, -0.06],
+    [0.19, 0.26, -0.22],
+    [0.42, 0.46, -0.3],
+    [0.57, 0.74, -0.18],
+    [0.5, 1.0, 0.04],
+  ];
+  const horn = { layer: pelt.plain, bone: 'head', pair: true };
+  s.tube(
+    beam.map((p, i) => at([...p, [0.13, 0.115, 0.098, 0.07, 0][i]])),
+    spirit ? [0x3a7ec4, 0x9adcf8, 0xf4ffff] : [0x4a3020, 0x8a6440, 0xe8d4a8],
+    { sides: 7, smooth: 3, tile: [1, 2], ...horn },
+  );
+  for (const [from, mid, to, w] of [
+    [[0.09, 0.14, -0.1], [0.12, 0.24, 0.1], [0.15, 0.4, 0.23], 0.08],
+    [[0.23, 0.3, -0.24], [0.23, 0.48, -0.11], [0.25, 0.68, 0.0], 0.082],
+    [[0.4, 0.44, -0.3], [0.36, 0.64, -0.22], [0.34, 0.85, -0.08], 0.078],
+    [[0.53, 0.62, -0.24], [0.68, 0.77, -0.24], [0.76, 0.96, -0.13], 0.07],
+    [[0.42, 0.46, -0.3], [0.58, 0.5, -0.42], [0.7, 0.64, -0.5], 0.068],
+  ])
+    s.tube(
+      [
+        [...from, w],
+        [...mid, w * 0.78],
+        [...to, 0],
+      ].map((p) => at(p)),
+      spirit ? [0x86d0f4, 0xffffff] : [0x7a5636, 0xf0e2bc],
+      { sides: 6, smooth: 2, tile: [1, 1], ...horn },
+    );
+}
+const bound = (rig, group) =>
+  roam(rig, group, {
+    walk: { reach: 0.32, lift: 0.22, stride: 1.4, nod: 0.06, roll: 0.025, bob: 0.018 },
+    run: {
+      reach: 0.62,
+      lift: 0.36,
+      rate: 1.7,
+      bob: 0.13,
+      pitch: 0.2,
+      flex: 0.4,
+      neck: 0.1,
+      head: 0,
+      gape: 0,
+      fold: 1.15,
+    },
+    attack: { kind: 'gore', time: 0.8, lunge: 0.4, rise: 0.18, dip: 0.55, toss: 0.5 },
+    look: 0.28,
+    roar: 0.4,
+    lie: [0.21, 0.26],
+    tail: { rest: 0, run: 1.1, wide: 0.1, lash: 0.2 },
+  });
 steeds['Spirit stag'] = species(
-  stag,
-  (rig, group) =>
-    roam(rig, group, {
-      walk: { reach: 0.32, lift: 0.22, stride: 1.4, nod: 0.06, roll: 0.025, bob: 0.018 },
-      run: {
-        reach: 0.62,
-        lift: 0.36,
-        rate: 1.7,
-        bob: 0.13,
-        pitch: 0.2,
-        flex: 0.4,
-        neck: 0.1,
-        head: 0,
-        gape: 0,
-        fold: 1.15,
-      },
-      attack: { kind: 'gore', time: 0.8, lunge: 0.4, rise: 0.18, dip: 0.55, toss: 0.5 },
-      look: 0.28,
-      roar: 0.4,
-      lie: [0.21, 0.26],
-      tail: { rest: 0, run: 1.1, wide: 0.1, lash: 0.2 },
-    }),
-  { scale: 0.95, spirit: true, dyes: [0xdcfcff, 0x7ccdf0, 0x2f7fc8, 0x1b3f86] },
+  () => stag(true), bound, { scale: 0.95, spirit: true, dyes: [0xdcfcff, 0x7ccdf0, 0x2f7fc8, 0x1b3f86] }
+);
+steeds.Doe = species(
+  () => stag(false, false), bound, { scale: 0.86, dyes: [0xf4e6cc, 0xc89460, 0x966238, 0x4a3024] }
+);
+steeds['Red stag'] = species(
+  () => stag(false), bound, { scale: 1.04, dyes: [0xf0dcba, 0xb87a44, 0x7c4826, 0x33201a] }
 );

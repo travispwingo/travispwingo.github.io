@@ -61,7 +61,7 @@ const pose = (...layers) => {
 };
 // A clip lists moments: [seconds, what changes]. Each channel eases between the moments that mention it,
 // never overshooting, so hips can lead, the chest follow and the hand arrive last.
-function clip(length, moments) {
+export function clip(length, moments) {
   const tracks = new Map();
   for (const [time, changes] of moments)
     for (const [name, value] of Object.entries(changes)) {
@@ -109,12 +109,15 @@ export function play({ tracks }, time, out, whole = 1, legs = 1) {
 // ——— Bearing ———
 // What sets the races apart, whatever they are doing. `idle` is how much they fidget.
 //   lean, crouch, spread   added to every stance on foot
+//   turn                   how much of a turn the chest takes from a stance or a blow, for each class. Wide
+//                          shoulders on a short neck would hide the face
 //   run and walk           lean, chest and hip turn, shoulder roll, drop of the free hip, sway and bounce in
 //                          leg lengths, splay of the feet, height of the heel kick, tempo of the stride, and
 //                          how far a planted foot travels
 export const manners = [
   {
     lean: 0,
+    turn: [1, 1, 1, 1],
     crouch: 0,
     spread: 0,
     idle: 1,
@@ -146,6 +149,7 @@ export const manners = [
   },
   {
     lean: -0.03,
+    turn: [1, 1, 1, 1],
     crouch: 0.005,
     spread: -0.01,
     idle: 1.25,
@@ -177,6 +181,7 @@ export const manners = [
   },
   {
     lean: 0.24,
+    turn: [0.8, 0.62, 1, 1],
     crouch: -0.07,
     spread: 0.11,
     idle: 0.85,
@@ -208,6 +213,7 @@ export const manners = [
   },
   {
     lean: 0.03,
+    turn: [0.75, 0.6, 0.78, 0.78],
     crouch: -0.03,
     spread: 0.06,
     idle: 0.8,

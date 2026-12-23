@@ -372,26 +372,17 @@ function pigments() {
   return map;
 }
 
-// Shared by every surface below. `sight` is the camera's distance from the hero.
+// Shared by every surface below.
 export const mood = {
   clock: { value: 0 },
-  sight: { value: 8 },
   sheen: { value: new T.Color() },
   haze: { value: 0.015 },
 };
-// Surfaces inside the cone from the camera to the hero dissolve, so no wall or pillar can hide a fight.
-// Floors stay whole.
-const dissolve = `
-  float nearHero=1.-smoothstep(sight-1.1,sight-.2,vViewPosition.z);
-  float middle=1.-smoothstep(1.8,3.,length(vViewPosition.xy*vec2(1.,.8))*sight/vViewPosition.z);
-  // Nothing may loom right in front of the lens either.
-  if(vRise>=.6) middle=max(nearHero*middle,1.-smoothstep(1.2,2.8,vViewPosition.z));
-  else middle=0.;
-  if(middle>fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))+.01) discard;
-`;
 // Fittings leave with their wall once the camera is behind it.
 const behind = `
-  if(dot(plane.xyz,cameraPosition-vec3(modelMatrix[3].x,0.,modelMatrix[3].z))<plane.w) gl_Position=vec4(0.,0.,9.,1.);
+  if(
+    dot(plane.xyz,cameraPosition-vec3(modelMatrix[3].x,0.,modelMatrix[3].z))<plane.w
+  ) gl_Position=vec4(0.,0.,9.,1.);
 `;
 // Interiors ignore the sky's lamps. Firelight is baked per vertex, the moving lamps add their flicker,
 // and the one directional shadow map still grounds the actors.
@@ -404,7 +395,6 @@ function interior(material, sway, glass) {
       attribute vec4 plane;
       varying vec4 vPaint;
       varying vec3 vBake;
-      varying float vRise;
       uniform float clock;
       ` +
       shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>' + behind).replace(
@@ -412,21 +402,18 @@ function interior(material, sway, glass) {
         `#include <begin_vertex>
         vPaint=paint;
         vBake=bake;
-        vRise=position.y;
         ${sway ? 'transformed+=normal*paint.w*(sin(clock*1.5+position.x+position.z+position.y*1.4)+.4*sin(clock*3.7+position.y*3.1+position.x*2.));' : ''}`,
       );
     shader.fragmentShader =
       `varying vec4 vPaint;
       varying vec3 vBake;
-      varying float vRise;
-      uniform float clock,sight;
+      uniform float clock;
       uniform vec3 sheen;
       ` +
       shader.fragmentShader
         .replace('#include <map_pars_fragment>', 'uniform mediump sampler2DArray map;')
         // Lambert shading leaves the shadow helper out.
         .replace('void main() {', T.ShaderChunk.shadowmask_pars_fragment + '\nvoid main() {')
-        .replace('#include <clipping_planes_fragment>', dissolve)
         .replace(
           '#include <map_fragment>',
           `
@@ -494,7 +481,7 @@ const radiance = () =>
       varying vec3 vTint;
       varying vec2 vKind;
       varying float vFade;
-      uniform float haze,sight;
+      uniform float haze;
       void main(){
         vec4 eye=modelViewMatrix*vec4(position,1.);
         if(kind.x<1.5){
@@ -507,12 +494,9 @@ const radiance = () =>
         vAt=reach.xy;
         vTint=tint;
         vKind=kind;
-        // Flames vanish along with the candle or brazier that hides the hero.
-        float near=1.-smoothstep(sight-1.1,sight-.2,-eye.z);
-        float middle=1.-smoothstep(1.8,3.,length(eye.xy*vec2(1.,.8))*sight/max(.1,-eye.z));
         float depth=length(eye.xyz)*haze;
         // Haze beside the lens would veil the whole picture.
-        vFade=exp(-depth*depth)*(kind.x>.5&&kind.x<1.5?smoothstep(2.,11.,-eye.z):smoothstep(.5,2.5,-eye.z))*(1.-near*middle);
+        vFade=exp(-depth*depth)*(kind.x>.5&&kind.x<1.5?smoothstep(2.,11.,-eye.z):smoothstep(.5,2.5,-eye.z));
         gl_Position=projectionMatrix*eye;
         ${behind}
       }
@@ -547,7 +531,9 @@ const radiance = () =>
           float ray=pow(fold,2.2)*.8+.2;
           float hem=smoothstep(0.,.14,up)*pow(1.-up,1.7);
           float ends=smoothstep(0.,.13,vAt.x)*smoothstep(1.,.87,vAt.x);
-          col=mix(vTint,vTint.bgr*vec3(1.15,.55,1.),smoothstep(.15,.95,vAt.y+.2*sin(vAt.x*8.+t*.2)))*ray*hem*ends;
+          col=mix(
+            vTint, vTint.bgr*vec3(1.15,.55,1.), smoothstep(.15,.95,vAt.y+.2*sin(vAt.x*8.+t*.2))
+          )*ray*hem*ends;
         }
         gl_FragColor=vec4(col*vFade,1.);
       }

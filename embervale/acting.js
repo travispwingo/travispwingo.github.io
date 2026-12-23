@@ -3,6 +3,7 @@ import { gestures } from './moves.js';
 import { abilities } from './abilities.js';
 import { species } from './bestiary.js';
 import { clamp, dist, zones } from './realm.js';
+import { jumpTime } from './steering.js';
 
 // Tells every body what its owner is up to. The simulation resolves a blow in an instant, so here the wind-up
 // starts before the damage, a victim flinches when the blade arrives, and a foe falls only once it is hit.
@@ -67,27 +68,15 @@ export function actors(game) {
     return left > land - 0.14 ? Math.min(0.14, now - c.start - windUp) : land - left;
   };
 
-  // Stepping back from a fight means backing away from it, not turning round to run at the camera.
-  let aim = 0,
-    retreat = false;
-  function facing(riding) {
-    const { playerYaw: yaw } = game;
-    if (game.moving) {
-      const steered = !game.destination && !game.dash && !riding && !p.corpse;
-      retreat = steered && Math.abs(wrap(yaw + game.yaw - Math.PI)) > 1.9;
-    } else if (yaw !== aim) retreat = false;
-    aim = yaw;
-    return retreat ? yaw + Math.PI : yaw;
-  }
   function hero(mesh, riding) {
     const u = mesh.userData,
-      way = travel(mesh, p.x, p.z, facing(riding), 15),
+      way = travel(mesh, p.x, p.z, game.playerYaw, 18),
       { casting, focus, shown, swing = -9 } = game,
       channel = casting?.channel;
     u.alert = game.fighting;
     // Blows that rain down on somebody at work with a sword barely interrupt it.
     u.flinch = now - game.wounded;
-    u.leap = game.jump > 0 ? 1 - game.jump / 0.68 : undefined;
+    u.leap = game.jump > 0 ? clamp(1 - game.jump / jumpTime, 0.001, 0.999) : undefined;
     u.tug = !!game.fishing && now >= game.fishing.bite;
     u.task = game.held(p, 'stun') || game.held(p, 'hex')
       ? 'daze'
@@ -95,7 +84,7 @@ export function actors(game) {
         ? 'kneel'
         : game.fishing
           ? 'fish'
-          : game.held(p, 'food')
+          : game.seated || game.held(p, 'food')
             ? 'sit'
             : undefined;
     // What is the current stroke? An ability has its own gesture, anything else is a plain attack.
@@ -151,13 +140,20 @@ export function actors(game) {
         way.numb = e.hurt;
     }
     u.flinch = way.numb === e.hurt ? flinchTime : now - (e.hurt ?? -9) - way.owed;
-    if (!rigged) return { held, since: now - last, casting: !!e.casting, moving: alive && !!e.moving };
+    if (!rigged) {
+      // Beasts show what ails them (daze, fear, sleep, a wound that stings) while the pose goes on.
+      const temper = (u.temper ??= { daze: 0, fear: 0, sleep: 0, sting: 0 }),
+        ease = 1 - Math.exp(-dt * 9),
+        mood = { daze: +held, fear: +!!e.fleeing, sleep: +!!e.asleep, sting: +(way.numb === e.hurt && now - e.hurt < 0.3) }; // prettier-ignore
+      for (const key in temper) temper[key] += ((alive ? mood[key] : 0) - temper[key]) * ease;
+      return { held, since: now - last, casting: !!e.casting, moving: alive && !!e.moving && !held };
+    }
 
     u.gaze = e.kind === 'npc' ? way.glance : 0;
     u.talk = e.speaking > now;
     // Travellers stop to pick the herb they came for.
     const picking = e.kind === 'player' && !e.companion && e.delay > 0 && e.stage === 0 && e.goal === null;
-    u.task = held ? 'daze' : picking ? 'kneel' : undefined;
+    u.task = held ? 'daze' : picking ? 'kneel' : e.asleep ? 'sit' : undefined;
     // Foreseen: the next plain attack once rested and within reach, or the end of a special move.
     const c = e.casting;
     let due = 9;

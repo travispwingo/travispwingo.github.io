@@ -81,5 +81,15 @@ export function footing(rig) {
       place(bone, up);
     }
   }
-  return { place, lowest, lift };
+  // Let a fallen body down, or up, until its trunk touches the ground. Fins, reeds and crystals on its back give
+  // way under the weight, so it may `sink` by so much.
+  function drop(root, trunk, by = 1, sink = 0.02) {
+    place(root);
+    root.position.y -= (lowest(trunk) + sink) * by;
+    place(root);
+  }
+  // Lay a whole tail or limb down, joint after joint, each with everything that hangs from it.
+  const lay = (chain, floor = 0, most = 0.8) =>
+    chain.forEach((bone, i) => lift(bone, chain.slice(i), floor, most));
+  return { place, lowest, lift, drop, lay };
 }

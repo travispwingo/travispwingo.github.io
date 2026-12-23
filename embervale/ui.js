@@ -23,25 +23,37 @@ export function make(spec, props, ...children) {
   el.append(...children.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
-let timer;
-export function message(text) {
+// Lines of news, newest last: gold for what happened, red for what cannot be done now. The same words twice
+// only stay longer, and a new refusal takes the place of the one before it.
+export function message(text, kind = '') {
+  if (!text) return;
   const notice = $('#notice'),
-    panel = $('#panel');
-  // An open window covers the page, so its notices have to live inside it.
-  const home = panel.open ? panel : document.body;
+    panel = $('#panel'),
+    play = $('#play');
+  // A paused window covers the page, so its news has to appear inside it.
+  const home = panel.open ? panel : play.hidden ? document.body : $('#news');
   if (notice.parentElement !== home) home.append(notice);
-  clearTimeout(timer);
-  notice.textContent = text;
-  timer = setTimeout(() => (notice.textContent = ''), 3200);
+  let line = [...notice.children].find((x) => (kind && x.className === kind) || x.textContent === text);
+  if (line) line.getAnimations().forEach((a) => a.cancel());
+  else notice.append((line = make('p' + (kind && '.' + kind))));
+  line.textContent = text;
+  while (notice.childElementCount > 3) notice.firstChild.remove();
+  line.animate([{ opacity: 1 }, { opacity: 1, offset: 0.86 }, { opacity: 0 }], 3400).onfinish = () =>
+    line.remove();
 }
 export function closePanel() {
   $('#panel').close();
 }
 $('#close').onclick = closePanel;
 $('#panel').addEventListener('close', () => {
-  if (!$('#panel').open) document.body.append($('#notice'));
+  const notice = $('#notice');
+  if ($('#panel').open) return;
+  if ($('#panel').contains(notice)) notice.replaceChildren();
+  // Buttons that stay behind would hold on to the whole world they belong to.
+  $('#content').replaceChildren();
 });
-// `kind` picks a layout in the stylesheet: wide windows, parchment and so on.
+// The one window that stops the world: the game menu, settings and save files. Everything else is on the desk.
+// `kind` picks a layout in the stylesheet.
 export function openPanel(title, kind = '') {
   const panel = $('#panel');
   panel.dataset.kind = kind;

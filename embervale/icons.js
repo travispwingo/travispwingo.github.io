@@ -920,6 +920,15 @@ const chart = {
     forge(c, ring(50, 50, 27), 'iron');
     forge(c, 'M50 30L66 50L50 70L34 50Z', 'blood', { glow: '#ff6a4a' });
   },
+  eye(c) {
+    ground(c, 'ward', 2);
+    forge(c, 'M4 52C22 22 38 16 50 16C62 16 78 22 96 52C78 80 62 86 50 86C38 86 22 80 4 52Z', 'gold');
+    forge(c, 'M14 52C28 32 40 27 50 27C60 27 72 32 86 52C72 71 60 76 50 76C40 76 28 71 14 52Z', 'cream', {
+      strokes: 20,
+    });
+    orb(c, 50, 51, 23, '#2f7ad4', '#c8f0ff');
+    forge(c, 'M50 40C57 40 60 45 60 51C60 58 56 62 50 62C44 62 40 58 40 51C40 45 43 40 50 40Z', 'shadow');
+  },
   feat(c) {
     ground(c, 'arcane', 3);
     forge(c, 'M30 52L20 98L38 88L50 98L62 88L80 98L70 52Z', 'blood');
@@ -1167,3 +1176,12 @@ export function auraArt(a) {
 export const tile = (url, style = '') =>
   '<i class="art ' + style + '" style="background-image:url(' + url + ')"></i>';
 export const iconKeys = Object.keys(chart);
+// Icons are painted when they are first needed, which would hold up the first look into a full bag. This paints
+// one of those that are still missing with every call, what the hero owns first.
+export function brushUp(items) {
+  const jobs = [...items.map((item) => () => itemArt(item)), ...iconKeys.map((key) => () => art(key))];
+  return () => {
+    const done = cache.size;
+    while (jobs.length && cache.size === done) jobs.shift()();
+  };
+}

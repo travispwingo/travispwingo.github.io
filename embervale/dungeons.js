@@ -16,7 +16,7 @@ export const dungeons = [
     lore: 'A king was buried here with his whole court. They were not all dead at the time.',
     // [species, x, z]; packs share the same group number and fight together.
     packs: [
-      [['skeleton', -2, -13], ['skeleton', 2, -14]],
+      [['skeleton', -2, -17], ['skeleton', 2, -18]],
       [['skeleton', -6, -33], ['boneseer', -7, -37], ['ghoul', 6, -34]],
       [['ghoul', 20, -38], ['ghoul', 23, -37]],
       [['skeleton', 36, -57], ['boneseer', 36, -62]],
@@ -30,7 +30,7 @@ export const dungeons = [
     x: 1300, z: 0, rooms: mirror(barrow),
     lore: 'The first smiths struck a bargain with the fire under the mountain. The fire kept its half.',
     packs: [
-      [['smith', -2, -13], ['slagling', 2, -15]],
+      [['smith', -2, -17], ['slagling', 2, -19]],
       [['forgeguard', 6, -34], ['smith', 7, -38], ['slagling', -6, -33]],
       [['slagling', -20, -38], ['slagling', -23, -37], ['slagling', -22, -39]],
       [['forgeguard', -36, -58], ['smith', -36, -63]],
@@ -44,7 +44,7 @@ export const dungeons = [
     x: 1600, z: 0, rooms: throne,
     lore: 'Under Frostcrown a king sits perfectly still, waiting for the last hearth to go out.',
     packs: [
-      [['frozen', -2, -14], ['frozen', 2, -16], ['icecaller', 0, -21]],
+      [['frozen', -2, -18], ['frozen', 2, -20], ['icecaller', 0, -24]],
       [['frozen', -7, -38], ['icecaller', -8, -46]],
       [['frozen', 7, -38], ['frozen', 8, -46]],
       [['frozen', -22, -44], ['icecaller', -26, -44]],
@@ -68,8 +68,9 @@ export function onFloor(x, z, r = 0.55) {
     covered(d, x + r, z + r)
   );
 }
+// The straight line between two places in a dungeon runs over its floor all the way.
+// The open country has its own rules in sight.js.
 export function sightline(a, b) {
-  if (!dungeonAt(a.x)) return true;
   const steps = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z));
   for (let i = 1; i < steps; i++) {
     const u = i / steps;

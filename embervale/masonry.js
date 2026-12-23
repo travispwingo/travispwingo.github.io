@@ -7,9 +7,13 @@ import { pieceFor } from './woodcraft.js';
 import { Canopy, sprayFor } from './canopy.js';
 
 const tau = Math.PI * 2;
-// Negative paint indices have no texture. Glow also carries its own light.
+// Negative paint indices have no texture. Glow also carries its own light. Those from 40 on are no paintings
+// either: paint.js mixes cut crystal, ice and the snow of the ground from the others.
 export const plain = -1,
-  glow = -2;
+  glow = -2,
+  crystalline = 40,
+  frozen = 41,
+  snowy = 42;
 export const ink = {
   oak: 0x553527,
   pale: 0xb38557,
@@ -92,7 +96,34 @@ const pebbles = [5, 17, 29].map((seed) => boulder(seed, 1, 9));
 const ball = new T.IcosahedronGeometry(0.5, 1);
 ball.setAttribute('normal', ball.attributes.position.clone());
 ball.normalizeNormals();
-const simple = { gem: new T.OctahedronGeometry(0.5), ball };
+// A heap of blown snow: low, lumpy and combed by the wind.
+function heap(detail) {
+  const g = new T.IcosahedronGeometry(0.5, detail),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)],
+      k = 1 + 0.09 * Math.sin(x * 9 + 2 * z) + 0.07 * Math.sin(z * 11 - x * 4 + 1);
+    p.setXYZ(i, x * k, y * (0.86 + 0.24 * k), z * k);
+  }
+  // The corners of the triangles are listed one by one, so those in the same place share a normal.
+  g.computeVertexNormals();
+  const n = g.attributes.normal,
+    shared = new Map(),
+    key = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 1e3)).join();
+  for (let i = 0; i < p.count; i++) {
+    if (!shared.has(key(i))) shared.set(key(i), new T.Vector3());
+    shared.get(key(i)).add(a3.fromBufferAttribute(n, i));
+  }
+  for (let i = 0; i < p.count; i++) n.setXYZ(i, ...shared.get(key(i)).clone().normalize());
+  return g;
+}
+const simple = { gem: new T.OctahedronGeometry(0.5), ball, drift: heap(2) };
+// On a rail or a stalk of straw nobody can see worn edges, and on the cap of a post no lumps.
+const stick = new T.BoxGeometry(1, 1, 1),
+  flurry = heap(1);
+
+// Boards that have lain in the damp for years: silver, moss and old honey.
+const weathered = [0xa19a84, 0x8f8a72, 0xb0a07c, 0x7e7d68, 0x98896a];
 
 export class Yard {
   constructor(seed = 1) {
@@ -105,6 +136,10 @@ export class Yard {
     // seen from afar. Slim timbers and ironwork stay visible, but cast nothing either.
     this.trimmings = [];
     this.fittings = [];
+    // Posts, stalls and other furniture throw shadows, but the lens looks past them: where they come between
+    // it and the hero they dissolve (paint.js). Only `indices`, walls and roofs and rocks, make it come
+    // closer (cover.js).
+    this.loose = [];
     // Painted slopes that stand in for all those shingles when a building is far away.
     this.distant = [];
     this.frame = new T.Matrix4();
@@ -112,6 +147,11 @@ export class Yard {
     this.lights = [];
     this.fires = [];
     this.smokes = [];
+    this.movers = [];
+    this.liquids = [];
+    this.sparks = [];
+    // From which corner to which nothing settles.
+    this.dry = [];
   }
   // Everything drawn inside `fn` is measured from this spot.
   at(x, y, z, yaw, fn, scale = 1, pitch = 0, roll = 0) {
@@ -128,6 +168,19 @@ export class Yard {
     fn(this);
     this.frame = this.stack.pop();
   }
+  // Whatever `fn` draws is furniture that the lens looks past.
+  lightly(fn) {
+    const solid = this.indices;
+    this.indices = this.loose;
+    fn(this);
+    this.indices = solid;
+  }
+  // Neither snow nor ash nor moss settles on what `fn` draws: a room under its roof, or a hearth.
+  sheltered(fn) {
+    const from = this.count;
+    fn(this);
+    this.dry.push([from, this.count]);
+  }
   where(x, y, z) {
     return new T.Vector3(x, y, z).applyMatrix4(this.frame);
   }
@@ -139,8 +192,35 @@ export class Yard {
     const p = this.where(x, y, z);
     this.fires.push({ x: p.x, y: p.y, z: p.z, size, tint });
   }
+  // A forge whose bellows throw sparks.
+  bellows(x, y, z) {
+    this.sparks.push(this.where(x, y, z));
+  }
   smoke(x, y, z) {
     this.smokes.push(this.where(x, y, z));
+  }
+  // A part that moves by itself. `fn` draws it round its own middle and `act(object, time)` turns it.
+  moving(x, y, z, yaw, fn, act, scale = 1) {
+    const own = new Yard(1 + Math.floor(this.rand() * 1e6));
+    fn(own);
+    this.at(x, y, z, yaw, () => this.movers.push({ yard: own, frame: this.frame.clone(), act }), scale);
+  }
+  // Cloth for the wind (linen.js). `draw` gets a yard of its own; slack(x, h, z) tells how freely each point
+  // hangs.
+  linen(slack, draw) {
+    const own = (this.cloth ??= Object.assign(new Yard(1 + Math.floor(this.rand() * 1e6)), { slack: [] }));
+    own.frame = this.frame;
+    draw(own);
+    const back = this.frame.clone().invert(),
+      p = new T.Vector3();
+    for (let i = own.slack.length; i < own.count; i++) {
+      p.fromArray(own.points, i * 3).applyMatrix4(back);
+      own.slack.push(Math.max(0, slack(p.x, p.y, p.z)));
+    }
+  }
+  // Running water or fire over a surface function, `long` metres from top to bottom. See liquids.js.
+  liquid(fn, kind, o = {}) {
+    this.liquids.push({ fn, kind, frame: this.frame.clone(), ...o });
   }
   vertex(p, n, c, tone, u, v, tile) {
     if (this.count === this.size) {
@@ -193,7 +273,8 @@ export class Yard {
     const m = local.clone();
     const bulk = w * h * d;
     const list = bulk < 0.03 ? this.trimmings : bulk < 0.15 ? this.fittings : this.indices;
-    this.pour(simple[type] || pieceFor(type, w, h, d, tile, this.count), color, m, tile, list);
+    const shape = type === 'drift' && Math.max(w, d) < 0.9 ? flurry : simple[type];
+    this.pour(shape || pieceFor(type, w, h, d, tile, this.count), color, m, tile, list);
   }
   // A squared timber between two points.
   strut(p, q, w, d, color = ink.oak, tile = swatch(color)) {
@@ -203,8 +284,9 @@ export class Yard {
     const length = c3.length();
     quat.setFromUnitVectors(up, c3.normalize());
     const m = new T.Matrix4().compose(a3.add(b3).multiplyScalar(0.5), quat, b3.set(w, length, d));
-    const list = Math.max(w, d) < 0.24 ? this.fittings : this.indices;
-    this.pour(pieceFor('beam', w, length, d, tile, this.count), color, m, tile, list);
+    const thick = Math.max(w, d),
+      list = thick < 0.24 ? this.fittings : thick < 0.7 ? this.loose : this.indices;
+    this.pour(thick < 0.07 ? stick : pieceFor('beam', w, length, d, tile, this.count), color, m, tile, list);
   }
   rock(x, y, z, w, h, d, yaw = 0, color = 0x88847b, small = false, tile = surface.rock) {
     local.compose(a3.set(x, y, z), quat.setFromEuler(euler.set(0, yaw, 0)), b3.set(w, h, d));
@@ -212,7 +294,8 @@ export class Yard {
     const g = shapes[Math.floor(this.rand() * shapes.length)];
     this.pour(g, color, local.clone(), tile, this.indices, Math.max(0.6, Math.max(w, h, d) / 2.4));
   }
-  // A curved surface. fn(u, v) returns a point; across × up whole swatches cover it, each split into sub cells.
+  // A curved surface. fn(u, v) returns a point; across × up whole swatches cover it, each split into sub
+  // cells. `tone` darkens a point: it is told u, v and how high the point lies in its own swatch.
   sheet(fn, color, tile, o = {}) {
     const {
       across = 1,
@@ -253,7 +336,7 @@ export class Yard {
                 point(u, v, a3),
                 n3,
                 base,
-                tone ? tone(u, v) : 1,
+                tone ? tone(u, v, t) : 1,
                 u0 + (u1 - u0) * q,
                 v0 + (v1 - v0) * t,
                 tile,
@@ -269,10 +352,12 @@ export class Yard {
         }
     }
   }
-  // Four leaning walls, built from cells about `cell` metres wide. `top` shrinks or jetties the upper edge.
+  // Four leaning walls, built from cells about `cell` metres wide. `top` shrinks or jetties the upper edge,
+  // and `slant` tips it: how far it rises for every metre to the right and to the front.
   box(color, x, y, z, w, h, d, o = {}) {
-    const { tile = swatch(color), cell = 1.7, top = [w, d], lid = true, bulge = 0 } = o;
+    const { tile = swatch(color), cell = 1.7, top = [w, d], lid = true, bulge = 0, slant = [0, 0] } = o;
     const [tw, td] = top;
+    const tip = (a, b) => a * slant[0] + b * slant[1];
     const rise = Math.max(1, Math.round(h / (cell * 0.75)));
     for (let k = 0; k < 4; k++) {
       const odd = k % 2;
@@ -286,10 +371,13 @@ export class Yard {
       const across = Math.max(1, Math.round(run / cell));
       this.sheet(
         (u, v) => {
+          // A wall that swells grows wider too, so that it still meets its neighbours at the corners.
           const swell = bulge * Math.sin(v * Math.PI);
-          const a = (u - 0.5) * (run + (upper - run) * v),
-            r = (reach + (reachTop - reach) * v) / 2 + swell;
-          return [x + a * c + r * s, y + h * v, z - a * s + r * c];
+          const a = (u - 0.5) * (run + (upper - run) * v + 2 * swell),
+            r = (reach + (reachTop - reach) * v) / 2 + swell,
+            p = a * c + r * s,
+            q = r * c - a * s;
+          return [x + p, y + (h + tip(p, q)) * v, z + q];
         },
         color,
         tile,
@@ -297,15 +385,42 @@ export class Yard {
       );
     }
     if (lid)
-      this.sheet((u, v) => [x + (u - 0.5) * tw, y + h, z - (v - 0.5) * td], color, tile, {
+      this.sheet((u, v) => [
+        x + (u - 0.5) * tw, y + h + tip((u - 0.5) * tw, (0.5 - v) * td), z - (v - 0.5) * td,
+      ], color, tile, {
         across: Math.max(1, Math.round(tw / 2)),
         rise: Math.max(1, Math.round(td / 2)),
       });
   }
+  // One board along x with a grain of its own: a quarter of the painted planks. `h` is its upper face.
+  board(x, h, z, long, wide, thick = 0.13, dyes = weathered) {
+    const color = dyes[Math.floor(this.rand() * dyes.length)],
+      q = Math.floor(this.rand() * 4) / 4,
+      tone = 0.82 + 0.3 * this.rand(),
+      rise = Math.max(1, Math.round(long / (wide * 5))),
+      grain = { rise, crop: [q + 0.008, 0.006, q + 0.242, 0.994] },
+      end = { crop: [q + 0.01, 0.45, q + 0.24, 0.55], tone: () => 0.7 };
+    const at = (v) => x + (0.5 - v) * long;
+    this.sheet(
+      (u, v) => [at(v), h, z + (0.5 - u) * wide], color, surface.wood, { ...grain, tone: () => tone }
+    );
+    for (const s of [-1, 1]) {
+      const edge = z + (s * wide) / 2;
+      this.sheet(
+        (u, v) => [at(v), h - thick * u, edge], color, surface.wood,
+        { ...grain, tone: () => 0.62, flip: s < 0 }
+      );
+      this.sheet(
+        (u, v) => [x + (s * long) / 2, h - thick * (1 - v), z + (0.5 - u) * wide * s], color, surface.wood,
+        end
+      );
+    }
+  }
   // Turned stone, thatch or metal. The profile runs upwards as [height, radius].
   drum(color, x, z, profile, o = {}) {
     const { tile = swatch(color), sides = 12, across = Math.max(2, Math.round(sides / 3)), flat = false } = o;
-    const each = Math.max(1, Math.round(sides / across));
+    const each = Math.max(1, Math.round(sides / across)),
+      list = o.list ?? (Math.max(...profile.map((p) => p[1])) < 0.5 ? this.loose : this.indices);
     for (let k = 0; k + 1 < profile.length; k++) {
       const [y0, r0] = profile[k],
         [y1, r1] = profile[k + 1];
@@ -317,15 +432,17 @@ export class Yard {
         },
         color,
         tile,
-        { across, sub: [each, 1], flat, tone: o.tone, crop: o.crop },
+        { across, sub: [each, 1], flat, tone: o.tone, crop: o.crop, list },
       );
     }
   }
-  // Drag a bevelled section along a path of [x, y, z, radius]. Four sides read as timber, more as a branch or horn.
+  // Drag a bevelled section along a path of [x, y, z, radius]. Four sides read as timber, more as a branch or
+  // horn.
   sweep(path, color, o = {}) {
     const { tile = swatch(color), sides = 4, squash = 1, both = false } = o;
     const thick = Math.max(...path.map((p) => p[3]));
-    const list = thick < 0.06 ? this.trimmings : thick < 0.14 ? this.fittings : this.indices;
+    const list =
+      thick < 0.06 ? this.trimmings : thick < 0.14 ? this.fittings : thick < 0.35 ? this.loose : this.indices;
     dye.set(color);
     const base = dye.clone();
     const spots = path.map((p) => new T.Vector3(p[0], p[1], p[2]));
@@ -357,6 +474,12 @@ export class Yard {
     });
     const [u0, v0, u1, v1] = crops[tile] || whole;
     const steps = rings.length - 1;
+    // Bark is measured along the wood and repeats. Laid once on every step, it would be squeezed into rings.
+    const grain = tile === surface.bark && sides > 4,
+      wraps = 2 * Math.max(1, Math.round((thick * tau) / 3.4)),
+      long = Math.min(2.1, Math.max(0.5, (2.4 * thick * tau) / wraps)),
+      run = [0];
+    for (let i = 0; i < steps; i++) run.push(run[i] + spots[i].distanceTo(spots[i + 1]) / long);
     for (let i = 0; i < steps; i++)
       for (let k = 0; k < sides; k++) {
         const quad = [rings[i][k], rings[i][k + 1], rings[i + 1][k], rings[i + 1][k + 1]];
@@ -377,8 +500,8 @@ export class Yard {
             sides === 4 ? flatFace : n,
             base,
             tile === glow ? 0.5 : 0.82 + 0.3 * (k % 2) * (sides === 4 ? 1 : 0.3),
-            u0 + (u1 - u0) * u,
-            v0 + (v1 - v0) * t,
+            grain ? ((k + (j % 2)) / sides) * wraps : u0 + (u1 - u0) * u,
+            grain ? run[i + (j >> 1)] : v0 + (v1 - v0) * t,
             tile,
           );
         });
@@ -423,12 +546,6 @@ export class Yard {
     const base = new T.Color(color),
       moss = new T.Color(o.moss ?? 0x55702f),
       shade = new T.Color();
-    // Dark boards underneath fill the gaps, and cast the roof's shadow in place of every single shingle.
-    this.sheet(fn, base.clone().multiplyScalar(0.3).getHex(), plain, {
-      sub: [wrap ? 10 : 4, 4],
-      flip: o.flip,
-      both: true,
-    });
     const normal = (u, v, out) => {
       const e = 0.01;
       const p = new T.Vector3(...fn(u, Math.min(1, v + e))).sub(new T.Vector3(...fn(u, Math.max(0, v - e))));
@@ -436,14 +553,25 @@ export class Yard {
       out.crossVectors(q, p).normalize();
       return o.flip ? out.negate() : out;
     };
-    const raised = (u, v) => {
+    const raised = (lift) => (u, v) => {
       const n = normal(u, v, new T.Vector3());
-      return new T.Vector3(...fn(u, v)).addScaledVector(n, thick).toArray();
+      return new T.Vector3(...fn(u, v)).addScaledVector(n, lift).toArray();
     };
-    this.sheet(raised, color, tile, {
-      across: Math.max(2, Math.round(cols / 4)),
-      rise: Math.max(1, Math.round(rows / 5)),
-      sub: [2, 2],
+    // Dark boards underneath fill the gaps, and cast the roof's shadow in place of every single shingle. Most roofs
+    // swing up towards their gables. Laid in long pieces, the boards would cut through the shingles there.
+    this.sheet(raised(-0.03), base.clone().multiplyScalar(0.3).getHex(), plain, {
+      sub: [10, Math.max(4, rows - 3)],
+      flip: o.flip,
+      both: true,
+    });
+    // From afar one sheet stands for them all. Roofs without a painted tile keep their rows as bands of
+    // shade.
+    const banded = tile < 0 || tile === surface.hair;
+    this.sheet(raised(thick), base.clone().multiplyScalar(banded ? 0.8 : 1).getHex(), tile, {
+      across: Math.max(2, Math.round(cols / (banded ? 2 : 4))),
+      rise: banded ? rows : Math.max(1, Math.round(rows / 5)),
+      sub: banded ? [1, 1] : [2, 2],
+      tone: banded ? (u, v, t) => 1 - 0.42 * t : undefined,
       flip: o.flip,
       list: this.distant,
     });
@@ -478,7 +606,9 @@ export class Yard {
         ];
         const under = [corner(u0, v0, 0), corner(mid, Math.max(0, v0 - 0.05 / rows), 0), corner(u1, v0, 0)];
         const face = normal(mid, (v0 + v1) / 2, new T.Vector3()).transformDirection(this.frame);
+        // The butt end faces down the slope. It takes half of its light from above, or it would look like a slot.
         const down = new T.Vector3().subVectors(quad[1], corner(mid, v1, 0)).transformDirection(this.frame);
+        down.addScaledVector(face, 0.75).normalize();
         shade.copy(base).lerp(moss, rand() < mossy ? 0.35 + rand() * 0.35 : 0);
         shade.multiplyScalar(0.72 + rand() * 0.5);
         const cu = rand() * 0.62,
@@ -491,12 +621,12 @@ export class Yard {
         put(quad[2], face, 1.12, 1, 0);
         put(quad[3], face, 0.62, 0, 1);
         put(quad[4], face, 0.62, 1, 1);
-        put(quad[0], down, 0.95, 0, 0.2);
-        put(quad[1], down, 1, 0.5, 0.2);
-        put(quad[2], down, 0.95, 1, 0.2);
-        put(under[0], down, 0.35, 0, 0);
-        put(under[1], down, 0.35, 0.5, 0);
-        put(under[2], down, 0.35, 1, 0);
+        put(quad[0], down, 0.88, 0, 0.2);
+        put(quad[1], down, 0.94, 0.5, 0.2);
+        put(quad[2], down, 0.88, 1, 0.2);
+        put(under[0], down, 0.42, 0, 0);
+        put(under[1], down, 0.42, 0.5, 0);
+        put(under[2], down, 0.42, 1, 0);
         const list = [0, 1, 3, 1, 4, 3, 1, 2, 4, 8, 6, 5, 8, 9, 6, 9, 7, 6, 9, 10, 7];
         if (o.flip) list.reverse();
         for (const j of list) this.trimmings.push(start + j);
@@ -583,18 +713,26 @@ export class Yard {
       this.trimmings.push(start, start + 1, start + 3, start, start + 3, start + 2);
     }
   }
-  mesh(material) {
+  // With `light` nothing in it is a wall.
+  mesh(material, light = false) {
     const g = new T.BufferGeometry();
     const n = this.count * 3;
+    // A quarter more on the number of the paint marks what may dissolve before the lens.
+    for (const list of [this.trimmings, this.fittings, this.loose, ...(light ? [this.indices] : [])])
+      for (const v of list) this.coords[v * 3 + 2] = Math.floor(this.coords[v * 3 + 2] + 0.5) + 0.25;
     g.setAttribute('position', new T.BufferAttribute(this.points.slice(0, n), 3));
     g.setAttribute('normal', new T.BufferAttribute(this.bends.slice(0, n), 3));
     g.setAttribute('color', new T.BufferAttribute(this.dyes.slice(0, n), 3));
-    g.setAttribute('paintUV', new T.BufferAttribute(this.coords.slice(0, n), 3));
-    // One index buffer serves three views: everything up close, solids alone for shadows, and fittings, solids
-    // and painted roofs from afar.
-    const parts = [this.trimmings, this.fittings, this.indices, this.distant];
-    const [fine, slim, solid, last] = parts.map((p) => p.length);
-    const list = new Uint32Array(fine + slim + solid + last);
+    const coords = this.coords.slice(0, n);
+    // A sixteenth less marks whatever is sheltered.
+    for (const [from, to] of this.dry) for (let i = from; i < to; i++) coords[i * 3 + 2] -= 1 / 16;
+    g.setAttribute('paintUV', new T.BufferAttribute(coords, 3));
+    // One index buffer serves five views: everything up close, what throws a shadow, walls alone for the
+    // lens, all but the trimmings, with painted roofs, from some way off, and from far away no slender parts
+    // either.
+    const parts = [this.trimmings, this.fittings, this.loose, this.indices, this.distant];
+    const [fine, slim, loose, solid, last] = parts.map((p) => p.length);
+    const list = new Uint32Array(fine + slim + loose + solid + last);
     let end = 0;
     for (const p of parts) {
       list.set(p, end);
@@ -603,15 +741,25 @@ export class Yard {
     g.setIndex(new T.BufferAttribute(list, 1));
     g.computeBoundingSphere();
     const mesh = new T.Mesh(g, material);
-    let far = false;
-    const range = () => (far ? g.setDrawRange(fine, Infinity) : g.setDrawRange(0, end - last));
+    // 0 is near, 1 some way off, 2 far away.
+    let far = 0;
+    const range = () => {
+      if (far) g.setDrawRange(far > 1 ? fine + slim : fine, Infinity);
+      else g.setDrawRange(0, end - last);
+    };
     range();
-    mesh.userData.simplify = (on) => {
-      far = on;
+    // Everything here is drawn where it stands, so the sphere needs no matrix.
+    mesh.userData.simplify = (eye, near = 24) => {
+      const gap = eye.distanceTo(g.boundingSphere.center) - g.boundingSphere.radius;
+      far = gap > 55 ? 2 : gap > near ? 1 : 0;
       range();
     };
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.onBeforeShadow = () => g.setDrawRange(fine + slim, solid);
+    // cover.js asks for the walls in the same way, but without a renderer.
+    mesh.onBeforeShadow = (renderer) =>
+      renderer && far < 2
+        ? g.setDrawRange(fine + slim, loose + solid)
+        : g.setDrawRange(fine + slim + loose, solid);
     mesh.onAfterShadow = range;
     return mesh;
   }

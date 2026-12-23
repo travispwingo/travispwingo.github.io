@@ -2,8 +2,8 @@
 // Timber and stone are poured into the yard. Leaves are gathered apart, because they need their own material.
 import * as T from './lib/three.module.min.js';
 import { surface } from './paint.js';
-import { ink, plain, glow } from './masonry.js';
-import { lantern, bracket, ivy } from './furniture.js';
+import { ink, plain, glow, snowy } from './masonry.js';
+import { lantern, bracket, ivy } from './fittings.js';
 import { Canopy } from './canopy.js';
 import { sprite } from './foliage.js';
 
@@ -87,7 +87,9 @@ function curtain(y, at, w, length, kind) {
 const autumn = [0xb23a1a, 0xd8621c, 0x7d2a1a];
 const vines = [0x35602c, 0x4f7a2c, 0x274a26, 0x8a3a1e];
 // What grows, hangs and glows in each zone.
-export const wilds = [
+// Violet leaves come out of this dye as if rimed with frost.
+const hoar = new T.Color(1.5, 2.6, 1.45);
+const wilds = [
   { bark: 0x5a4334, leaf: { cuts: ['rust', 'rust', 'oak'] }, vine: vines },
   { bark: 0x5c4132, leaf: { cuts: ['maple', 'maple', 'rust'], tint: 0xffd8c8 }, vine: autumn },
   {
@@ -103,7 +105,9 @@ export const wilds = [
     hang: { cut: 'willow', tint: 0xb06cf0, light: 0.1 },
     vine: [0x6b4aa8, 0x8f5fd0, 0x4a7a5a],
   },
-  { bark: 0x5a5560, leaf: { cuts: ['snowbough'] }, vine: [0xdcecff, 0xb9d5f0, 0xcfe2ee], frost: true },
+  { bark: 0x5a5560, leaf: { cuts: ['violet'], tint: hoar }, vine: [
+    0xdcecff, 0xb9d5f0, 0xcfe2ee,
+  ], frost: true },
 ];
 
 // Smooth a few guide points of [x, y, z, radius] into a flowing limb.
@@ -397,7 +401,7 @@ export function archStump(y, id, { glass, light, wall = stone } = {}) {
       [0, 4.98, 2.1],
       [-0.1, 8.75, 1.9],
     ])
-      y.part('ball', ink.snow, x, h, 0, w, 0.34, w * 0.8, 0, 0, 0, plain);
+      y.part('drift', 0xffffff, x, h, 0, w, 0.34, w * 0.8, 0, 0, 0, snowy);
   y.at(0, 0, 0, Math.PI / 2, () => {
     bracket(y, 0, 4.1, 0.64, 1.15);
     lantern(y, 0, 4.12, 1.72, 1.45, glass, light);
