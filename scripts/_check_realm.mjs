@@ -2,7 +2,7 @@
 import { uncover } from '../embervale/discovery.js';
 import assert from 'node:assert/strict';
 import { Realm, degrees } from '../embervale/simulation.js';
-import { newHero, restore, roster, store, saveWarning } from '../embervale/save.js';
+import { newHero, restore } from '../embervale/save.js';
 import { zones, dist, stats, createWorld, dungeons, xpFor, inside, random, ponds, waterDepth, solids, settlements } from '../embervale/realm.js';
 import { gear, roll, uniques, validItem, mending } from '../embervale/items.js';
 import { abilities, spellbook, talents, canLearn, talentPoints, spent } from '../embervale/abilities.js';
@@ -430,48 +430,6 @@ for (const bad of [
   console.log('Corrupt saves rejected, version 1 heroes upgraded');
 }
 {
-  const storage = new Map();
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key) => storage.get(key) ?? null,
-      setItem: (key, value) => storage.set(key, value),
-    },
-  });
-  const hero = newHero('Astra', 1, 1, 123);
-  hero.stable = [2, 0, 1];
-  hero.chests = Array.from({ length: 17 }, (_, i) => i);
-  assert(store(hero));
-  const [older] = roster();
-  const [newer] = roster();
-  assert(store(older));
-  newer.chests.push(17);
-  newer.level++;
-  newer.quests[0] = -2;
-  assert(store(newer));
-  assert(!store(older));
-  assert.match(saveWarning(older), /another tab/);
-  assert.deepEqual(roster(), [newer]);
-  const other = newHero('Torin', 0, 0, 456);
-  assert(store(other));
-  const landing = { ...newer, x: 171, z: 2 };
-  assert(store(newer, { snapshot: landing }));
-  assert.deepEqual(roster(), [landing, other]);
-  Object.assign(newer, landing);
-  newer.coin++;
-  assert(store(newer));
-  const backup = clone(older);
-  assert(!store(backup, { replacing: older }));
-  assert(store(backup, { replacing: newer }));
-  assert(!store(newer));
-  assert.deepEqual(roster(), [backup, other]);
-  storage.clear();
-  assert(!store(backup));
-  assert(store(clone(backup)));
-  delete globalThis.localStorage;
-  console.log('Independent revisions, stale tabs, in-flight saves and confirmed replacement passed');
-}
-{
   // One table of outcomes for every blow.
   const plain = strikeOdds({ gap: 0, type: 'humanoid', crit: 10, plain: true, shield: true });
   assert.deepEqual([plain.miss, plain.dodge, plain.parry, plain.block, plain.glance], [5, 5, 5, 22, 0]);
@@ -491,7 +449,7 @@ for (const bad of [
 {
   // Presses: one may wait its turn, an early one is told why, and one error a second is enough.
   const { g, p, tick, meet, of, told } = simulate(0, 10, 7, true);
-  const e = meet([of('scorpid')], 2.5);
+  const e = meet([of('ashsting')], 2.5);
   e.max = e.hp = 1e6;
   p.hp = 1e5;
   p.mana = 100;
@@ -529,7 +487,7 @@ for (const bad of [
 {
   // Casts are pushed back by blows, three times at most. Plain shots need a steady stance, bows need room.
   const { g, p, tick, meet, of, told, blows } = simulate(2, 10, 8, true);
-  const e = meet([of('scorpid')], 1e3);
+  const e = meet([of('ashsting')], 1e3);
   p.x = e.x + 15;
   g.focus = e;
   g.use('firebolt');
@@ -543,7 +501,7 @@ for (const bad of [
   assert(g.casting.pushed === 3 && g.casting.end > due + 1.2 && g.casting.end <= due + 1.51, 'A cast loses up to a second and a half');
   g.interruptCast();
   const archer = simulate(1, 10, 9, true);
-  const foe = archer.meet([archer.of('scorpid')], 15);
+  const foe = archer.meet([archer.of('ashsting')], 15);
   archer.p.pet = -1;
   foe.max = foe.hp = 1e6;
   archer.g.focus = foe;
@@ -568,7 +526,7 @@ for (const bad of [
 {
   // Bodies: a creature stops where fronts meet, several spread out, a runner is caught, a heavy one falls behind.
   const { g, p, tick, meet, of } = simulate(0, 10, 11, true);
-  const wolves = g.entities.filter((e) => e.species === 'crocolisk' && e.rank === 'normal').slice(0, 3);
+  const wolves = g.entities.filter((e) => e.species === 'snapjaw' && e.rank === 'normal').slice(0, 3);
   meet(wolves, 8);
   p.hp = 1e6;
   for (const e of wolves) e.hp = e.max = 1e6;
@@ -579,7 +537,7 @@ for (const bad of [
   }
   for (const e of wolves) {
     const d = dist(e, p);
-    assert(d > species.crocolisk.long + 0.2 && d < species.crocolisk.long + 1.6, 'A snapjaw stands ' + d.toFixed(2) + ' m away');
+    assert(d > species.snapjaw.long + 0.2 && d < species.snapjaw.long + 1.6, 'A snapjaw stands ' + d.toFixed(2) + ' m away');
     for (const m of wolves) if (m !== e) assert(dist(m, e) > 1.1, 'Two snapjaws share one place: ' + dist(m, e).toFixed(2));
   }
   const run = (key, seconds) => {
@@ -634,7 +592,7 @@ for (const bad of [
   tick(4);
   assert(!boar.engaged, 'A boar begins no fight');
   p.level = 12;
-  const dozer = meet([g.entities.find((e) => e.species === 'crocolisk' && e.sleeper)], 6);
+  const dozer = meet([g.entities.find((e) => e.species === 'snapjaw' && e.sleeper)], 6);
   dozer.sleeper = 'always';
   dozer.asleep = true;
   p.level = 8;

@@ -239,7 +239,7 @@ export const company = {
     this.setCool('growl', 5);
     const top = Math.max(1, ...(e.threat?.values() || []));
     this.threaten(e, this.pet, top * 0.5 + this.power * 0.6);
-    this.effect(e, 'Growl', 0xffc06a, null, { kind: 'text' });
+    this.effect(e, 'Bristle', 0xffc06a, null, { kind: 'text' });
     this.sound('roar', false, { at: this.pet, kind: 'wolf' });
   },
   // Orders from the hunter: attack, follow, stay, growl.

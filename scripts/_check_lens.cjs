@@ -504,7 +504,8 @@ const sections = {
     const time = await page.evaluate(() => window.before.time);
     await wait(500);
     assert.equal(await page.evaluate(() => window.before.time), time, 'time stands still meanwhile');
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('embervale.heroes.1'))[0].gold), 4321);
+    const kept = () => page.evaluate(async () => (await import('./heroes.js')).roster()[0].gold);
+    assert.equal(await kept(), 4321);
     assert.match(await page.textContent('#crossing p'), /safe/);
     await page.evaluate(() => window.card.restoreContext());
     await page.waitForFunction(() => window.realm !== window.before && document.querySelector('#crossing').hidden);

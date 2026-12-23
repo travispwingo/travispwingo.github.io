@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "seed": 103,
+  "name": "Gorrak",
+  "race": 2,
+  "job": 2,
+  "level": 11,
+  "x": 361,
+  "z": -167,
+  "hp": 1,
+  "mana": 115,
+  "coin": 90,
+  "xp": 265,
+  "fish": 0,
+  "fishing": 0,
+  "potions": 3,
+  "mount": 0,
+  "stable": [
+    0
+  ],
+  "riding": false,
+  "worn": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "bag": [
+    0,
+    2,
+    0,
+    3,
+    14,
+    12,
+    15
+  ],
+  "chests": [],
+  "quests": [
+    -2,
+    -2,
+    -2,
+    -2,
+    -2,
+    -2,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1
+  ],
+  "pet": -1,
+  "pets": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "command": 0,
+  "corpse": {
+    "x": 400,
+    "z": -210
+  },
+  "hearth": 0
+}

@@ -343,9 +343,9 @@ dread.Aurelith = effigy({
   },
 });
 
-// The Pale King took the same oath as the Hollow King and froze with it: silver for gold, ice for fire.
+// The Unthawed King took the same oath as the Hollow King and froze with it: silver for gold, ice for fire.
 const rime = 0x9fecff;
-dread['Pale King'] = effigy({
+dread['Unthawed king'] = effigy({
   ...king,
   sculpt(c) {
     monarch(c, {

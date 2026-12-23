@@ -176,7 +176,7 @@ export const hymns = {
         trombones: 'guide .5' } },
     ],
   },
-  // The Pale Throne: a king who has not moved in a thousand years.
+  // The Unlit Hall: a king who has not moved in a thousand years.
   throne: {
     key: 1, time: 3, bpm: 58, room: 'cave', wet: 0.62, level: 0.45, scale: [9, 11, 12, 14, 16, 17, 20],
     tunes: {

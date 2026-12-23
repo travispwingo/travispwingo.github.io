@@ -11,13 +11,13 @@ import { capOf, onOption } from './settings.js';
 const helps = {
   mount: 'Ride your mount. You cannot ride in combat or underground.',
   fish: 'Cast a line beside a village pond, then press again when it splashes.',
-  hearth: 'Return to the settlement your hearthstone is bound to.',
+  hearth: 'Return to the settlement your Homeward Lantern is lit for.',
 };
 const orders = [
   ['petAttack', 'attack', 'Attack', 'fury', 'Send your pet at the enemy you have selected.'],
   ['petFollow', 'follow', 'Follow', 'speed', 'Call your pet back to your side.'],
   ['petStay', 'stay', 'Stay', 'wall', 'Your pet waits here and only defends itself.'],
-  ['petGrowl', 'growl', 'Growl', 'howl', 'Your pet draws the enemy’s anger onto itself.'],
+  ['petGrowl', 'growl', 'Bristle', 'howl', 'Your pet draws the enemy’s anger onto itself.'],
 ];
 // The doors to every window.
 const doorsFor = (p) => [

@@ -231,7 +231,7 @@ module.exports = (tools, now) => {
       await page.evaluate(() => {
         const g = window.realm;
         g.events.feat({ name: 'Deep Pockets', text: 'Carry 10 silver.' });
-        window.telling = setInterval(() => g.say('Hearthstone bound to Bellwick'), 300);
+        window.telling = setInterval(() => g.say('Your Homeward Lantern is lit for Bellwick'), 300);
       });
       await page.waitForSelector('.fanfare.feat', { timeout: 20000 });
       await page.waitForTimeout(700);

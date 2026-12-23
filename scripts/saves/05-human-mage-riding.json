@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "seed": 105,
+  "name": "Ael D'or",
+  "race": 0,
+  "job": 2,
+  "level": 9,
+  "x": 330,
+  "z": 2,
+  "hp": 275,
+  "mana": 115,
+  "coin": 90,
+  "xp": 273,
+  "fish": 0,
+  "fishing": 0,
+  "potions": 3,
+  "mount": 1,
+  "stable": [
+    0,
+    1
+  ],
+  "riding": true,
+  "worn": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "bag": [
+    0,
+    2,
+    0,
+    3,
+    14,
+    12,
+    15
+  ],
+  "chests": [],
+  "quests": [
+    -2,
+    -2,
+    -2,
+    -2,
+    -2,
+    -2,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1
+  ],
+  "pet": -1,
+  "pets": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "command": 0,
+  "corpse": null,
+  "hearth": 2
+}

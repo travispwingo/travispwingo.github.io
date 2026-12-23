@@ -14,7 +14,7 @@ export const slots = [
   'Cloak',
 ];
 export const qualities = [
-  { name: 'Poor', color: '#9d9d9d' },
+  { name: 'Poor', color: '#a39a8c' },
   { name: 'Common', color: '#ffffff' },
   { name: 'Uncommon', color: '#3fe03f' },
   { name: 'Rare', color: '#4d9dff' },
@@ -41,10 +41,10 @@ const mights = ['strength', 'agility', 'intellect', 'intellect'];
 const minds = ['agility', 'stamina', 'spirit', 'spirit'];
 export const affixes = [
   null,
-  { name: 'of the Bear', stamina: 0.24, armor: 0.12 },
-  { name: 'of the Eagle', mind: 0.2, might: 0.1 },
-  { name: 'of the Tiger', might: 0.14, crit: 0.035 },
-  { name: 'of the Falcon', crit: 0.06, haste: 0.06 },
+  { name: 'of the Old Hill', stamina: 0.24, armor: 0.12 },
+  { name: 'of the Lantern', mind: 0.2, might: 0.1 },
+  { name: 'of the Hunt', might: 0.14, crit: 0.035 },
+  { name: 'of Nine Winds', crit: 0.06, haste: 0.06 },
   { name: 'of the Sage', mind: 0.16, haste: 0.08 },
   { name: 'of the Mountain', armor: 0.4, stamina: 0.12 },
 ];
@@ -81,7 +81,7 @@ export const arms = [
 export const weaponRate = (level) => 2.6 + 1.5 * level;
 // Named treasure. `on` lists the affixes it carries at once; `w` restricts weapons to a class.
 export const uniques = {
-  tusk: { name: 'Bristleback’s Tusk', s: 2, l: 4, q: 3, on: [3], note: 'Still warm.' },
+  tusk: { name: 'Hedgebreaker’s Tusk', s: 2, l: 4, q: 3, on: [3], note: 'Still warm.' },
   redhand: { name: 'Redhand’s Signet', s: 8, l: 5, q: 3, on: [4], note: 'It has changed hands before.' },
   howl: { name: 'Cloak of the Long Howl', s: 9, l: 7, q: 3, on: [3], note: 'Wolves look away first.' },
   barkhide: { name: 'Heartwood Legguards', s: 7, l: 7, q: 3, on: [6], note: 'They creak before rain.' },
@@ -98,7 +98,7 @@ export const uniques = {
   umbra: { name: 'Umbriel’s Veil', s: 9, l: 16, q: 3, on: [4], note: 'Woven from a missing hour.' },
   prophet: { name: 'Prophet’s Unblinking Eye', s: 3, l: 16, q: 3, on: [5], note: 'You feel watched.' },
   rime: { name: 'Hrimgar’s Knuckle', s: 8, l: 19, q: 3, on: [1], note: 'Worn as a ring by lesser folk.' },
-  frostking: { name: 'Mantle of the Pale King', s: 5, l: 20, q: 4, on: [1, 3], note: 'Winter bows.' },
+  frostking: { name: 'Mantle of the Unthawed King', s: 5, l: 20, q: 4, on: [1, 3], note: 'Winter bows.' },
   icevein: { name: 'Iceveined Handguards', s: 6, l: 20, q: 3, on: [4], note: 'Steady as a glacier.' },
   aurora: { name: 'Aurora Legwraps', s: 7, l: 20, q: 3, on: [5], note: 'Light bends around them.' },
   wyrmscale: { name: 'Winterwyrm Cuirass', s: 0, l: 20, q: 4, on: [6, 3], note: 'One scale from each century.' },
@@ -106,7 +106,7 @@ export const uniques = {
   kingsblade: { name: 'Oathbreaker', s: 4, w: 0, l: 9, q: 4, on: [3], note: 'It has only failed one king.' },
   kingsbow: { name: 'Widow’s Whisper', s: 4, w: 1, l: 9, q: 4, on: [4], note: 'You will not hear it twice.' },
   kingsstaff: { name: 'Barrowlight', s: 4, w: 2, l: 9, q: 4, on: [5], note: 'The dead lean toward it.' },
-  kingsmace: { name: 'Last Benediction', s: 4, w: 3, l: 9, q: 4, on: [2], note: 'Say the words.' },
+  kingsmace: { name: 'Last Blessing', s: 4, w: 3, l: 9, q: 4, on: [2], note: 'Say the words.' },
   forgeblade: { name: 'Emberbrand', s: 4, w: 0, l: 15, q: 4, on: [3], note: 'Quenched in dragon’s breath.' },
   forgebow: { name: 'Cinderstring', s: 4, w: 1, l: 15, q: 4, on: [3], note: 'Each arrow arrives alight.' },
   forgestaff: { name: 'Pillar of the Deep Fire', s: 4, w: 2, l: 15, q: 4, on: [2], note: 'The stone remembers being lava.' },

@@ -403,7 +403,7 @@ steeds['Bay courser'] = steed(
   [0xf0e8dc, 0xcc9049, 0xa0632b, 0x3a231b],
 );
 
-steeds.Snowmane = steed(
+steeds['Rime grey'] = steed(
   {
     iris: 0x4a6a8c,
     hoof: 0x5a5660,

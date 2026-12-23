@@ -619,7 +619,7 @@ export const king = {
     }
   },
 };
-export const LichKing = effigy({
+export const BarrowKing = effigy({
   ...king,
   accent: () => 0x2ff0b0,
   sculpt(c) {

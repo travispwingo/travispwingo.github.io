@@ -5,14 +5,14 @@ import { footing } from './ground.js';
 // to 1) and `userData.flinch` (seconds since the last blow). Some bodies act these in a way of their own. The rest
 // borrow the plain version here, laid over whatever they are doing.
 const { clamp, smoothstep } = MathUtils;
-const roamers = ['Boar', 'Bristleback', 'Wolf', 'Timber wolf', 'Red fox', 'Spirit fox', 'Spirit wolf', 'Grimjaw'];
+const roamers = ['Boar', 'Hedgebreaker', 'Wolf', 'Timber wolf', 'Red fox', 'Spirit fox', 'Spirit wolf', 'Grimjaw'];
 roamers.push('Frost wolf', 'Fire hound', 'Amber bear', 'Snow leopard', 'Red stag', 'Spirit stag', 'Doe');
 const heavies = ['Ice giant', 'Hrimgar', 'Halvard', 'Yeti', 'Bog beast', 'Gargoyle', 'Hawk', 'Owl', 'Vulture'];
 const own = {
-  daze: [...heavies, 'Wasp', 'Murk frog', 'Scorpid', 'Skarrax'],
-  fear: [...heavies, 'Scorpid', 'Skarrax'],
-  sleep: [...heavies, 'Wasp', 'Murk frog', 'Scorpid', 'Skarrax'],
-  sting: [...heavies, 'Wasp', 'Murk frog', 'Scorpid', 'Skarrax'],
+  daze: [...heavies, 'Wasp', 'Murk frog', 'Ashsting', 'Skarrax'],
+  fear: [...heavies, 'Ashsting', 'Skarrax'],
+  sleep: [...heavies, 'Wasp', 'Murk frog', 'Ashsting', 'Skarrax'],
+  sting: [...heavies, 'Wasp', 'Murk frog', 'Ashsting', 'Skarrax'],
   flinch: [...heavies, ...roamers, 'Wasp', 'Murk frog'],
 };
 const trunkNames = ['root', 'chest', 'hips', 'belly', 'belly2'];

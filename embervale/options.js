@@ -1,6 +1,6 @@
 // The windows that stop the world: the game menu, the settings, the keys and a page of help.
 import { classes } from './realm.js';
-import { download, saveWarning } from './save.js';
+import { saveWarning } from './heroes.js';
 import { $, make, closePanel, message } from './ui.js';
 import { levels, volume } from './audio.js';
 import { options, setOption, actions, keysOf, keyLabel, bind, resetKeys, stroke, capOf } from './settings.js';
@@ -65,6 +65,7 @@ export function optionPages(g, api, kit) {
     ],
     Screen: () => [
       slider('Size of the interface', options.size, 80, 130, 5, (n) => setOption('size', n)),
+      toggle('guide', 'Show the way', 'A sign leads to the quest you follow, and back to whoever gave it.'),
       toggle('plates', 'Names and health over enemies'),
       toggle('names', 'Names over people'),
       toggle('numbers', 'Numbers of a fight'),
@@ -131,15 +132,13 @@ export function optionPages(g, api, kit) {
       kit.button('Settings', () => kit.show('Settings'), false, el);
       kit.button('Keys', () => kit.show('Keys'), false, el);
       kit.button('Controls & help', () => kit.show('Controls'), false, el);
-      const files = make('div.pair');
-      el.append(files);
-      kit.button('Export Save File', () => download(g.snapshot()), false, files);
-      kit.button('Import Save File', api.chooseFile, false, files);
+      kit.button('Heroes & Save File', api.saves, false, el);
       kit.button(
         'Return to Main Menu',
         () => {
-          if (g.save()) api.leave();
-          else kit.show('Game menu', saveWarning(p));
+          // Whoever has read the warning may still go.
+          if (g.save() || warning) api.leave();
+          else kit.show('Game menu', saveWarning());
         },
         false,
         el,

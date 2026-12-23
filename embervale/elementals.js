@@ -23,7 +23,7 @@ function spray(c, [x, y, z], r, seed, centre, on, tint = 0xffffff) {
   });
 }
 
-function treant(c) {
+function rootwalker(c) {
   // A split trunk leaning over its own roots. The bark has cracked into a face, with a coal fire behind it.
   const trunk = gouge(
     0.05,
@@ -300,7 +300,7 @@ function treant(c) {
       seed: i + 15,
     });
 }
-export const Treant = effigy({
+export const Rootwalker = effigy({
   burn: ember,
   height: 3.6,
   joints: {
@@ -319,7 +319,7 @@ export const Treant = effigy({
     'shin-': ['thigh-', -0.4, 0.48, 0.05],
     spell: ['root', 0, 0.1, 0.7],
   },
-  sculpt: treant,
+  sculpt: rootwalker,
   act({ b, t, walk, cast, since, fall }) {
     const g = stride(b, t, walk, { pace: 5.6, long: 0.42 }),
       creak = Math.sin(t * 1.2),

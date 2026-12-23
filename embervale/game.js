@@ -1,7 +1,7 @@
 import { chat } from './chat.js';
 import { Realm, direction } from './simulation.js';
 import { dist } from './realm.js';
-import { store, saveWarning } from './save.js';
+import { save as keep } from './heroes.js';
 import { viewport, foreseen } from './view.js';
 import { menus } from './panels.js';
 import { cartography } from './map.js';
@@ -22,18 +22,13 @@ export async function play(p, api) {
   const abort = new AbortController(),
     signal = abort.signal;
   const on = (el, type, fn) => el.addEventListener(type, fn, { signal });
-  let warned = false;
-  function save() {
-    const ok = store(p, { snapshot: g.snapshot() });
-    if (!ok && !warned) g.say(saveWarning(p));
-    warned = !ok;
-    return ok;
-  }
+  // Whether he is safe. What to say when he is not is decided in main.js.
+  const save = (important = false) => keep(p, { snapshot: g.snapshot(), important });
   const g = new Realm(p, {
     // Finished quests, new levels and feats get a banner of their own.
     say: (text) => message(/^(Quest complete|Level \d|Feat earned)/.test(text) ? '' : text),
     sound,
-    save,
+    save: () => save(),
     talk: (e) => menu.talk(e),
     portal: (e) => menu.portal(e),
     loot: (e) => frames.openLoot(e, cursor),
@@ -57,6 +52,7 @@ export async function play(p, api) {
     last = performance.now(),
     nextDraw = 0,
     nextSave = 3,
+    reminded = false,
     zoneId = -1,
     delve = g.dungeon,
     // Time stands still behind the painted curtain until the new surroundings are drawing smoothly.
@@ -70,8 +66,11 @@ export async function play(p, api) {
   }
   const frames = heads(g, { studio: faces, menu, cast });
   Object.assign(g.events, frames.events);
+  // The key and the button do what the button says, even when something else has come nearer since.
+  let offered = null;
   function interact() {
-    if (!frames.act('interact')) g.interact();
+    const there = offered && g.live(offered) && dist(offered, p) < 6;
+    if (!frames.act('interact')) g.interact(there ? offered : undefined, false);
     hud();
   }
   for (const btn of document.querySelectorAll('[data-panel]'))
@@ -106,6 +105,11 @@ export async function play(p, api) {
     else if (id === 'attack') g.attack();
     else if (id === 'next' || id === 'previous') g.select(id === 'previous');
     else if (id === 'zoomIn' || id === 'zoomOut') view.zoom(id === 'zoomIn' ? -1.4 : 1.4);
+    else if (id === 'guide') {
+      setOption('guide', !options.guide);
+      const none = options.guide && !g.followed ? ' Choose a quest on your map.' : '';
+      message((options.guide ? 'The way is shown.' : 'The way is hidden.') + none);
+    }
     else if (id === 'plates') setOption('plates', !options.plates);
     else if (id === 'chat' || id === 'command') conversation.open(id === 'command' ? '/' : '');
     else hand.held.add(id);
@@ -130,17 +134,17 @@ export async function play(p, api) {
     g.hover = idle ? view.under(cursor.x, cursor.y) : null;
     canvas.style.cursor = pointerFor(g, g.hover);
   }
-  on(window, 'pagehide', () => g.save());
+  on(window, 'pagehide', () => save(true));
   on(document, 'visibilitychange', () => {
     hand.release();
-    if (document.hidden) g.save();
+    if (document.hidden) save(true);
   });
   // The system may take the graphics card away at any time: a laptop sleeps, a driver restarts. The hero is saved
   // and waits behind the curtain. As soon as the card is back, the world is built afresh around him.
   on(canvas, 'webglcontextlost', (e) => {
     e.preventDefault();
     blind = true;
-    save();
+    save(true);
     hand.release();
     ambience(null);
     lowerCurtain(g.zone, p.race);
@@ -168,7 +172,7 @@ export async function play(p, api) {
     portal: 'Enter ',
   };
   function hint() {
-    const e = g.nearby();
+    const e = (offered = g.nearby());
     // Whoever is already spoken to needs no button for it.
     if (e && windowNamed('npc')?.near === e) return '';
     if (p.corpse) return !e ? 'Return to body' : e.kind === 'shrine' ? 'Speak with the angel' : 'Revive';
@@ -226,7 +230,10 @@ export async function play(p, api) {
     if (!panel.pauses && !document.hidden && !blind) {
       g.walks = options.clickMove;
       input = hand.update(dt);
-      if (!arriving || !arriving.frames) g.tick(dt, input);
+      if (!arriving || !arriving.frames) {
+        g.tick(dt, input);
+        p.played += dt;
+      }
       if (delve !== g.dungeon) {
         delve = g.dungeon;
         nextDraw = 0;
@@ -242,6 +249,8 @@ export async function play(p, api) {
       if (g.time >= nextSave) {
         g.save();
         nextSave = g.time + 4;
+        // Nobody is asked for anything in the first minutes after coming in.
+        if (!reminded && g.time > 150 && !g.fighting && !g.flight) reminded = api.remind(p);
       }
       frames.frame();
       view.render();

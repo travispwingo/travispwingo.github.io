@@ -2,7 +2,7 @@
 import { paint, daub, dye } from './stonework.js';
 import { brazier, banner, champion, brass, snow, clear, violet, frostlight, aurora } from './stagecraft.js';
 
-// ——— The Pale Throne ———
+// ——— The Unlit Hall ———
 function cluster(m, x, y, z, size, count = 7, shine = -0.42) {
   m.shade(x, z, 1.4 * size, 0.4);
   for (let i = 0; i < count; i++) {
@@ -60,6 +60,13 @@ function frozenGuard(m, x, y, z, size = 1) {
     m.lamp(0, 1.6, 1.3, frostlight, { power: 4.4, range: 8, bloom: 1.5, energy: 0.2, haze: 0.12 });
   });
 }
+// Soot under frost, and how the logs of the last fire lie: middle, turn and half the length.
+const cold = dye(paint.basalt, 0x8fa6c8),
+  last = [
+    [-0.3, 0.75, -0.45, 0.12, 1.5],
+    [0.35, 0.8, 0.1, -0.2, 1.4],
+    [0, 1.2, -0.2, 0.42, 1.25],
+  ];
 export const ice = {
   bay(m, { width, tall, n, grand }) {
     const y = 0.35,
@@ -95,7 +102,7 @@ export const ice = {
       icicles(m, -width / 2 + 0.4, width / 2 - 0.4, 2.7, 0.2, 2.2);
     }
   },
-  // A frozen wave of spires, taller than the hall it broke into.
+  // The hearth that warmed the first Wardens. It went out, and the winter broke in behind it.
   throne(m, { deep, wide, tall }) {
     for (let i = 0; i < 5; i++)
       m.block(0, i * 0.32, deep / 2 - i * 0.42, 14 - i * 1.6, 0.34, deep - 1.2 - i * 0.7, paint.ice, {
@@ -103,34 +110,52 @@ export const ice = {
         tone: 0.95 + i * 0.07,
       });
     m.at(0, 1.6, 2.9, 0, 1, () => {
-      m.block(0, 0, 0, 5.8, 0.7, 4, paint.ice, { bevel: 0.16 });
-      m.block(0, 0.7, 0.1, 4.6, 1.3, 3, paint.ice, { bevel: 0.2, tone: 1.1 });
-      m.block(0, 2, 0.2, 3, 0.2, 2.7, dye(paint.steel, 0xbfe2ff));
-      m.block(0, 2.2, 0.3, 2.7, 0.2, 2.4, daub(0x26389f), { bevel: 0.08 });
-      m.block(0, 1.6, -1.2, 3.9, 6.6, 0.9, paint.ice, { bevel: 0.2, tone: 1.1 });
+      m.block(0, 0, 0.4, 7.6, 0.4, 4.4, paint.slab, { bevel: 0.12, tone: 0.9 });
+      // The dark mouth, with the logs of the last fire in it.
+      m.block(0, 0.4, -1.5, 5.2, 5.2, 0.4, cold, { tone: 0.5 });
+      drift(m, 0, 0.4, -0.3, 3.8, 1.7, 0.34);
+      for (const [x, y, z, turn, long] of last)
+        m.bar(
+          [x - Math.cos(turn) * long, y, z - Math.sin(turn) * long],
+          [x + Math.cos(turn) * long, y + 0.16, z + Math.sin(turn) * long],
+          0.5,
+          cold,
+          { bevel: 0.14 },
+        );
+      for (const s of [-1, 1]) {
+        m.block(s * 1.5, 0.4, 0.55, 0.2, 1.5, 0.2, brass, { bevel: 0.04 });
+        m.ball(s * 1.5, 1.95, 0.55, 0.42, 0.42, 0.42, brass, { sides: 8, rings: 6 });
+        m.block(s * 2.9, 0.4, 0, 1.7, 0.7, 2.9, paint.castle, { bevel: 0.14, tone: 0.95 });
+        m.block(s * 2.9, 1.1, -0.05, 1.35, 3.7, 2.5, paint.castle, { bevel: 0.12, tone: 1.05 });
+        m.block(s * 2.9, 4.8, 0.05, 1.8, 0.6, 3, paint.slab, { bevel: 0.14, tone: 1.1 });
+        m.shard(s * 3.5, 5.9, 0.9, 0.36, 1.6, violet, { shine: -0.8 });
+      }
+      // The mantel. Snow lies where the cups of the Wardens stood.
+      m.block(0, 5.4, 0.15, 8.4, 0.7, 3.4, paint.slab, { bevel: 0.18, tone: 1.15 });
+      m.block(0, 5.98, 0.5, 8.5, 0.16, 2.9, dye(brass, 0x9fc4e6), { bevel: 0.05 });
+      drift(m, -1.6, 6.1, 0.8, 3.4, 1.6, 0.26);
+      drift(m, 2, 6.1, 0.7, 2.6, 1.5, 0.2);
+      m.at(0, 3.45, 1.55, 0, 1, () => icicles(m, -2.1, 2.1, 1.95, 0, 2.4));
+      m.block(0, 6.1, -0.5, 5.8, 2, 2, paint.castle, { bevel: 0.2 });
+      m.block(0, 8.1, -0.7, 4.4, 2.2, 1.6, paint.castle, { bevel: 0.2, tone: 1.1 });
       m.facet(
         [
-          [-1.35, 2.9, -0.72],
-          [1.35, 2.9, -0.72],
-          [1.35, 6.9, -0.72],
-          [-1.35, 6.9, -0.72],
+          [-1.05, 6.3, 0.54],
+          [1.05, 6.3, 0.54],
+          [1.05, 8, 0.54],
+          [-1.05, 8, 0.54],
         ],
-        paint.frost,
-        1.3,
+        paint.crest,
+        1.1,
         {
           uv: [
-            [0.12, 0.66],
-            [0.88, 0.66],
-            [0.88, 0.02],
-            [0.12, 0.02],
+            [0.04, 0.96],
+            [0.96, 0.96],
+            [0.96, 0.04],
+            [0.04, 0.04],
           ],
         },
       );
-      for (const s of [-1, 1]) {
-        m.block(s * 1.95, 2, 0.4, 0.95, 1.3, 2.9, paint.ice, { bevel: 0.18, tone: 1.15 });
-        m.block(s * 1.95, 3.3, 0.4, 1.05, 0.16, 3, dye(paint.steel, 0xbfe2ff));
-        m.shard(s * 1.95, 3.3, 1.55, 0.42, 1.7, violet, { shine: -0.8 });
-      }
       for (let i = -7; i <= 7; i++) {
         const k = Math.abs(i),
           h = (15.5 - k * 1.25) * (0.88 + 0.12 * Math.cos(i * 5));

@@ -89,7 +89,7 @@ export function sway(list, t, { speed = 2, wide = 0.16, lift = 0, drop = 0, wave
     bone.rotation.z = curl * i;
   });
 }
-// Legs that stick out sideways: spiders, scorpids and marsh reptiles. Neighbouring feet alternate.
+// Legs that stick out sideways: spiders, ashstings and marsh reptiles. Neighbouring feet alternate.
 export function scuttle(rig, count, { reach = 0.34, rise = 0.3, curl = [-0.25, -0.75] } = {}) {
   const feet = [];
   for (let i = 1; i <= count; i++)

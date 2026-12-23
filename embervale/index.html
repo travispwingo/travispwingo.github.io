@@ -11,7 +11,9 @@
 <link rel="stylesheet" href="./corners.css">
 <link rel="stylesheet" href="./windows.css">
 <link rel="stylesheet" href="./pages.css">
+<link rel="stylesheet" href="./strongbox.css">
 <link rel="stylesheet" href="./touch.css">
+<link rel="stylesheet" href="./guide.css">
 <link rel="icon" href="./crest.svg">
 <link rel="modulepreload" href="./lib/three.module.min.js">
 </head>
@@ -20,7 +22,6 @@
 <filter id="cutout" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="2.5" intercept="-1.3"/></feComponentTransfer></filter>
 <symbol id="dice" viewBox="0 0 24 24"><g transform="rotate(25 12 12)"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" fill="none" stroke-width="1.6"/><g fill="currentColor"><circle cx="8" cy="8" r="1.5"/><circle cx="16" cy="16" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="16" cy="8" r="1.5"/><circle cx="8" cy="16" r="1.5"/></g></g></symbol>
 </defs></svg>
-<input hidden id="file" type="file" accept=".json,application/json">
 <div id="paintings" hidden>
 <img alt="" loading="lazy" data-art="materials" src="./art/materials.webp">
 <img alt="" loading="lazy" data-art="heroes" src="./art/heroes.webp">
@@ -30,7 +31,7 @@
 </div>
 <main id="creator">
 <div id="glints"></div>
-<nav><a href="../projects/">‹ &nbsp; Projects</a><div><button id="roster" hidden>Heroes</button><button class="import"><svg viewBox="0 0 24 24"><path d="M4 14v6h16v-6m-8 2V3m-5 5 5-5 5 5" stroke="currentColor" fill="none" stroke-width="2"/></svg>Import Save</button></div></nav>
+<nav><a href="../projects/">‹ &nbsp; Projects</a><div><button id="roster" hidden>Heroes</button><button class="import"><svg viewBox="0 0 24 24"><path d="M4 14v6h16v-6m-8 2V3m-5 5 5-5 5 5" stroke="currentColor" fill="none" stroke-width="2"/></svg>Save File</button></div></nav>
 <div id="brand"><h1>Embervale</h1><div class="rule"><i></i><span id="mode">Create Character</span><i></i></div></div>
 <div id="figure" aria-hidden="true"><canvas></canvas></div>
 <section id="races" class="choices"><h2 class="rule"><i></i>Race<i></i></h2><div></div></section>

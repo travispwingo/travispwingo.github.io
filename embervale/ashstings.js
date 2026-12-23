@@ -5,9 +5,9 @@ import { mood, turn, shift, chain, scuttle } from './gait.js';
 import { near, dyes } from './details.js';
 import { footing } from './ground.js';
 
-// Scorpids: low slabs of shell on eight legs, armed at both ends. Skarrax, the rare one, is black with a fire
+// Ashstings: low slabs of shell on eight legs, armed at both ends. Skarrax, the rare one, is black with a fire
 // showing in his seams, and he has lost half of his right pincer.
-export const scorpids = {};
+export const ashstings = {};
 const { lerp } = MathUtils;
 const coats = {
   common: {
@@ -73,7 +73,7 @@ const arc = [
 ];
 const along = (p, q, t) => p.map((n, k) => lerp(n, q[k], t));
 
-function scorpid(look) {
+function ashsting(look) {
   const c = coats[look],
     s = new Sculpt([
       ['root', null, 0, 0.5, 0],
@@ -426,5 +426,5 @@ const perform = (rig, group) => {
   };
 };
 export const calm = { daze: 0, fear: 0, sleep: 0, sting: 0 };
-scorpids.Scorpid = species(() => scorpid('common'), perform, { scale: 0.98 });
-scorpids.Skarrax = species(() => scorpid('skarrax'), perform, { scale: 0.98 });
+ashstings.Ashsting = species(() => ashsting('common'), perform, { scale: 0.98 });
+ashstings.Skarrax = species(() => ashsting('skarrax'), perform, { scale: 0.98 });

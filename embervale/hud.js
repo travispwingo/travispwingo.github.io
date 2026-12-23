@@ -1,6 +1,6 @@
 // Everything on screen while the world runs. The parts have files of their own: frames.js, bars.js, news.js,
 // loot.js and surroundings.js. Here they are put together, with the quest tracker and the bar of experience.
-import { $, make, threat } from './ui.js';
+import { $, make, threat, grip } from './ui.js';
 import { tip } from './tooltip.js';
 import { textTip } from './cards.js';
 import { materials } from './crafts.js';
@@ -12,6 +12,7 @@ import { lootWindow } from './loot.js';
 import { surroundings } from './surroundings.js';
 import { brushUp } from './icons.js';
 import { stepInto } from './desk.js';
+import { pin } from './guidebook.js';
 
 export function heads(g, { studio, menu, cast }) {
   const { p } = g,
@@ -30,15 +31,18 @@ export function heads(g, { studio, menu, cast }) {
   const tracker = $('#tracker');
   let tracked = '';
   function drawTracker() {
-    const list = p.corpse
-      ? []
-      : g.active.slice().sort((a, b) => (g.zone.id === b.zone) - (g.zone.id === a.zone));
-    const state = p.corpse ? 'corpse' : list.map((q) => q.id + ':' + g.progress(q)).join();
+    // The one he follows comes first, then those of the land he is in.
+    const rank = (q) => (q === g.followed ? 0 : q.zone === g.zone.id ? 1 : 2),
+      list = p.corpse ? [] : g.journal.filter((q) => g.tracked(q)).sort((a, b) => rank(a) - rank(b));
+    const numbers = g.journal.map((q) => q.id).join('.');
+    const counts = list.map((q) => q.id + ':' + g.progress(q)).join(),
+      state = p.corpse ? 'corpse' : counts && [counts, p.follow.quest, numbers].join(' ');
     // With nothing to do, a quiet line points at the closest person with work.
     const patron = state || g.flight ? null : g.nearest((e) => g.questMark(e) === '!', 60);
     const now = state || 'idle' + (patron?.name || '');
     if (now === tracked) return;
     tracked = now;
+    const back = grip(tracker);
     tracker.replaceChildren();
     if (patron)
       tracker.append(
@@ -63,25 +67,24 @@ export function heads(g, { studio, menu, cast }) {
     for (const q of list.slice(0, 4)) {
       const n = g.progress(q),
         ready = n >= q.need;
-      const b = make(
-        'button.goal' + (ready ? '.ready' : ''),
-        {
-          onclick() {
-            const goal = g.objective(q);
-            if (goal) g.route(goal, true);
-            else g.say('Nothing like that is nearby. Try again soon.');
-          },
-        },
+      const words = make(
+        'button.name',
+        { 'data-at': 'name:' + q.id, onclick: () => g.route(...g.path(q)) },
         make('b', null, q.name),
         make('small', null, ready ? 'Return to ' + q.receiver.name : n + '/' + q.need + ' ' + short(q)),
       );
-      tip(b, () => textTip(q.name, q.task, 'Click to travel there'));
-      tracker.append(b);
+      tip(words, () => textTip(q.name, q.task, 'Click to travel there'));
+      const off = make('button.off', { onclick: () => (g.trackQuest(q, false), drawTracker()) }, '×');
+      off.setAttribute('aria-label', 'Untrack ' + q.name);
+      tip(off, () => textTip('Untrack', 'It stays in your book of quests.'));
+      const kind = (ready ? '.ready' : '') + (q === g.followed ? '.led' : '');
+      tracker.append(make('div.goal' + kind, null, pin(g, q, drawTracker), words, off));
     }
     if (list.length > 4)
       tracker.append(
         make('button.log', { onclick: () => menu.key('Quests') }, '+' + (list.length - 4) + ' more'),
       );
+    back(tracker);
   }
 
   // ——— Experience ———
@@ -167,6 +170,7 @@ export function heads(g, { studio, menu, cast }) {
       .map((el) => el.getBoundingClientRect())
       .filter((r) => r.width && r.height);
     for (const name of $('#tags').children) {
+      if (name.className.startsWith('waymark')) continue;
       const r = name.getBoundingClientRect();
       const behind = boxes.some(
         (b) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top,

@@ -1,4 +1,4 @@
-// Getting about: collision, walking and steering, riding, flights, the hearthstone, death and the way back.
+// Getting about: collision, walking and steering, riding, flights, the lantern home, death and the way back.
 import { zones, stats, dist, clamp, bounds, waterDepth, tooSteep } from './realm.js';
 import { arrivals, detour } from './layout.js';
 import { schools, tuned } from './abilities.js';
@@ -61,7 +61,7 @@ export const travel = {
       if (this.fighting) return this.error('You cannot do that in a fight.');
       this.clear();
       p.riding = false;
-      this.casting = { name: 'Hearthstone', hearth: true, start: this.time, end: this.time + 2.4, school: 'arcane' };
+      this.casting = { name: 'Homeward Lantern', hearth: true, start: this.time, end: this.time + 2.4, school: 'arcane' };
       this.sound('cast');
       return;
     }

@@ -7,6 +7,7 @@ const { chromium } = require('playwright');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { readFileSync } = require('node:fs');
+const { gunzipSync } = require('node:zlib');
 const assert = require('node:assert/strict');
 const offline = process.argv.includes('--offline');
 const url = offline
@@ -145,10 +146,23 @@ const file = (data, name = 'journey.json') => ({
   mimeType: 'application/json',
   buffer: Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)),
 });
+// Give the page a file the way a player does: through the window of the heroes, from the menu or in play.
+const upload = async (data) => {
+  if (await page.locator('#creator').isVisible()) await page.click('.import');
+  else {
+    if ((await page.locator('#panel h2').textContent()) !== 'Game menu' || !(await opened())) await key('Escape');
+    await click('Heroes & Save File');
+  }
+  await title('Your Heroes');
+  const [choice] = await Promise.all([page.waitForEvent('filechooser'), click('Upload a file')]);
+  await choice.setFiles(data);
+};
 const importHero = async (hero) => {
-  await page.setInputFiles('#file', file(hero));
-  await title('Import save');
-  await click('Continue as ' + hero.name);
+  await upload(file(hero));
+  await title('A Look Inside');
+  await page.locator('#panel .primary').click();
+  await title('Welcome Back');
+  await click('Play as ' + hero.name);
 };
 // Start a journey from a prepared hero, through the same import that players use.
 const begin = async (state = {}, options, before = () => {}) => {
@@ -164,16 +178,23 @@ const begin = async (state = {}, options, before = () => {}) => {
   return hero;
 };
 // The hero as saved on this device. Hiding the page always saves first.
-const saved = () =>
-  page.evaluate(() => {
-    window.dispatchEvent(new PageTransitionEvent('pagehide'));
-    return JSON.parse(localStorage.getItem('embervale.heroes.1'))[0];
+const heroesOf = (tab) =>
+  tab.evaluate(async () => {
+    const packed = document.querySelector('script[type=importmap]');
+    return (await import(packed ? 'embervale/heroes.js' : './heroes.js')).roster();
   });
+const saved = async () => {
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  return (await heroesOf(page))[0];
+};
+// The heroes in the file that the player gets, as the file has them.
 const exported = async () => {
+  await click('Heroes & Save File');
+  await title('Your Heroes');
   const saving = page.waitForEvent('download');
-  await click('Export Save File');
-  const text = readFileSync(await (await saving).path(), 'utf8');
-  return JSON.parse(text);
+  await click('Download all in one file');
+  const { gz, plain } = JSON.parse(readFileSync(await (await saving).path(), 'utf8'));
+  return (plain ?? JSON.parse(gunzipSync(Buffer.from(gz, 'base64')))).heroes;
 };
 const mark = (name) => page.locator('#tags .npc').filter({ hasText: name }).locator('strong');
 const beside = (test, world, gap = 1.5) => {
@@ -335,6 +356,8 @@ const sections = {
     await says('.tip', 'Health Potion');
     await page.mouse.move(640, 300);
     assert.equal(await page.locator('.tip').count(), 0);
+    // Where nobody walks or calls nearby there may be no effect to hear for a long while, so the hero makes one.
+    await key(' ');
     await page
       .waitForFunction(() => meters.length === 3 && meters.every((m) => m.peak > 0.001))
       .catch(async (e) => {
@@ -401,7 +424,7 @@ const sections = {
     await click('Complete Quest');
     const after = await saved();
     assert.equal(after.quests[0], -2);
-    assert.equal(after.version, 2);
+    assert.equal(after.version, 3);
     assert.equal(after.bag.length, hero.bag.length + 1);
     assert(after.coin > hero.coin);
     await closeAll();
@@ -534,6 +557,157 @@ const sections = {
     console.log('Every window fits four screen sizes');
   },
 
+  async guide() {
+    // The map leads to a quest and back to whoever waits for it, on a large screen and on a phone.
+    const { jobs } = realm.createWorld(SEED),
+      quests = jobs.map(() => -1),
+      done = jobs[1],
+      hunt = jobs[0];
+    Object.assign(quests, { [hunt.id]: 0, [done.id]: done.need, [jobs[3].id]: 0 });
+    const state = { level: 6, x: 60, z: 30, quests, follow: { quest: hunt.id, hidden: [] } };
+    for (const options of [{}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]) {
+      await begin(state, options);
+      const sign = page.locator('.waymark'),
+        entry = (q) => page.locator('.entry').filter({ has: page.locator('.name', { hasText: q.name }) }),
+        ask = (name) => page.locator('.entry .deeds').getByRole('button', { name, exact: true }).click(),
+        following = async () => (await saved()).follow;
+      await sign.waitFor();
+      assert.match(await sign.textContent(), /^\d+ m$/);
+      const open = () => (options.hasTouch ? page.locator('#mapButton').tap() : key('m'));
+      await open();
+      await title('World map');
+      assert.equal(await page.locator('.entries .entry').count(), 3);
+      assert.equal(await entry(hunt).locator('.pin').getAttribute('aria-pressed'), 'true');
+      // A press on a number in the map follows that quest: here the one that is done.
+      // 540 by 360 metres of land from its corner at -90, -270; the sign of a finished quest hangs a little higher.
+      const box = await page.locator('#atlas').boundingBox(),
+        x = box.x + ((done.receiver.x + 90) / 540) * box.width,
+        y = box.y + ((done.receiver.z + 270) / 360 - 30 / 1080) * box.height;
+      await (options.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+      assert.equal((await following()).quest, done.id);
+      const [far] = /\d+(?= m)/.exec(await page.locator('.entry .far b').textContent());
+      assert(Math.abs(far - realm.dist(state, done.receiver)) < 12, 'The list says how far it is');
+      await shot(options.hasTouch ? 'guide-map-phone' : 'guide-map');
+      const outside = () =>
+        page.evaluate(() => {
+          const { left, right } = document.querySelector('.ledger').getBoundingClientRect(),
+            out = (r) => r.width && (r.left < left - 1 || r.right > right + 1);
+          return [...document.querySelectorAll('.ledger *')]
+            .filter((el) => out(el.getBoundingClientRect()))
+            .map((el) => el.className || el.tagName);
+        });
+      assert.deepEqual(await outside(), [], 'Something sticks out of the list');
+      // Off the screen, but not given up.
+      await ask('Untrack');
+      assert.deepEqual(await following(), { quest: -1, hidden: [done.id] });
+      // On a phone the world, and with it the list on the screen, waits behind the map.
+      if (!options.hasTouch)
+        await page.waitForFunction(
+          (name) => !document.querySelector('#tracker').textContent.includes(name),
+          done.name,
+          { timeout: 3000 },
+        );
+      await ask('Follow');
+      assert.deepEqual(await following(), { quest: done.id, hidden: [] });
+      // Giving up is asked about first.
+      await entry(jobs[3]).locator('.name').click();
+      await ask('Abandon');
+      await ask('Keep it');
+      assert.equal((await saved()).quests[jobs[3].id], 0);
+      if (!options.hasTouch) {
+        // By keyboard the same place asks and lets go again, and a closed window takes its question along.
+        const held = () => page.evaluate(() => document.activeElement.textContent);
+        await page.locator('.entry .deeds').getByRole('button', { name: 'Abandon', exact: true }).focus();
+        await key('Enter');
+        assert.equal(await held(), 'Keep it');
+        await key('Enter');
+        assert.equal(await held(), 'Abandon');
+        await key('Enter');
+        await closeAll();
+        await open();
+        assert(!(await page.locator('.entries').textContent()).includes('Give up'));
+        // What is open can be closed, and stays closed.
+        const row = entry(done).locator('.name');
+        assert.equal(await row.getAttribute('aria-expanded'), 'true');
+        await row.click();
+        assert.equal(await page.locator('.entry .deeds').count(), 0);
+        await entry(jobs[3]).locator('.name').click();
+      }
+      await ask('Abandon');
+      await ask('Give it up');
+      assert.equal((await saved()).quests[jobs[3].id], -1);
+      assert.equal(await page.locator('.entries .entry').count(), 2);
+      // The switch hides the sign and nothing else.
+      await page.locator('.switch input').click();
+      // The switch does not hold on to the keys.
+      if (options.hasTouch) await closeAll();
+      else await key('m');
+      assert.equal(await opened(), 0);
+      await page.waitForTimeout(300);
+      assert(await sign.isHidden());
+      await says('#tracker', done.name);
+      await open();
+      await page.locator('.switch input').click();
+      await closeAll();
+      await sign.waitFor();
+      assert.match(await sign.textContent(), /^\?\d+ m$/);
+      await shot(options.hasTouch ? 'guide-phone' : 'guide');
+      if (options.hasTouch) {
+        // Held sideways, and on an upright tablet, the map keeps its shape and its numbers can be pressed.
+        for (const [width, height, least] of [[667, 375, 330], [768, 1024, 480]]) {
+          await page.setViewportSize({ width, height });
+          await page.evaluate(() => (document.activeElement?.blur(), window.scrollTo(0, 0)));
+          await open();
+          await entry(hunt).locator('.pin').tap();
+          const box = await page.locator('#atlas').boundingBox();
+          assert(Math.abs(box.width / box.height - 1.5) < 0.03, 'The map is squashed at ' + width);
+          assert(box.width >= least, 'The map is ' + Math.round(box.width) + ' wide at ' + width);
+          assert.deepEqual(await outside(), [], 'Something sticks out of the list at ' + width);
+          await page.locator('#atlas').scrollIntoViewIfNeeded();
+          const at = await page.locator('#atlas').boundingBox();
+          await page.touchscreen.tap(
+            at.x + ((done.receiver.x + 90) / 540) * at.width,
+            at.y + ((done.receiver.z + 270) / 360 - 30 / 1080) * at.height,
+          );
+          assert.equal((await following()).quest, done.id, 'A press on a number missed at ' + width);
+          await shot('guide-map-' + width);
+          await closeAll();
+        }
+        continue;
+      }
+      await key('y');
+      await sign.waitFor({ state: 'hidden' });
+      await key('y');
+      await sign.waitFor();
+      // Whichever way the hero looks, the sign stays on the page and off everything that is written there.
+      await page.locator('#view').click({ position: { x: 640, y: 300 }, button: 'right' });
+      await page.keyboard.down('a');
+      for (let n = 0; n < 14; n++) {
+        await page.waitForTimeout(220);
+        const lost = await page.evaluate(() => {
+          const el = document.querySelector('.waymark');
+          if (el.hidden) return '';
+          const r = el.getBoundingClientRect(),
+            over = ['#tracker', '#surroundings', '#unit', '#dock', '#chat'].filter((sel) => {
+              const b = document.querySelector(sel).getBoundingClientRect();
+              return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+            });
+          return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ? 'the page' : over.join();
+        });
+        assert.equal(lost, '', 'The sign lies over ' + lost);
+      }
+      await page.keyboard.up('a');
+      // Home, and paid: the way goes on to the next quest.
+      await page.locator('#tracker .goal.led .name').click();
+      // He speaks to them as soon as he is there.
+      await page.waitForSelector('#desk .window[data-name=npc]', { timeout: 40000 });
+      if (await page.locator('.option.ready').count()) await page.click('.option.ready');
+      await click('Complete Quest');
+      assert.equal((await following()).quest, hunt.id);
+    }
+    console.log('Following a quest on the map, untracking, giving up, the switch and the way home passed');
+  },
+
   async saves() {
     await freshPage();
     const projects = offline ? 'https://traviswingo.com/projects/' : new URL('../projects/', url).href;
@@ -562,9 +736,9 @@ const sections = {
     await key('Escape');
     for (const link of ['#creator nav a', '#panel a'])
       assert.equal(await page.locator(link).evaluate((a) => a.href), projects);
-    const data = await exported();
+    const [data] = await exported();
     assert.equal(data.name, 'Myra');
-    assert.equal(data.version, 2);
+    assert.equal(data.version, 3);
     assert.equal(data.quests[0], 0);
     await close();
     const first = await leave();
@@ -589,68 +763,82 @@ const sections = {
     assert.equal(await page.locator('#actions button').count(), abilities.spellbook[0].length + 5);
     console.log('Independent heroes survived switching and reload, and their textures were released');
 
-    await page.click('#pause');
+    // Neither store takes anything any more. It is said, and he can still be put into a file.
     await page.evaluate(() => {
-      window.originalSetItem = Storage.prototype.setItem;
-      Storage.prototype.setItem = () => {
+      window.writers = [Storage.prototype.setItem, IDBObjectStore.prototype.put, IDBObjectStore.prototype.add];
+      const full = () => {
         throw new DOMException('Storage full', 'QuotaExceededError');
       };
+      Storage.prototype.setItem = IDBObjectStore.prototype.put = IDBObjectStore.prototype.add = full;
     });
+    // Make a real change that lives only in this window.
+    await key('h');
+    await page.waitForTimeout(3200);
+    await title('This browser is full');
+    await click('Play on');
+    await send('where');
+    assert.match(await page.textContent('#stream'), /Hearthvale · 0, 2/);
+    await page.click('#pause');
     await click('Return to Main Menu');
     await title('Game menu');
     assert(await page.locator('#play').isVisible());
-    assert.match(await page.textContent('#panel .content'), /Storage unavailable/);
-    // Make a real in-memory change with writes disabled, then try an import.
-    await close();
-    await key('h');
-    await page.waitForTimeout(3200);
-    await send('where');
-    assert.match(await page.textContent('#stream'), /Hearthvale · 0, 2/);
-    const incoming = newHero('Linden', 0, 0, 758);
-    await key('Escape');
-    await importHero(incoming);
-    await title('Game menu');
-    assert.match(await page.textContent('#panel .content'), /Export your save/);
-    const rescued = await exported();
-    assert.equal(rescued.name, 'Myra');
+    assert.match(await page.textContent('#panel .content'), /could not be saved/);
+    const rescued = (await exported()).find((h) => h.name === 'Myra');
     assert.equal(rescued.z, 2);
     assert.notEqual(rescued.z, data.z);
+    await close();
+    // A file cannot come in either, and then nothing changes.
+    const incoming = newHero('Linden', 0, 0, 758);
+    await upload(file(incoming));
+    await title('A Look Inside');
+    await page.locator('#panel .primary').click();
+    await title('No room for them');
+    await click('Close');
+    assert(await page.locator('#play').isVisible());
     await page.evaluate(() => {
-      Storage.prototype.setItem = window.originalSetItem;
+      [Storage.prototype.setItem, IDBObjectStore.prototype.put, IDBObjectStore.prototype.add] = window.writers;
     });
     await importHero(incoming);
     await says('#info b', 'Linden');
-    const readHeroes = (tab) => tab.evaluate(() => JSON.parse(localStorage.getItem('embervale.heroes.1')));
-    assert.equal((await readHeroes(page)).find((h) => h.name === 'Myra').z, rescued.z);
+    assert.equal((await heroesOf(page)).find((h) => h.name === 'Myra').z, rescued.z);
     console.log('A blocked import kept exportable progress, and a good one switched heroes');
 
-    // Two real tabs share storage. Keep the first paused at its old revision.
-    await page.click('#pause');
+    // Two real tabs share storage. A hero is played in one of them.
     const newer = await page.context().newPage();
     watch(newer);
     await newer.goto(url);
     await newer.click('#enter');
+    await newer.locator('#panel[open] h2').filter({ hasText: 'Already playing' }).waitFor();
+    await newer.getByRole('button', { name: 'Play here instead' }).click();
     await newer.waitForSelector('#play:not([hidden])');
+    await title('Now played elsewhere');
+    assert(await page.locator('#play').isHidden());
     await newer.keyboard.press('r');
-    await newer.waitForFunction(() => JSON.parse(localStorage.getItem('embervale.heroes.1'))[0].riding);
+    await newer.waitForFunction(() => document.querySelector('#guidance').textContent.includes('Riding'));
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
-    await click('Return to Main Menu');
-    await title('Game menu');
-    assert.match(await page.textContent('#panel .content'), /another tab/);
-    assert((await readHeroes(newer))[0].riding);
+    await newer.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    assert((await heroesOf(newer))[0].riding);
     await page.close();
-    assert((await readHeroes(newer))[0].riding);
+    assert((await heroesOf(newer))[0].riding);
     page = newer;
-    console.log('Stale saves preserved the other tab’s progress');
+    console.log('One hero, one window: the first saved and stopped, the second went on');
 
     await freshPage();
-    await page.setInputFiles('#file', file('{}', 'bad.json'));
-    await title('Import failed');
-    await close();
-    assert.equal(await page.evaluate(() => localStorage.length), 0);
-    await page.setInputFiles('#file', file({ ...newHero('Elder', 0, 0, 5), woman: 'yes' }));
-    await title('Import failed');
-    await close();
+    const kept = () =>
+      page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('embervale.hero')).length);
+    for (const [data, name] of [
+      ['{}', 'bad.json'],
+      [{ ...newHero('Elder', 0, 0, 5), race: 'troll' }, 'troll.json'],
+    ]) {
+      await upload(file(data, name));
+      if (name === 'bad.json') await title('Not one of ours');
+      else {
+        await title('A Look Inside');
+        assert(await page.locator('#panel .primary').isDisabled());
+      }
+      await close();
+      assert.equal(await kept(), 0);
+    }
     // A hero from the first release: four gear slots, eighteen quests, items as plain numbers.
     const old = newHero('Elder', 1, 1, 5);
     for (const k of [
@@ -671,7 +859,6 @@ const sections = {
     await importHero(old);
     await page.waitForSelector('#play:not([hidden])');
     const elder = await saved();
-    assert.equal(elder.version, 2);
     assert.equal(elder.woman, true, 'An elf from before the choice was a woman, and stays one');
     assert.equal(elder.worn.length, 10);
     assert.equal(elder.worn[4].l, 5);
@@ -709,7 +896,7 @@ const sections = {
     await key('h');
     await page.waitForSelector('#casting:not([hidden])');
     await says('#region', 'Hearthvale');
-    console.log('Riding, map, flight and hearthstone passed');
+    console.log('Riding, map, flight and the way home passed');
   },
 
   async wilds() {
@@ -876,7 +1063,7 @@ const sections = {
     await page.tap('#more');
     await page.tap('#tools [aria-label="Game menu"]');
     await title('Game menu');
-    const moved = await exported();
+    const [moved] = await exported();
     assert(moved.x > 1 && moved.riding && moved.job === 1 && moved.quests[0] === 0);
     assert.equal(moved.potions, 3);
     console.log('Touch creation, quest, map, drawer, long press, thumbstick and riding passed');

@@ -258,7 +258,7 @@ const churchyard = ({ x, z, half, gap, shrine }) =>
     ),
   ].map(([a, b, r, h]) => [x + a, z + b, r, h]);
 
-// Where a hero appears: a new one, a hearthstone, a flight, and the spirit of the fallen.
+// Where a hero appears: a new one, the way home, a flight, and the spirit of the fallen.
 export const arrivals = graveyards.map(
   ({ x, z, shrine }) => ({ start: [0, 1], hearth: [0, 2], landing: [-9, 2], spirit: [x, z + shrine] })
 );

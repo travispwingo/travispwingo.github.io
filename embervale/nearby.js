@@ -11,14 +11,14 @@ import { usually } from './builds.js';
 
 // Which voice a creature has, by kind or by body, where bestiary.js does not name one.
 const families = {
-  Boar: 'boar', 'Thicket spider': 'crawler', Scorpid: 'crawler', Wolf: 'wolf', 'Amber bear': 'bear',
-    Treant: 'wood',
-  Mireling: 'mire', Crocolisk: 'croc', Wisp: 'wisp', 'Cinder imp': 'imp', 'Fire elemental': 'flame',
+  Boar: 'boar', 'Thicket spider': 'crawler', Ashsting: 'crawler', Wolf: 'wolf', 'Amber bear': 'bear',
+    Rootwalker: 'wood',
+  Mireling: 'mire', Snapjaw: 'croc', Wisp: 'wisp', 'Cinder imp': 'imp', 'Fire elemental': 'flame',
     Shade: 'ghost',
   'Frost wraith': 'ghost', 'Crystal golem': 'stone', 'Moon moth': 'moth', 'Ice giant': 'giant',
     'Snow leopard': 'cat',
   stag: 'stag', frog: 'frog', Dragon: 'wyrm', Skeleton: 'bones', 'Bone mage': 'bones', Ghoul: 'ghoul',
-    'Lich king': 'king',
+    'Barrow king': 'king',
 };
 // Answers { family, pitch }: large bodies speak lower than small ones of their kind.
 export function voiceOf(kind) {

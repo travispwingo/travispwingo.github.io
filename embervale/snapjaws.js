@@ -13,7 +13,7 @@ const young = {
   coat: 0x3f7a4a, dark: 0x173a38, belly: 0xe6cf86, lime: 0x9cc64a, mouth: 0xb4485a,
   ridge: [0x1d4238, 0x4f8a4a, 0xd8e08a],
 };
-function crocolisk(look = young) {
+function snapjaw(look = young) {
   const at = [
     [
       [0.3, 0.42, 0.74],
@@ -223,7 +223,7 @@ const crawl = (sink) => (rig, group) => {
     }
   };
 };
-snapjaws.Crocolisk = species(crocolisk, crawl(0.12), { scale: 1.16 });
+snapjaws.Snapjaw = species(snapjaw, crawl(0.12), { scale: 1.16 });
 
 // Old Weedmaw: weed for a mane, bulrushes and barnacles on the back, one milky eye and somebody's harpoon.
 const drowned = {
@@ -232,7 +232,7 @@ const drowned = {
 };
 const weed = [0x0e1c0c, 0x2c4a18, 0x6e8a34];
 function weedmaw() {
-  const s = crocolisk(drowned);
+  const s = snapjaw(drowned);
   const strand = (x, z, dir, long, bone, k) =>
     s.quill(
       s.on([x, 0.95, z]).p.toArray().map((n, i) => n + (i === 1 ? -0.02 : 0)), dir, long, 0.13, weed,

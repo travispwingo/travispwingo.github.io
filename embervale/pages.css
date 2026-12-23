@@ -373,7 +373,7 @@
 
 /* ——— Maps ——— */
 #desk > [data-kind~='map'] {
-  width: min(1010px, 96vw, max(560px, 118vh - 170px));
+  width: min(1280px, 96vw, max(560px, 118vh - 170px) + 272px);
 }
 /* As wide as the map can be without scrolling. */
 #desk > [data-kind~='flight'] {

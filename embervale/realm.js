@@ -21,17 +21,17 @@ export const races = [
 ];
 export const classes = [
   // The last field is the reach of an automatic attack.
-  ['Warrior', 'Melee · Defense', 'Cleave', 'Shield wall', 0, 4, 4],
+  ['Warrior', 'Melee · Defense', 'Cleave', 'Closed ranks', 0, 4, 4],
   ['Hunter', 'Ranged · Pets', 'Hawk shot', 'Twin shot', 1, 0, 24],
-  ['Mage', 'Ranged · Magic', 'Firebolt', 'Starfall', 2, 5, 24],
-  ['Cleric', 'Magic · Healing', 'Sunray', 'Restoration', 3, 6, 22],
+  ['Mage', 'Ranged · Magic', 'Firebolt', 'Falling Stars', 2, 5, 24],
+  ['Cleric', 'Magic · Healing', 'Sunray', 'Mending', 3, 6, 22],
 ];
 export const zones = [
   // name, settlement, position, base level, ground, foliage, roof, creature, flower, spirit
   ['Hearthvale', 'Bellwick', 0, 0, 1, 0x85b354, 0x51863a, 0x326190, 'Boar', 'Honeybell', 'Stag'],
   ['Amberwood', 'Ochre Mill', 180, 0, 4, 0xb99b48, 0xd26a27, 0x814630, 'Wolf', 'Flameleaf', 'Fox'],
   ['Mistfen', 'Reedwatch', 360, 0, 7, 0x518e77, 0x2b7767, 0x285464, 'Mireling', 'Star lily', 'Wolf'],
-  ['The Ash March', 'Kilnkeep', 360, -180, 10, 0xa06147, 0x773733, 0x53262d, 'Scorpid', 'Ember thorn', 'Fox'],
+  ['The Ash March', 'Kilnkeep', 360, -180, 10, 0xa06147, 0x773733, 0x53262d, 'Ashsting', 'Ember thorn', 'Fox'],
   ['Violet Reach', 'Moonspire', 180, -180, 13, 0x8a70a5, 0x8141a4, 0x584787, 'Shade', 'Moon orchid', 'Stag'],
   ['Frostcrown', 'Highrest', 0, -180, 16, 0xcce5f0, 0x356674, 0x35638c, 'Ice giant', 'Frost rose', 'Wolf'],
 ].map(([name, town, x, z, level, grass, leaf, roof, beast, herb, spirit], id) => ({
@@ -165,7 +165,7 @@ function footholds(land) {
 }
 export const xpFor = (level) => Math.round(110 + level * 62 + level * level * 6);
 export const petKinds = ['Timber wolf', 'Red fox', 'Spirit stag', 'Spirit fox', 'Spirit wolf'];
-export const mounts = ['Bay courser', 'Snowmane', 'Night runner'];
+export const mounts = ['Bay courser', 'Rime grey', 'Night runner'];
 const npcNames = [
   'Mara',
   'Tobin',
@@ -455,7 +455,7 @@ export function createWorld(seed) {
   return { entities, jobs, height };
 }
 const goodsNames = {
-  fish: 'silverfin', meat: 'cuts of fresh meat', cloth: 'bolts of woven cloth', hide: 'rugged hides',
+  fish: 'silverfin', meat: 'cuts of fresh meat', cloth: 'bolts of woven cloth', hide: 'raw hides',
   essence: 'motes of restless essence', ore5: 'pieces of glacial ore',
 };
 function describeTask(q) {

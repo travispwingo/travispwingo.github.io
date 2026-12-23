@@ -1,7 +1,7 @@
 // What people say, the commands a player can type, and the window at the lower left that shows it all.
 // The rules import this file too, so nothing here touches the page before chat() is called.
 import { zones, dist } from './realm.js';
-import { saveWarning } from './save.js';
+import { saveWarning } from './heroes.js';
 import { battleLog } from './battlelog.js';
 import { gear } from './items.js';
 
@@ -199,7 +199,7 @@ function command(g, menu, text, item) {
       for (const e of [...g.party]) g.dismiss(e);
       break;
     case 'save':
-      g.log(g.save() ? 'Progress saved.' : saveWarning(p));
+      g.log(g.save() ? 'Progress saved.' : saveWarning());
       break;
     case 'pets':
       if (p.job === 1) menu.show('Pets');

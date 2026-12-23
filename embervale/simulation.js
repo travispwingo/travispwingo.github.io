@@ -15,6 +15,7 @@ import { quests } from './quests.js';
 import { travel, Grid } from './travel.js';
 import { sight } from './sight.js';
 import { escort } from './escort.js';
+import { guiding } from './guide.js';
 export { degrees, direction } from './travel.js';
 
 const PI = Math.PI;
@@ -55,6 +56,9 @@ export class Realm {
     this.nextPet = 0;
     this.destination = null;
     this.focus = null;
+    // Which quest leads the way, which ones are off the screen (guide.js), and where each led a moment ago.
+    p.follow ??= { quest: -1, hidden: [] };
+    this.leads = new Map();
     this.playerYaw = PI;
     this.jump = 0;
     this.moving = false;
@@ -144,7 +148,19 @@ export class Realm {
     if (spoils) return spoils;
     if (this.focus && this.live(this.focus) && dist(this.focus, p) < this.reach(this.focus)) return this.focus;
     const handy = ['npc', 'herb', 'ore', 'chest', 'shrine', 'beacon', 'wild', 'portal'];
-    return this.nearest((e) => handy.includes(e.kind), 5) || this.nearest('lake', 10) || this.foeAtHand;
+    // Whoever has a quest or waits for one comes before the flowers around him, and anybody else before a flower
+    // that is about as near. What was at hand a moment ago stays so until something else is clearly nearer: the
+    // button must not change its mind under a finger.
+    let best = null,
+      least = Infinity;
+    for (const e of this.entities) {
+      if (!handy.includes(e.kind) || dist(e, p) >= 5 || !this.live(e)) continue;
+      const word = e.kind !== 'npc' ? 0 : this.questMark(e) ? 3 : 1,
+        far = dist(e, p) - word - (e === this.hand ? 0.5 : 0);
+      if (far < least) [best, least] = [e, far];
+    }
+    this.hand = best;
+    return best || this.nearest('lake', 10) || this.foeAtHand;
   }
   // The enemy that the key would attack when none is selected: one at arm's length, or one who is already fighting.
   // Whatever strolls further off is chosen with Tab or the mouse, never by accident.
@@ -203,9 +219,9 @@ export class Realm {
     this.focus = e;
   }
   // The key for everything (no argument), or a click on somebody.
-  interact(e) {
-    const p = this.p,
-      clicked = !!e;
+  // `clicked` says that somebody pointed at it from afar; the key only ever means what is at hand.
+  interact(e, clicked = !!e) {
+    const p = this.p;
     e ??= this.nearby();
     if (this.flight) return;
     if (this.fishing) return this.fish();
@@ -324,5 +340,5 @@ export class Realm {
     }
   }
 }
-for (const part of [combat, casting, enemies, idling, company, escort, sight, trade, travel, delving, quests])
+for (const part of [combat, casting, enemies, idling, company, escort, sight, trade, travel, delving, quests, guiding])
   Object.defineProperties(Realm.prototype, Object.getOwnPropertyDescriptors(part));

@@ -5,7 +5,6 @@ import { materials, goods, skills, feats, tallyKeys } from './crafts.js';
 import { questbook } from './questbook.js';
 import { validChart } from './discovery.js';
 import { usually } from './builds.js';
-const key = 'embervale.heroes.1';
 const needs = questbook(zones).map((q) => q.need);
 const zeroes = (keys) => Object.fromEntries(keys.map((k) => [k, 0]));
 export const validName = (s) => typeof s === 'string' && /^[\p{L}][\p{L} ’'-]{1,15}$/u.test(s);
@@ -56,6 +55,7 @@ export function newHero(
     chart: '',
     seen: 0,
     hour: 9,
+    follow: { quest: -1, hidden: [] },
   };
   p.worn[4] = { s: 4, l: 1, q: 0, a: 0, w: job };
   p.hp = stats(p).health;
@@ -155,6 +155,10 @@ export function restore(input) {
   verify(Array.isArray(data.quests) && data.quests.length >= 18 && data.quests.length <= needs.length);
   data.quests.forEach((n, i) => verify(num(n, needs[i], -2)));
   p.quests = needs.map((_, i) => data.quests[i] ?? -1);
+  // Which quest leads the way, and which ones are off the screen. An older hero is led to his first.
+  p.follow = input.follow
+    ? { quest: input.follow.quest, hidden: [...input.follow.hidden] }
+    : { quest: p.quests.findIndex((n) => n >= 0), hidden: [] };
   list('chests', 18, (n) => num(n, 17));
   verify(new Set(p.chests).size === p.chests.length);
   verify(num(data.pet, 4, -1) && (data.pet === -1 || (p.job === 1 && p.pets[data.pet] > 0)));
@@ -179,72 +183,4 @@ export function restore(input) {
   p.mana = Math.min(data.mana, s.mana);
   p.riding = data.riding && !p.corpse;
   return p;
-}
-// Use the exact stored hero as its revision. This also covers older saves and
-// avoids invalidating another tab just because an unchanged hero was autosaved.
-// Track the session object, never the temporary landing position used in flight.
-const revisions = new WeakMap();
-const conflicts = new WeakSet();
-function readRoster() {
-  const rows = JSON.parse(localStorage.getItem(key) ?? '[]');
-  verify(Array.isArray(rows));
-  return rows;
-}
-export function roster() {
-  try {
-    return readRoster().flatMap((data) => {
-      try {
-        const hero = restore(data);
-        revisions.set(hero, JSON.stringify(data));
-        return [hero];
-      } catch {
-        return [];
-      }
-    });
-  } catch {
-    return [];
-  }
-}
-export const saveConflict = (hero) => conflicts.has(hero);
-export function saveWarning(hero) {
-  return saveConflict(hero)
-    ? 'This hero changed in another tab. Export this session before reloading to keep both versions.'
-    : 'Storage unavailable. Export your save before leaving.';
-}
-export function store(hero, { snapshot = hero, replacing = hero } = {}) {
-  conflicts.delete(hero);
-  try {
-    const rows = readRoster();
-    const current = rows.find((row) => row?.seed === hero.seed);
-    // A confirmed import can replace only the revision shown in its prompt.
-    if (JSON.stringify(current) !== revisions.get(replacing)) {
-      conflicts.add(hero);
-      return false;
-    }
-    const others = rows.filter((row) => row?.seed !== hero.seed);
-    localStorage.setItem(key, JSON.stringify([snapshot, ...others]));
-    revisions.set(hero, JSON.stringify(snapshot));
-    return true;
-  } catch {
-    return false;
-  }
-}
-export function download(p) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'Embervale-' + p.name + '.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
-}
-export async function upload(file) {
-  verify(file && file.size > 0 && file.size < 100000);
-  const data = await file.text();
-  let parsed;
-  try {
-    parsed = JSON.parse(data);
-  } catch {
-    verify(false);
-  }
-  return restore(parsed);
 }

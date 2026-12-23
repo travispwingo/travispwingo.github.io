@@ -15,3 +15,13 @@ Numbered, never edited. A new one may replace an old one and says so.
 12. **No change of engine or renderer** during this plan.
 13. **Each maker works in a copy of their own** and lands through one script that checks first.
 14. **A strong idea for each land:** one chord of three colours and an accent, one landform, one giant landmark. Gold and carving mark rank; where all is ornate, nothing is.
+15. **Every new folder may read `tables/`.** It holds data only and imports nothing, so no circle can come of it.
+16. **The heart is the game as published on 23 December 2026,** with its graveyards and its fifth bridge. The golden file is written anew once, from that state. From here on decision 1 holds.
+17. **Light in a picture.** The span from dark to bright is at least 0.40 by day, 0.35 at dusk and 0.33 at night, as in the best views of the heart. The darkest tenth is at most 0.36 by day. The sky at noon is calmer than the land below it.
+18. **Every name is our own.** People, beasts, places and spells are named by us, and the gate keeps the list. What a hero's file holds as a key stays as it is; only what a player reads may change. The third dungeon is The Unlit Hall, and its king The Unthawed King.
+19. **`heroes.js` and `strongbox.js` stand beside the present files** until there is a folder for windows. The reminder to keep the file comes after half an hour of play or at level 4, then after five hours or five days, never in a fight.
+20. **The old files are open again.** One seat at a time for each of them, as in owners.json.
+21. **The raw colours of the published game are the new baseline.** Its last files were finished before the gate stood. From here on the numbers only fall.
+22. **A file that gets a new name takes its numbers in baseline.json along.** The first case is `ashstings.js`.
+23. **The hardest place in the world is level 52,** two above the last cap, instead of 60. A land nobody can ever be a match for is wasted.
+24. **One quest leads the way.** Every open quest is in the list on the screen until it is taken off, and one of them is followed. The game chooses one only when none is: the first that is accepted, and after a quest is brought home the nearest. The marks over heads stay as they are: a gold ! has a quest, a ? waits for one. Numbers belong to the hero's own quests.

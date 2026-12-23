@@ -4,7 +4,7 @@ const ores = ['Copper ore', 'Amber iron ore', 'Bog silver ore', 'Cinder ore', 'V
 export const materials = {
   ...Object.fromEntries(herbs.map((name, i) => ['herb' + i, { name, value: 2 + i }])),
   ...Object.fromEntries(ores.map((name, i) => ['ore' + i, { name, value: 2 + i }])),
-  hide: { name: 'Rugged hide', value: 2 },
+  hide: { name: 'Raw hide', value: 2 },
   cloth: { name: 'Woven cloth', value: 2 },
   meat: { name: 'Fresh meat', value: 1 },
   essence: { name: 'Restless essence', value: 4 },
@@ -61,7 +61,7 @@ export const feats = [
   feat('rares', 'Beast of Legend', 'Slay a rare beast.', (p) => p.tally.rares >= 1),
   feat('barrow', 'Kingbreaker', 'Defeat the Hollow King.', (p) => p.tally.hollowking >= 1),
   feat('forge', 'Fire Out', 'Defeat Vulkhar.', (p) => p.tally.forgelord >= 1),
-  feat('throne', 'Thaw', 'Defeat the Pale King.', (p) => p.tally.paleking >= 1),
+  feat('throne', 'Thaw', 'Defeat the Unthawed King.', (p) => p.tally.paleking >= 1),
   feat('wyrm', 'Wyrmslayer', 'Bring down Vyrnath the Winterwyrm.', (p) => p.tally.vyrnath >= 1),
   feat('epic', 'Purple Prose', 'Wear an epic item.', (p, gear) => p.worn.some((i) => i && gear(i).quality === 4)),
   feat('dressed', 'Dressed for It', 'Fill every equipment slot.', (p) => p.worn.every(Boolean)),

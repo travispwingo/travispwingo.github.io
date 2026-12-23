@@ -371,7 +371,7 @@
   .goal small {
     font-size: 11px;
   }
-  .goal:nth-of-type(n + 5),
+  .goal:nth-of-type(n + 4),
   #tracker .goal ~ .log {
     display: none;
   }
@@ -677,7 +677,7 @@
     right: calc(max(8px, env(safe-area-inset-right)) + 164px);
     width: 160px;
   }
-  .goal:nth-of-type(n + 4) {
+  .goal:nth-of-type(n + 3) {
     display: none;
   }
   #auras {

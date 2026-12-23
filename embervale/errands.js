@@ -2,43 +2,45 @@
 import { zones, classes, races, petKinds, dist, clamp } from './realm.js';
 import { money } from './items.js';
 import { direction } from './simulation.js';
-import { $, make, message, threat } from './ui.js';
+import { $, make, message, grip } from './ui.js';
 import { art, itemArt, tile } from './icons.js';
 import { itemTip, goodTip, textTip } from './cards.js';
 import { tip } from './tooltip.js';
 import { recipes, trades } from './crafts.js';
+import { setOption } from './settings.js';
 import { roles } from './frames.js';
+import { choices, ledger, pin, ready as finished, title } from './guidebook.js';
 
 export function errands(g, kit, { map, studio }) {
   const { p } = g;
 
   // ——— Quests ———
   let chosen;
+  const deeds = choices(g, kit),
+    book = ledger(g, kit);
   const Quests = {
-    watch: () => g.active.map((q) => q.id + ':' + g.progress(q)).join() + g.zone.id + p.level,
+    closed: deeds.forget,
+    watch: () => g.active.map((q) => q.id + ':' + g.progress(q)).join() + g.zone.id + p.level + book.watch(),
     draw(el, picked) {
       if (picked) chosen = picked;
       const again = kit.again('Quests'),
         list = make('div.questlist'),
         page = make('div.parchment');
-      const active = g.active.slice().sort((a, b) => a.zone - b.zone);
-      const q = active.includes(chosen) ? chosen : active.find((x) => x.zone === g.zone.id) || active[0];
+      const active = g.journal;
+      const q = active.includes(chosen) ? chosen : g.followed || active.find((x) => x.zone === g.zone.id) || active[0];
       let zone = -1;
       for (const x of active) {
         if (x.zone !== zone) list.append(make('h4', null, zones[(zone = x.zone)].name));
-        const ready = g.progress(x) >= x.need;
-        const b = make(
-          'button' + (ready ? '.ready' : ''),
-          { onclick: () => ((chosen = x), again()) },
-          make(
-            'span.' + threat((x.level ?? zones[x.zone].level) - p.level),
-            null,
-            x.name + (x.elite ? ' (Elite)' : ''),
-          ),
-          make('em', null, ready ? 'Done' : g.progress(x) + '/' + x.need),
-        );
+        const done = finished(g, x),
+          b = make(
+            'button.name',
+            { 'data-at': 'name:' + x.id, onclick: () => ((chosen = x), again()) },
+            title(g, x),
+            make('em', null, done ? 'Done' : g.progress(x) + '/' + x.need),
+          );
         b.setAttribute('aria-current', x === q);
-        list.append(b);
+        const row = 'div.entry' + (done ? '.ready' : '') + (g.tracked(x) ? '' : '.untracked');
+        list.append(make(row, null, pin(g, x, again), b));
       }
       const nearby = g.nearest((e) => g.questMark(e) === '!');
       if (!active.length)
@@ -48,14 +50,14 @@ export function errands(g, kit, { map, studio }) {
       );
       el.append(list, page);
       if (q) {
-        const ready = g.progress(q) >= q.need;
+        const ready = finished(g, q);
         kit.sheet(page, q, {
           text: ready ? 'Return to ' + q.receiver.name + ' in ' + zones[q.receiver.zone].town + '.' : q.brief,
         });
-        const foot = make('div.pair');
+        const foot = make('div.foot.quest');
         el.append(foot);
-        kit.button(ready ? 'Return' : 'Go', () => kit.go(g.objective(q), true), true, foot);
-        kit.button('Abandon', () => (g.abandon(q), again()), false, foot);
+        kit.button(ready ? 'Return' : 'Go', () => kit.go(...g.path(q)), true, foot);
+        foot.append(deeds(q, again));
       } else {
         page.append(
           make('h3', null, 'A quiet moment'),
@@ -318,30 +320,52 @@ export function errands(g, kit, { map, studio }) {
   // ——— The map ———
   const legend = [
     ['✦', 'Flight'],
-    ['!', 'Quest'],
+    ['!', 'New quest'],
     ['?', 'Turn in'],
     ['◈', 'Dungeon'],
     ['☠', 'Danger'],
   ];
-  let atlas;
+  let atlas, side, shown;
+  // Only the list and the marks change with a quest. The map stays where the finger has moved it.
+  const state = () => book.watch() + g.journal.map((q) => q.id + ':' + g.progress(q)).join();
+  function turn() {
+    const back = grip(side),
+      down = side.querySelector('.entries').scrollTop,
+      next = book.draw(turn);
+    side.replaceWith(next);
+    side = next;
+    shown = state();
+    side.querySelector('.entries').scrollTop = down;
+    back(side);
+    map(atlas, true);
+  }
   const WorldMap = {
+    closed: book.forget,
     watch: () => (g.dungeon?.id ?? 'world') + !!p.corpse,
-    live: () => map(atlas, true),
+    live() {
+      if (shown !== state()) return turn();
+      book.live();
+      map(atlas, true);
+    },
     draw(el) {
       atlas = make('canvas', { id: 'atlas', width: g.dungeon ? 1200 : 1620, height: g.dungeon ? 900 : 1080 });
       atlas.setAttribute('role', 'img');
       atlas.setAttribute('aria-label', 'Map. Choose a point to travel there.');
-      const spread = make('div.spread', null, atlas);
-      el.append(
-        spread,
+      const spread = make('div.spread', null, atlas),
+        page = make('div.mapside', null, spread);
+      side = book.draw(turn);
+      shown = state();
+      el.append(make('div.mapbook', null, page, side));
+      page.append(
         make(
           'p.note',
           null,
-          g.dungeon ? g.dungeon.name + ' · Choose a point to walk there.' : 'Choose a point to run there.',
+          (g.dungeon ? g.dungeon.name + ' · Choose a point to walk there.' : 'Choose a point to run there, ') +
+            (g.dungeon ? '' : 'or a number to follow that quest.'),
         ),
       );
       if (!g.dungeon)
-        el.append(
+        page.append(
           make(
             'ul.legend',
             null,
@@ -354,12 +378,20 @@ export function errands(g, kit, { map, studio }) {
         spread.scrollLeft = map.spot(atlas, p).x * atlas.clientWidth - spread.clientWidth / 2;
       });
       atlas.onclick = (e) => {
+        const q = map.quest(atlas, e.clientX, e.clientY);
+        if (q) {
+          g.followQuest(q);
+          setOption('guide', true);
+          g.sound('page');
+          book.choose(q);
+          return turn();
+        }
         const spot = map.place(atlas, e.clientX, e.clientY);
         kit.go(g.dungeon ? spot : { x: clamp(spot.x, -88, 448), z: clamp(spot.z, -268, 88) });
       };
-      if (p.corpse) kit.button('Travel to your body', () => kit.go(p.corpse), true, el);
+      if (p.corpse) kit.button('Travel to your body', () => kit.go(p.corpse), true, page);
       else if (g.dungeon)
-        kit.button('Leave ' + g.dungeon.name, () => (kit.close('World map'), g.leave()), false, el);
+        kit.button('Leave ' + g.dungeon.name, () => (kit.close('World map'), g.leave()), false, page);
       else
         kit.button(
           'Find nearest flight trainer',
@@ -369,7 +401,7 @@ export function errands(g, kit, { map, studio }) {
               true,
             ),
           false,
-          el,
+          page,
         );
     },
   };

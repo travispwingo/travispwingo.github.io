@@ -14,9 +14,9 @@ const all = [
   { job: 0, id: 'strike', name: 'Lionheart Blow', level: 1, cost: 15, cool: 3, range: 4, dmg: 1.5, school: 'steel', text: 'A heavy blow for {dmg} damage.' },
   { job: 0, id: 'charge', name: 'Charge', level: 2, cost: 0, cool: 12, range: 24, near: 6, dmg: 0.4, stun: 1.4, charge: true, gain: 20, school: 'steel', text: 'Rush a distant foe, stunning it for 1.4 sec and building 20 rage.' },
   { job: 0, id: 'rend', name: 'Deep Cut', level: 3, cost: 10, cool: 6, range: 4, dmg: 0.3, dot: { coef: 1.6, time: 9, every: 1.5 }, school: 'blood', text: 'Open a wound that bleeds for {dot} damage over 9 sec.' },
-  { job: 0, id: 'wind', name: 'Second Wind', level: 4, cost: 0, cool: 45, range: 0, hot: { pct: 0.36, time: 9, every: 1.5 }, school: 'life', text: 'Recover 36% of your health over 9 sec.' },
+  { job: 0, id: 'wind', name: 'Catch Breath', level: 4, cost: 0, cool: 45, range: 0, hot: { pct: 0.36, time: 9, every: 1.5 }, school: 'life', text: 'Recover 36% of your health over 9 sec.' },
   { job: 0, id: 'thunder', name: 'Quaking Stomp', level: 6, cost: 20, cool: 8, range: 0, aoe: 7, max: 6, dmg: 0.9, slow: { m: 0.55, time: 6 }, school: 'storm', text: 'Strike the earth. Foes within 7 m take {dmg} damage and are slowed for 6 sec.' },
-  { job: 0, id: 'bash', name: 'Shield Bash', level: 8, cost: 10, cool: 12, range: 4, dmg: 0.6, stun: 2, interrupt: true, school: 'steel', text: 'Interrupt a spell and stun for 2 sec.' },
+  { job: 0, id: 'bash', name: 'Boss Blow', level: 8, cost: 10, cool: 12, range: 4, dmg: 0.6, stun: 2, interrupt: true, school: 'steel', text: 'Interrupt a spell and stun for 2 sec.' },
   { job: 0, id: 'wall', name: 'Unbroken Guard', level: 11, cost: 0, cool: 60, range: 0, buff: { taken: 0.35, time: 10 }, school: 'ward', text: 'Take 65% less damage for 10 sec.' },
   { job: 0, id: 'execute', name: 'Finishing Blow', level: 14, cost: 20, cool: 5, range: 4, dmg: 3.6, below: 0.3, school: 'blood', text: 'Finish a foe below 30% health for {dmg} damage.' },
   // Hunter: focus refills quickly.
@@ -35,11 +35,11 @@ const all = [
   { job: 2, id: 'barrier', name: 'Star Barrier', level: 5, cost: 30, cool: 24, range: 0, shield: 0.4, time: 20, school: 'arcane', text: 'Absorb damage equal to 40% of your health.' },
   { job: 2, id: 'blink', name: 'Starstep', level: 7, cost: 15, cool: 14, range: 0, leap: 14, free: true, school: 'arcane', text: 'Step 14 m through the air, breaking snares.' },
   { job: 2, id: 'counter', name: 'Hush', level: 9, cost: 10, cool: 18, range: 26, stun: 2, interrupt: true, dmg: 0.2, school: 'arcane', text: 'Unravel a spell and silence its caster for 2 sec.' },
-  { job: 2, id: 'starfall', name: 'Starfall', level: 11, cost: 45, cool: 12, range: 26, aoe: 7, max: 10, dmg: 0.85, channel: 5, cast: 3.5, school: 'arcane', text: 'Call five waves of falling stars, each dealing {dmg} damage to foes within 7 m.' },
+  { job: 2, id: 'starfall', name: 'Falling Stars', level: 11, cost: 45, cool: 12, range: 26, aoe: 7, max: 10, dmg: 0.85, channel: 5, cast: 3.5, school: 'arcane', text: 'Call five waves of falling stars, each dealing {dmg} damage to foes within 7 m.' },
   { job: 2, id: 'hex', name: 'Hex: Hare', level: 14, cost: 25, cool: 12, cast: 1.4, range: 24, hex: 14, school: 'arcane', text: 'Turn a foe into a harmless hare for 14 sec. Damage breaks the hex. Bosses resist.' },
   // Cleric: durable light, best friend of any party.
   { job: 3, id: 'sunray', name: 'Sunray', level: 1, cost: 12, cool: 0, cast: 1.5, range: 24, dmg: 1.95, school: 'light', text: 'Sear a foe with dawnlight for {dmg} damage.' },
-  { job: 3, id: 'restore', name: 'Restoration', level: 1, cost: 26, cool: 4, cast: 1.8, range: 30, friend: true, heal: 0.42, school: 'light', text: 'Heal an ally for 42% of maximum health.' },
+  { job: 3, id: 'restore', name: 'Mending', level: 1, cost: 26, cool: 4, cast: 1.8, range: 30, friend: true, heal: 0.42, school: 'light', text: 'Heal an ally for 42% of maximum health.' },
   { job: 3, id: 'word', name: 'Searing Word', level: 3, cost: 16, cool: 6, range: 24, dmg: 0.4, dot: { coef: 2.2, time: 12, every: 2 }, school: 'light', text: 'Brand a foe for {dot} damage over 12 sec.' },
   { job: 3, id: 'ward', name: 'Sun Ward', level: 5, cost: 24, cool: 14, range: 30, friend: true, shield: 0.3, time: 20, school: 'ward', text: 'Shield an ally for 30% of maximum health.' },
   { job: 3, id: 'renew', name: 'Renewal', level: 7, cost: 18, cool: 6, range: 30, friend: true, hot: { pct: 0.4, time: 12, every: 2 }, school: 'life', text: 'Heal an ally for 40% of maximum health over 12 sec.' },
@@ -71,39 +71,39 @@ export const schools = {
 const T = (id, name, max, text, mod) => ({ id, name, max, text, ...mod });
 export const talents = [
   [
-    { name: 'Arms', icon: 0, list: [
+    { name: 'Blade', icon: 0, list: [
       T('a1', 'Keen Edge', 3, '+2% critical chance per rank.', { stat: 'crit', add: 2 }),
       T('a2', 'Open Veins', 3, 'Deep Cut deals 15% more damage per rank.', { on: 'rend', key: 'dot', mul: 0.15 }),
       T('a3', 'Mighty Swing', 3, 'Lionheart Blow deals 10% more damage per rank.', { on: 'strike', key: 'dmg', mul: 0.1 }),
       T('a4', 'Headsman', 2, 'Finishing Blow works 5% earlier per rank and refunds rage on a kill.', { on: 'execute', key: 'below', add: 0.05 }),
     ] },
-    { name: 'Fury', icon: 5, list: [
-      T('f1', 'Bloodlust', 3, '+3% attack speed per rank.', { stat: 'haste', add: 3 }),
-      T('f2', 'Rolling Thunder', 3, 'Quaking Stomp deals 15% more damage per rank.', { on: 'thunder', key: 'dmg', mul: 0.15 }),
+    { name: 'Tempest', icon: 5, list: [
+      T('f1', 'Red Mist', 3, '+3% attack speed per rank.', { stat: 'haste', add: 3 }),
+      T('f2', 'Drumbeat', 3, 'Quaking Stomp deals 15% more damage per rank.', { on: 'thunder', key: 'dmg', mul: 0.15 }),
       T('f3', 'Long Stride', 2, 'Charge recovers 3 sec sooner per rank.', { on: 'charge', key: 'cool', add: -3 }),
       T('f4', 'Warmonger', 3, '+4% power per rank.', { stat: 'power', mul: 0.04 }),
     ] },
     { name: 'Bulwark', icon: 4, list: [
-      T('p1', 'Toughness', 3, '+8% armor per rank.', { stat: 'armor', mul: 0.08 }),
-      T('p2', 'Iron Will', 3, '+4% health per rank.', { stat: 'health', mul: 0.04 }),
-      T('p3', 'Concussive Bash', 2, 'Shield Bash stuns 0.5 sec longer per rank.', { on: 'bash', key: 'stun', add: 0.5 }),
+      T('p1', 'Weathered', 3, '+8% armor per rank.', { stat: 'armor', mul: 0.08 }),
+      T('p2', 'Unbent', 3, '+4% health per rank.', { stat: 'health', mul: 0.04 }),
+      T('p3', 'Concussive Bash', 2, 'Boss Blow stuns 0.5 sec longer per rank.', { on: 'bash', key: 'stun', add: 0.5 }),
       T('p4', 'Hold the Line', 3, 'Unbroken Guard recovers 10 sec sooner per rank.', { on: 'wall', key: 'cool', add: -10 }),
     ] },
   ],
   [
-    { name: 'Marksman', icon: 1, list: [
-      T('m1', 'Lethal Shots', 3, '+2% critical chance per rank.', { stat: 'crit', add: 2 }),
+    { name: 'Longbow', icon: 1, list: [
+      T('m1', 'Sure Aim', 3, '+2% critical chance per rank.', { stat: 'crit', add: 2 }),
       T('m2', 'Steady Aim', 3, 'Hawk Shot deals 8% more damage per rank.', { on: 'aimed', key: 'dmg', mul: 0.08 }),
-      T('m3', 'Barrage', 3, 'Twin Volley deals 12% more damage per rank.', { on: 'multi', key: 'dmg', mul: 0.12 }),
+      T('m3', 'Hailfall', 3, 'Twin Volley deals 12% more damage per rank.', { on: 'multi', key: 'dmg', mul: 0.12 }),
       T('m4', 'Quickdraw', 2, 'Hawk Shot draws 0.25 sec faster per rank.', { on: 'aimed', key: 'cast', add: -0.25 }),
     ] },
     { name: 'Beastbond', icon: 7, list: [
       T('b1', 'Pack Leader', 3, 'Your pet deals 12% more damage per rank.', { on: 'pet', key: 'dmg', mul: 0.12 }),
-      T('b2', 'Thick Hide', 3, 'Your pet has 15% more health per rank.', { on: 'pet', key: 'health', mul: 0.15 }),
-      T('b3', 'Kindred Spirit', 2, 'Field Dressing recovers 4 sec sooner per rank.', { on: 'mend', key: 'cool', add: -4 }),
+      T('b2', 'Winter Coat', 3, 'Your pet has 15% more health per rank.', { on: 'pet', key: 'health', mul: 0.15 }),
+      T('b3', 'One Heart', 2, 'Field Dressing recovers 4 sec sooner per rank.', { on: 'mend', key: 'cool', add: -4 }),
       T('b4', 'Wild Heart', 3, '+4% power per rank.', { stat: 'power', mul: 0.04 }),
     ] },
-    { name: 'Survival', icon: 6, list: [
+    { name: 'Wayfarer', icon: 6, list: [
       T('s1', 'Toughened', 3, '+4% health per rank.', { stat: 'health', mul: 0.04 }),
       T('s2', 'Viper’s Kiss', 3, 'Adder’s Bite deals 12% more damage per rank.', { on: 'sting', key: 'dot', mul: 0.12 }),
       T('s3', 'Trapper', 2, 'Frost Snare holds 1 sec longer per rank.', { on: 'trap', key: 'root', add: 1 }),
@@ -111,21 +111,21 @@ export const talents = [
     ] },
   ],
   [
-    { name: 'Fire', icon: 5, list: [
+    { name: 'Ember', icon: 5, list: [
       T('i1', 'Kindling', 3, 'Firebolt deals 7% more damage per rank.', { on: 'firebolt', key: 'dmg', mul: 0.07 }),
       T('i2', 'Pyromancy', 3, '+2% critical chance per rank.', { stat: 'crit', add: 2 }),
       T('i3', 'Wildfire', 3, 'Cinderburst burns for 25% more per rank.', { on: 'blast', key: 'dot', mul: 0.25 }),
-      T('i4', 'Combustion', 2, 'Cinderburst recovers 1 sec sooner per rank.', { on: 'blast', key: 'cool', add: -1 }),
+      T('i4', 'Tinderheart', 2, 'Cinderburst recovers 1 sec sooner per rank.', { on: 'blast', key: 'cool', add: -1 }),
     ] },
-    { name: 'Frost', icon: 2, list: [
+    { name: 'Rime', icon: 2, list: [
       T('r1', 'Ice Skin', 3, '+10% armor per rank.', { stat: 'armor', mul: 0.1 }),
-      T('r2', 'Deep Freeze', 2, 'Winter’s Ring holds 1 sec longer per rank.', { on: 'nova', key: 'root', add: 1 }),
+      T('r2', 'Black Ice', 2, 'Winter’s Ring holds 1 sec longer per rank.', { on: 'nova', key: 'root', add: 1 }),
       T('r3', 'Sudden Frost', 3, 'Winter’s Ring recovers 2 sec sooner per rank.', { on: 'nova', key: 'cool', add: -2 }),
       T('r4', 'Glacial Heart', 3, '+4% health per rank.', { stat: 'health', mul: 0.04 }),
     ] },
-    { name: 'Arcane', icon: 7, list: [
+    { name: 'Star', icon: 7, list: [
       T('n1', 'Deep Mind', 3, '+6% mana per rank.', { stat: 'mana', mul: 0.06 }),
-      T('n2', 'Star Focus', 3, 'Starfall deals 10% more damage per rank.', { on: 'starfall', key: 'dmg', mul: 0.1 }),
+      T('n2', 'Star Focus', 3, 'Falling Stars deal 10% more damage per rank.', { on: 'starfall', key: 'dmg', mul: 0.1 }),
       T('n3', 'Swift Thought', 3, '+3% casting speed per rank.', { stat: 'haste', add: 3 }),
       T('n4', 'Prismatic Shell', 3, 'Star Barrier absorbs 5% more of your health per rank.', { on: 'barrier', key: 'shield', add: 0.05 }),
     ] },
@@ -138,9 +138,9 @@ export const talents = [
       T('d4', 'Daybreak', 3, '+4% power per rank.', { stat: 'power', mul: 0.04 }),
     ] },
     { name: 'Mercy', icon: 6, list: [
-      T('h1', 'Gentle Hands', 3, 'Restoration heals 4% more health per rank.', { on: 'restore', key: 'heal', add: 0.04 }),
-      T('h2', 'Meditation', 3, '+6% mana per rank.', { stat: 'mana', mul: 0.06 }),
-      T('h3', 'Quick Prayer', 2, 'Restoration is 0.3 sec faster per rank.', { on: 'restore', key: 'cast', add: -0.3 }),
+      T('h1', 'Gentle Hands', 3, 'Mending heals 4% more health per rank.', { on: 'restore', key: 'heal', add: 0.04 }),
+      T('h2', 'Still Water', 3, '+6% mana per rank.', { stat: 'mana', mul: 0.06 }),
+      T('h3', 'Quick Prayer', 2, 'Mending is 0.3 sec faster per rank.', { on: 'restore', key: 'cast', add: -0.3 }),
       T('h4', 'Overflowing Life', 3, 'Renewal heals 6% more health per rank.', { on: 'renew', key: 'hot', mul: 0.15 }),
     ] },
     { name: 'Aegis', icon: 4, list: [

@@ -1,5 +1,5 @@
 import { crawlers } from './crawlers.js';
-import { scorpids } from './scorpids.js';
+import { ashstings } from './ashstings.js';
 import { canines } from './canines.js';
 import { dire } from './dire.js';
 import { wildlings } from './wildlings.js';
@@ -30,7 +30,7 @@ export const beasts = {
   ...snapjaws,
   ...swarm,
   ...crawlers,
-  ...scorpids,
+  ...ashstings,
   ...brutes,
   ...hulks,
   ...shades,

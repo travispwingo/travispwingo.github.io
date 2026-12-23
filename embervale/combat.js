@@ -237,8 +237,8 @@ export const combat = {
     this.wound(u, amount * (crit && magic ? spellCrit : share[outcome]), { from: e, school, crit, outcome, ...rest });
     // Turning your back on an enemy and running may cost you your footing.
     if (me && back && !magic && this.moving && !this.p.corpse && Math.random() < 0.35) {
-      this.affix(this.p, { id: 'dazed', name: 'Dazed', time: 4, slow: true, mods: { speed: 0.5 }, school: 'steel', by: e });
-      this.effect(u, 'Dazed', 0xffb27a, null, { kind: 'text' });
+      this.affix(this.p, { id: 'dazed', name: 'Stumbling', time: 4, slow: true, mods: { speed: 0.5 }, school: 'steel', by: e });
+      this.effect(u, 'Stumbling', 0xffb27a, null, { kind: 'text' });
     }
     return true;
   },

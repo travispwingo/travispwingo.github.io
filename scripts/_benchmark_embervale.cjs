@@ -82,12 +82,26 @@ async function run(browser) {
   }
   const hero = newHero('Aster', 1, 1, 333);
   async function load(state) {
-    await page.setInputFiles('#file', {
+    if (await page.locator('#creator').isVisible()) await page.click('.import');
+    else {
+      await page.click('#pause');
+      await page.getByText('Heroes & Save File', { exact: true }).click();
+    }
+    const [choice] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByText('Upload a file', { exact: true }).click(),
+    ]);
+    await choice.setFiles({
       name: 'test.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(state)),
     });
-    await page.getByText('Continue as Aster', { exact: true }).click();
+    // The hero of the scene before has come further than this one, and is not replaced unasked.
+    const replace = page.getByRole('button', { name: 'Replace', exact: true });
+    await page.waitForFunction(() => document.querySelector('#panel h2')?.textContent === 'A Look Inside');
+    if (await replace.count()) await replace.click();
+    await page.locator('#panel .primary').filter({ hasText: 'Bring in' }).click();
+    await page.getByText('Play as Aster', { exact: true }).click();
     await page.waitForSelector('#play');
     await page.waitForFunction(
       () =>

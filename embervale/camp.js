@@ -9,7 +9,12 @@ export function campsite(scene, g, emit) {
   const { sky, hearths } = scene.userData.terrain;
   const sources = [];
   const lamps = hearths.lights;
-  let known = 0;
+  // One card for each lamp, for as long as the lamp is on the list: places can be raised and dropped.
+  const cards = new WeakMap(),
+    card = (lamp) => {
+      if (!cards.has(lamp)) cards.set(lamp, { x: lamp[0], y: lamp[1], z: lamp[2], tint: lamp[3] });
+      return cards.get(lamp);
+    };
   for (const e of g.entities)
     if (e.kind === 'shrine' || e.kind === 'beacon') {
       sources.push({
@@ -53,11 +58,6 @@ export function campsite(scene, g, emit) {
       .sort((a, b) => a[0] - b[0])
       .slice(0, count);
   return (t, particle) => {
-    // Towns are raised as the hero nears them, so new lamps keep joining the list.
-    for (; known < lamps.length; known++) {
-      const [x, y, z, tint] = lamps[known];
-      sources.push({ x, y, z, tint });
-    }
     const dusk = sky.material.uniforms.night.value;
     // By day a lamp is only glass. The lamplighter goes round while the sun is setting, and again after dawn.
     const { hour } = g.p,
@@ -126,7 +126,7 @@ export function campsite(scene, g, emit) {
       }
     }
     let first, second;
-    for (const s of sources) {
+    for (const s of [...sources, ...lamps.map(card)]) {
       if (s.entity && !g.live(s.entity)) continue;
       const { x, y, z, tint } = s;
       s.distance = range(s);

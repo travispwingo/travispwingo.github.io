@@ -1,0 +1,368 @@
+/* The way to a quest: numbered pins, the list beside the map, and the sign that hangs in the world. */
+.pin {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ink-brass);
+  border-radius: 50%;
+  font: 700 13px/1 Georgia, serif;
+  text-align: center;
+  color: var(--ink-way);
+  background: radial-gradient(circle at 35% 28%, var(--ink-velvet), var(--ink-dusk) 75%);
+  box-shadow: 0 0 0 1.5px var(--ink-line);
+}
+.pin:hover {
+  border-color: var(--ink-glint);
+}
+.pin.led {
+  color: var(--ink-line);
+  border-color: var(--ink-glint);
+  background: radial-gradient(circle at 35% 28%, var(--ink-glint), var(--ink-way) 45%, var(--ink-brass));
+}
+.pin.ready {
+  font-size: 16px;
+}
+
+/* ——— On the screen ——— */
+div.goal {
+  display: flex;
+  align-items: flex-start;
+}
+#tracker .pin {
+  margin: 5px 1px 0 3px;
+  padding: 0;
+  font-size: 12px;
+  width: 21px;
+  height: 21px;
+  text-align: center;
+  text-shadow: none;
+}
+#tracker .pin.ready {
+  font-size: 15px;
+}
+.goal .name {
+  flex: 1;
+  min-width: 0;
+}
+.goal.led .name b {
+  color: var(--ink-glint);
+}
+#tracker .off {
+  padding: 3px 6px;
+  font: 700 16px/1 Georgia, serif;
+  color: var(--ink-small);
+  opacity: 0;
+}
+.goal:is(:hover, :focus-within) .off {
+  opacity: 0.8;
+}
+#tracker .off:hover {
+  color: var(--ink-title);
+  opacity: 1;
+}
+
+/* ——— In the book of quests and beside the map ——— */
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  padding-left: 4px;
+}
+.entry .name {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.questlist .pin {
+  display: block;
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  padding: 0;
+  text-align: center;
+  border-radius: 50%;
+}
+.entry.untracked {
+  opacity: 0.62;
+}
+.deeds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.deeds button {
+  flex: 1;
+  white-space: nowrap;
+}
+.deeds p {
+  flex: 1 0 100%;
+  white-space: normal;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-warm);
+}
+.foot.quest {
+  display: grid;
+  gap: 9px;
+}
+.mapbook {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 256px;
+  gap: 16px;
+}
+.mapside > button {
+  width: 100%;
+}
+/* The list beside the map says what the small map and the tracker say, where all of them have no room. */
+@media (max-width: 1740px) {
+  #play:has(#desk > [data-kind~='map']) > :is(#surroundings, #tracker) {
+    visibility: hidden;
+  }
+}
+.ledger {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 4px 7px 6px;
+  border-bottom: 1px solid var(--ink-brass);
+  color: var(--ink-title);
+  cursor: pointer;
+}
+.switch small {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 8px;
+  padding: 1px 5px;
+  border: 1px solid var(--ink-lead);
+  border-radius: 3px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--ink-small);
+}
+/* As long as the map beside it, whatever stands in it. */
+.entries {
+  flex: 1 1 0;
+  min-height: 120px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-brass) var(--ink-night);
+}
+.entries h4 {
+  margin: 9px 0 2px 6px;
+}
+.entries .name {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  align-items: center;
+  padding: 3px 6px;
+  text-align: left;
+  font-size: 14px;
+}
+.entries em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--ink-small);
+}
+.entries .ready em {
+  color: var(--ink-home);
+}
+.entry:has([aria-expanded='true']) {
+  margin: 2px 0 6px;
+  padding-bottom: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--ink-velvet), var(--ink-dusk));
+  box-shadow: inset 0 0 0 1px var(--ink-brass);
+}
+.entry > p {
+  /* All the width between its margins. */
+  flex: 1 0 calc(100% - 38px);
+  margin: 0 8px 4px 30px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-text);
+}
+.far {
+  flex: 1 0 calc(100% - 38px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 8px 8px 30px;
+  font-size: 13px;
+  color: var(--ink-title);
+}
+.run {
+  padding: 3px 0 3px 12px;
+  color: var(--ink-warm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.entry > .deeds {
+  flex: 1 0 100%;
+  padding: 0 8px;
+}
+.entries .deeds button {
+  padding: 6px 5px;
+  font-size: 13px;
+}
+
+/* ——— In the world ——— */
+#tags > .waymark {
+  width: 34px;
+  height: 34px;
+  z-index: 1;
+}
+#tags > .waymark[hidden] {
+  display: none;
+}
+#tags > .waymark b {
+  position: absolute;
+  inset: 5px;
+  border: 2px solid var(--ink-glint);
+  border-radius: 4px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--ink-glint), var(--ink-way) 40%, var(--ink-brass));
+  box-shadow:
+    0 0 0 2px var(--ink-line),
+    0 0 14px var(--ink-way);
+}
+#tags > .waymark em {
+  position: absolute;
+  inset: 0;
+  font: 700 21px/34px Georgia, serif;
+  text-align: center;
+  color: var(--ink-line);
+  text-shadow: none;
+}
+#tags > .waymark small {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 3px;
+  font: 700 14px/1 var(--type);
+  white-space: nowrap;
+  color: var(--ink-title);
+  opacity: 1;
+}
+#tags > .waymark i {
+  display: none;
+  position: absolute;
+  inset: 0;
+}
+#tags > .waymark.aside i {
+  display: block;
+}
+#tags > .waymark i::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin: -9px 0 0 3px;
+  border: 9px solid transparent;
+  border-width: 9px 0 9px 13px;
+  border-left-color: var(--ink-way);
+  filter: drop-shadow(0 0 1px var(--ink-line)) drop-shadow(0 0 1px var(--ink-line));
+}
+#tags > .waymark.busy {
+  opacity: 0.4;
+}
+
+@media (hover: none) {
+  .off {
+    display: none;
+  }
+}
+@media (pointer: coarse), (max-width: 840px) {
+  .switch small {
+    display: none;
+  }
+  .pin {
+    width: 34px;
+    height: 34px;
+  }
+  .questlist .pin {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+  }
+  /* The pins stand beside the words, which keep the width they had, so the list grows no longer. The room for
+     a finger reaches further than the pin. */
+  #tracker {
+    width: 174px;
+  }
+  #tracker .pin {
+    position: relative;
+    width: 26px;
+    height: 26px;
+    margin: 8px 0 0;
+  }
+  #tracker .pin::after {
+    content: '';
+    position: absolute;
+    inset: -9px -5px -9px -12px;
+  }
+  .entries .name {
+    min-height: 42px;
+  }
+  .entry :is(.deeds button, .run) {
+    min-height: 40px;
+  }
+}
+/* Where a window is narrow and high: the map, then the quests, then all the rest. */
+@media (max-width: 840px) and (min-height: 541px) {
+  .mapbook {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .mapside {
+    display: contents;
+  }
+  .mapside > :not(.spread) {
+    order: 1;
+    margin: 0;
+  }
+  .entries {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  #desk .spread #atlas {
+    height: min(42vh, 420px);
+  }
+}
+/* On a phone held sideways the map takes all the width there is. */
+@media (max-height: 540px) {
+  #tracker {
+    width: 186px;
+  }
+  #desk > [data-kind~='map'] {
+    width: min(96vw, 860px);
+  }
+  .mapbook {
+    grid-template-columns: minmax(0, 1fr) 244px;
+  }
+  .foot.quest {
+    grid-template-columns: 1fr 2fr;
+    align-items: center;
+  }
+}
+/* On the smallest of them the list leaves room for the target of the target. */
+@media (max-height: 540px) and (max-width: 700px) {
+  #tracker {
+    width: 160px;
+  }
+}

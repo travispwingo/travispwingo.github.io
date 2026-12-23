@@ -222,7 +222,7 @@ export const trade = {
       const rate = key === 'feast' ? 0.1 : 0.06;
       this.affix(p, { id: 'food', name: 'Eating', good: true, time: 10, food: true, tick: { every: 1, pct: rate } });
       if (key === 'feast')
-        this.affix(p, { id: 'fed', name: 'Well Fed', good: true, time: 910, mods: { power: 1.08 } });
+        this.affix(p, { id: 'fed', name: 'Full Belly', good: true, time: 910, mods: { power: 1.08 } });
       this.sound('eat');
     } else {
       const mods = { fury: { power: 1.12 }, stone: { taken: 0.88 }, swift: { speed: 1.2 } }[key];

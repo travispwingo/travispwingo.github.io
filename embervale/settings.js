@@ -36,6 +36,8 @@ const defaults = {
   // What the small map points out, and how many metres it shows from edge to edge.
   track: ['enemy', 'people', 'player', 'herb', 'ore', 'chest'],
   span: 92,
+  // Whether the way to the followed quest is shown in the world and on the maps.
+  guide: true,
 };
 const saved = read('embervale.options', {});
 export const options = { ...defaults };
@@ -102,7 +104,7 @@ export const actions = [
       ['petAttack', 'Pet: attack', 'shift+t'],
       ['petFollow', 'Pet: follow', 'shift+f'],
       ['petStay', 'Pet: stay', 'shift+g'],
-      ['petGrowl', 'Pet: growl', 'shift+r'],
+      ['petGrowl', 'Pet: bristle', 'shift+r'],
       ['chat', 'Chat', 'enter'],
       ['command', 'Chat command', '/'],
     ],
@@ -130,6 +132,7 @@ export const actions = [
       ['zoomOut', 'Farther', '-'],
       ['mapIn', 'Small map: closer', '.'],
       ['mapOut', 'Small map: wider', ','],
+      ['guide', 'Show or hide the way', 'y'],
       ['plates', 'Show or hide enemy names', 'v'],
     ],
   ],
@@ -138,8 +141,12 @@ const standard = Object.fromEntries(
   actions.flatMap(([, list]) => list.map(([id, , ...keys]) => [id, [keys[0] || '', keys[1] || '']])),
 );
 const bindings = structuredClone(standard);
-for (const [id, keys] of Object.entries(read('embervale.keys', {})))
-  if (id in bindings && Array.isArray(keys)) bindings[id] = [0, 1].map((i) => String(keys[i] || ''));
+const own = Object.entries(read('embervale.keys', {})).filter(([id, keys]) => id in bindings && Array.isArray(keys));
+for (const [id, keys] of own) bindings[id] = [0, 1].map((i) => String(keys[i] || ''));
+// What came to the game later never takes a key that somebody has given to something else.
+const given = new Set(own.flatMap(([id]) => bindings[id]).filter(Boolean));
+for (const id in bindings)
+  if (!own.some(([mine]) => mine === id)) bindings[id] = bindings[id].map((k) => (given.has(k) ? '' : k));
 let index;
 const lookup = () =>
   (index ??= new Map(

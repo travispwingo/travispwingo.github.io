@@ -10,7 +10,7 @@ import { Vector3 } from '../embervale/lib/three.module.min.js';
 const report = process.argv.includes('--list');
 const beasts = Object.entries(species).filter(([, s]) => s.model !== 'person');
 // The dragon and the two kings in plate fight alone, and may be richer than those who come in packs.
-const most = { Dragon: 32000, 'Lich king': 26500, 'Pale King': 26500 };
+const most = { Dragon: 32000, 'Barrow king': 26500, 'Unthawed king': 26500 };
 
 // Play a pose for a second first, because moods, falls and wings are eased.
 function play(mesh, t, { moving = false, since = 9, casting = false, fall, temper } = {}) {

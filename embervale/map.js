@@ -5,6 +5,7 @@ import { atlas, plan, veil, compass } from './atlas.js';
 import { seen, found } from './discovery.js';
 import { stories } from './haunts.js';
 import { options } from './settings.js';
+import { inks } from './tables/inks.js';
 
 export function* cartography(g) {
   const world = yield* atlas(g),
@@ -96,10 +97,10 @@ export function* cartography(g) {
     if (full && l === world) {
       // The country each unfinished quest speaks of glows softly.
       for (const q of g.active) {
-        const goal = g.objective(q);
-        if (!goal || dungeonAt(goal.x)) continue;
-        const [x, y] = at(goal),
-          r = 21 * scale,
+        if (!g.tracked(q)) continue;
+        const goal = g.whereto(q),
+          [x, y] = at(goal),
+          r = (q === g.followed ? 26 : 19) * scale,
           glow = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
         const ready = g.progress(q) >= q.need;
         glow.addColorStop(0, ready ? '#7dff7a66' : '#5fb4ff70');
@@ -192,7 +193,7 @@ export function* cartography(g) {
           { herb: '#ffe25c', ore: '#ffa95c', chest: '#ffcc45', shrine: '#8df0ff', player: '#ffffff' }[e.kind],
         );
     }
-    const goal = p.corpse || g.routeTarget;
+    const goal = p.corpse || g.routeTarget || g.lead;
     if (goal) {
       const a = at(p),
         b = at(goal);
@@ -210,12 +211,16 @@ export function* cartography(g) {
       const d = dist(p, goal),
         edge = reach * 0.8;
       const seen = full || d < edge;
-      text(
-        p.corpse && seen ? '☠' : '◆',
-        seen ? b : at({ x: p.x + ((goal.x - p.x) * edge) / d, z: p.z + ((goal.z - p.z) * edge) / d }),
-        '#fff6d0',
-        seen ? 24 : 20,
-      );
+      const end = seen ? b : at({ x: p.x + ((goal.x - p.x) * edge) / d, z: p.z + ((goal.z - p.z) * edge) / d });
+      if (p.corpse || g.routeTarget) text(p.corpse && seen ? '☠' : '◆', end, '#fff6d0', seen ? 24 : 20);
+      else if (!full) {
+        // On the large map the number of the quest stands there already.
+        const q = g.followed;
+        dot(end, 10, inks.way);
+        ctx.font = 'bold ' + Math.round(16 * size) + 'px Georgia';
+        ctx.fillStyle = inks.line;
+        ctx.fillText(g.progress(q) >= q.need ? '?' : String(g.journal.indexOf(q) + 1), ...end);
+      }
     }
     for (const [spot, mark, tint] of pins) {
       const rise = !full && spot[1] < h * 0.2 ? -18 : 20;
@@ -228,6 +233,7 @@ export function* cartography(g) {
       dot(spot, 3, tint);
       text(mark, lift(spot, rise), tint, 26);
     }
+    if (full) numbers(ctx, at, { small, size, layered: l !== world });
     for (const m of [...g.party, ...(p.pet >= 0 && !p.corpse ? [g.pet] : [])])
       dot(at(m), 4.4, m === g.pet ? '#ffb45a' : '#58b0ff');
     ctx.save();
@@ -245,6 +251,57 @@ export function* cartography(g) {
     ctx.fill(new Path2D('M0 -14L10 11L0 6Z'));
     ctx.restore();
   }
+  // The numbers of the quests, where each of them leads. Those that would cover each other move apart.
+  let marks = [];
+  function numbers(ctx, at, { small, size, layered }) {
+    const r = (small ? 19 : 15) * size;
+    marks = [];
+    for (const [n, q] of g.journal.entries()) {
+      const led = q === g.followed;
+      if (!g.tracked(q) || g.p.corpse) continue;
+      const goal = g.whereto(q);
+      // Inside a dungeon the way out belongs to the one he follows.
+      if (layered && goal.kind === 'portal' && !led) continue;
+      const done = g.progress(q) >= q.need,
+        [x, y] = at(goal);
+      marks.push({ q, led, x, y: done ? y - 20 * size : y, r: led ? r * 1.2 : r, sign: done ? '?' : String(n + 1) });
+    }
+    for (let round = 0; round < 12; round++)
+      for (const a of marks)
+        for (const b of marks) {
+          const long = Math.hypot(b.x - a.x, b.y - a.y) || 0.01,
+            lack = a.r + b.r + 3 - long;
+          if (a === b || lack <= 0) continue;
+          const [ux, uy] = long < 0.1 ? [1, 0] : [(b.x - a.x) / long, (b.y - a.y) / long];
+          for (const [m, way] of [[a, -0.5], [b, 0.5]]) {
+            m.x += ux * lack * way;
+            m.y += uy * lack * way;
+          }
+        }
+    for (const m of [...marks].sort((a, b) => a.led - b.led)) {
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, 7);
+      ctx.fillStyle = m.led ? inks.way : inks.velvet;
+      ctx.fill();
+      ctx.lineWidth = 5 * size;
+      ctx.strokeStyle = inks.line;
+      ctx.stroke();
+      ctx.lineWidth = 2.4 * size;
+      ctx.strokeStyle = m.led ? inks.glint : inks.brass;
+      ctx.stroke();
+      ctx.font = 'bold ' + Math.round(m.r * 1.35) + 'px Georgia';
+      ctx.fillStyle = m.led ? inks.line : inks.way;
+      ctx.fillText(m.sign, m.x, m.y + m.r * 0.06);
+    }
+  }
+  // The quest whose number is under a point of the page.
+  draw.quest = (canvas, clientX, clientY) => {
+    const box = canvas.getBoundingClientRect(),
+      k = canvas.width / box.width,
+      far = (m) => Math.hypot((clientX - box.left) * k - m.x, (clientY - box.top) * k - m.y),
+      [best] = [...marks].sort((a, b) => far(a) - far(b));
+    return best && far(best) < Math.max(best.r, 17 * k) ? best.q : null;
+  };
   // The world position under a point on the page, for clicks on the large map.
   draw.place = (canvas, clientX, clientY) => {
     const r = canvas.getBoundingClientRect(),

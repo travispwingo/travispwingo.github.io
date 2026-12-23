@@ -11,7 +11,7 @@ const words = [
     ['The boars have gone mean. One put its tusks through the miller’s door, and the miller was behind it.', 'Quieter already. You can hear the brook again.'],
     ['Wolves used to keep to the ridge. Now they sing at our windows. Thin the pack before the children learn the tune.', 'Slept through the night, first time in weeks.'],
     ['Something is moving under the reeds, and it is not the wind. Mirelings, bold as geese. Drive them back.', 'The ferryman says the water has gone still. Good still, not bad still.'],
-    ['Scorpids nest wherever the ash is warm. Which is everywhere. Check your boots, then check theirs.', 'We burned the shells. Smelled dreadful. Worth it.'],
+    ['Ashstings nest wherever the ash is warm. Which is everywhere. Check your boots, then check theirs.', 'We burned the shells. Smelled dreadful. Worth it.'],
     ['Shades are only memories that forgot to leave. Remind them.', 'The candles have stopped leaning. Thank you.'],
     ['The giants have come down to the pass. Someone taught them to be afraid of something higher up. Let us give them another reason to turn around.', 'They have gone back up the mountain. I almost feel sorry for them.'],
   ],
@@ -40,10 +40,10 @@ const frontier = [
     chief: ['The man with the red glove', 'redhand', 'Redhand was a soldier once. So was I. Go armed, and take a friend if you have one.', 'Then it is done. He taught me that sword form, you know.'],
     drop: ['Spinning silk', 'spider', 4, 'Spider silk', 'Thicket silk makes the finest bandages. The spiders disagree about ownership.', 'Soft as breath and strong as rope.'],
     goods: ['Fish for the pot', 'fish', 2, 'Reed talks about the pond all day. I would rather taste it. Two silverfin, please.', 'Now that is a supper. Sit, sit!'],
-    rare: ['The thing that ate the fence', 'bristleback', 'I have tracked boar all my life. This one tracks back. We call him Old Bristleback.', 'He was older than the village. Mind the tusk, it still hums.'],
+    rare: ['The thing that ate the fence', 'hedgebreaker', 'I have tracked boar all my life. This one tracks back. We call him Old Hedgebreaker.', 'He was older than the village. Mind the tusk, it still hums.'],
   },
   {
-    hunt: ['Dead wood walking', 'treant', 5, 'The withered ones were the heart of this forest. Something hollowed them. Lay them down gently, if they let you.', 'New shoots already. The wood forgives quickly.'],
+    hunt: ['Dead wood walking', 'rootwalker', 5, 'The withered ones were the heart of this forest. Something hollowed them. Lay them down gently, if they let you.', 'New shoots already. The wood forgives quickly.'],
     camp: ['An honest day’s timber', ['poacher', 'trapper'], 7, 'Cutters without a charter are felling the amber groves. Trees older than kings! Send them packing.', 'I counted the stumps. I will be counting them a long while.'],
     chief: ['Closing the mill', 'sawbones', 'Their foreman is called Sawbones. He says it is because of the saw. It is not because of the saw.', 'Good. Burn the ledger. Plant something on it.'],
     drop: ['Marrow and honey', 'bear', 4, 'Bear marrow', 'Honeyback marrow, simmered slow, will mend a bone in a week. Collecting it is less relaxing.', 'Strong bones for the whole mill. Bless you.'],
@@ -54,7 +54,7 @@ const frontier = [
     hunt: ['Do not follow the lights', 'wisp', 6, 'Each wisp was a traveler who followed another wisp. Break the chain.', 'Rest now, all of you. Rest.'],
     camp: ['Trouble brewing', ['fenbrute', 'fenwitch'], 8, 'Witches in the willow camp, and bruisers to carry their cauldrons. They are waking something under the mire.', 'I poured their brew out on dry land. The land is no longer there.'],
     chief: ['The Fen Mother', 'fenmother', 'She delivered half the children in Reedwatch, once. Whatever wears her shawl now is not her.', 'I will tell the village she died years ago. It is true enough.'],
-    drop: ['Scales for the ferry', 'crocolisk', 5, 'Snapjaw scale', 'Nothing sheds water like snapjaw scale. The ferry leaks. You see where this is going.', 'Tight as a drum. The ferryman wept.'],
+    drop: ['Scales for the ferry', 'snapjaw', 5, 'Snapjaw scale', 'Nothing sheds water like snapjaw scale. The ferry leaks. You see where this is going.', 'Tight as a drum. The ferryman wept.'],
     goods: ['Dry socks, warm hands', 'cloth', 6, 'Nobody in Reedwatch has had dry feet since spring. Six bolts of cloth and I can knit us a miracle.', 'Listen. No squelching.'],
     rare: ['Older than the marsh', 'weedmaw', 'That island by the willows? It moved. Its name is Weedmaw.', 'Nine boats’ worth of anchors in his belly. Nine!'],
   },
@@ -93,7 +93,7 @@ const journeys = [
 const delve = [
   ['hollowking', 'Long live the king', 'The Hollow Barrow has opened in the west of Amberwood. The Hollow King was buried with a living court, and he is calling them to dinner. Bring a party.', 'Then the court is dismissed at last. You carry yourself like someone who has met a king.', ['skeleton', 8, 'The unquiet court', 'Before the King, his guard. Break eight of them so the rest remember they are dead.', 'They fell in rank and file, did they? Soldiers to the last.']],
   ['forgelord', 'The bargain below', 'The first smiths promised the fire something in return for its gift. Vulkhar has come to collect. The Ember Forge lies west of Kilnkeep.', 'The debt is cancelled. I can feel the ground cooling. Is this what cool feels like?', ['smith', 5, 'Struck from the ledger', 'The Bound Smiths took the bargain and cannot put down the hammer. Free five of them.', 'I hope someone would do as much for me.']],
-  ['paleking', 'The last hearth', 'He is under the mountain. He always was. Every beacon you lit, he felt. Go to the Pale Throne and finish what the first Wardens could not.', 'Do you feel that? Wind from the south. Warm. You brought the summer back.', ['frozen', 10, 'Break the ranks', 'His guard stands frozen in rows, a thousand deep. Ten fewer would be a start.', 'Every one of them was somebody. Remember that, and keep going.']],
+  ['paleking', 'The last hearth', 'He is under the mountain. He always was. Every beacon you lit, he felt. Go to the Unlit Hall and finish what the first Wardens could not.', 'Do you feel that? Wind from the south. Warm. You brought the summer back.', ['frozen', 10, 'Break the ranks', 'His guard stands frozen in rows, a thousand deep. Ten fewer would be a start.', 'Every one of them was somebody. Remember that, and keep going.']],
 ];
 export function questbook(zones) {
   const list = [];
@@ -101,8 +101,8 @@ export function questbook(zones) {
   for (const z of zones) {
     const i = z.id,
       base = { zone: i };
-    const wild = { kind: 'kill', targets: [['boar', 'wolf', 'mireling', 'scorpid', 'shade', 'giant'][i]] };
-    const beast = ['boars', 'amber wolves', 'mirelings', 'scorpids', 'shades', 'ice giants'][i];
+    const wild = { kind: 'kill', targets: [['boar', 'wolf', 'mireling', 'ashsting', 'shade', 'giant'][i]] };
+    const beast = ['boars', 'amber wolves', 'mirelings', 'ashstings', 'shades', 'ice giants'][i];
     add({ ...base, ...wild, name: original[0][i], role: 'Warden', need: 3, xp: 135 + z.level * 26, coin: 9 + i * 6, gift: [{ s: 2, l: z.level, q: 2, a: 3 }, { s: 2, l: z.level, q: 2, a: 1 }], task: 'Defeat 3 ' + beast + ' outside ' + z.town + '.', brief: words[0][i][0], thanks: words[0][i][1] });
     add({ ...base, kind: 'herb', name: original[1][i], role: 'Herbalist', need: 4, xp: 105 + z.level * 26, coin: 9 + i * 6, gift: [{ s: 0, l: z.level + 1, q: 2, a: 1 }, { s: 6, l: z.level + 1, q: 2, a: 4 }], task: 'Gather 4 ' + z.herb + ' plants in ' + z.name + '.', brief: words[1][i][0], thanks: words[1][i][1] });
     add({ ...base, kind: 'beacon', name: original[2][i], role: 'Pathfinder', need: 1, xp: 165 + z.level * 26, coin: 12 + i * 6, gift: [{ s: 3, l: z.level + 1, q: 2, a: 2 }, { s: 1, l: z.level + 1, q: 2, a: 6 }], task: 'Relight the ancient beacon northwest of the pathfinder’s camp.', brief: words[2][i][0], thanks: words[2][i][1] });

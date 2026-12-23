@@ -1,0 +1,586 @@
+/* The windows around the heroes of a player: his list, a look into a file, older copies, a word of warning. */
+dialog[data-kind~='keep'] {
+  width: min(680px, 95vw);
+  max-height: calc((94dvh - 40px) / var(--size, 1));
+}
+dialog[data-kind~='word'],
+dialog[data-kind~='arrived'] {
+  width: min(460px, 94vw);
+}
+/* The list scrolls and the buttons stay. */
+.content.keep {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 18px 14px;
+}
+.keep-list {
+  flex: 0 1 auto;
+  min-height: 74px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  /* Rows are as high as what they say; without this they shrink before the list begins to scroll. */
+  grid-auto-rows: max-content;
+  gap: 7px;
+  margin: 0;
+  padding: 3px 7px 3px 3px;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-brass) var(--ink-night);
+}
+
+/* ——— The painting at the head ——— */
+.keep-banner {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 12px !important;
+  padding: 9px 20px 9px 12px;
+  border: 6px solid transparent;
+  border-image: var(--plate) 27 / 18px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--ink-night) 18%, transparent), color-mix(in srgb, var(--ink-night) 76%, transparent) 38%, color-mix(in srgb, var(--ink-night) 84%, transparent) 72%, color-mix(in srgb, var(--ink-night) 42%, transparent)) padding-box,
+    var(--vale) 14% 27% / 235% auto padding-box;
+}
+.keep-scroll {
+  width: 98px;
+  height: 98px;
+  border: 0;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 2px var(--ink-line),
+    0 0 0 4px var(--ink-brass),
+    0 0 0 5px var(--ink-glint),
+    0 0 0 7px color-mix(in srgb, var(--ink-brass) 55%, var(--ink-line)),
+    0 0 0 8px var(--ink-line),
+    0 0 22px 6px color-mix(in srgb, var(--ink-late) 50%, transparent);
+}
+.window .keep-banner h3 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  color: var(--ink-title);
+  text-shadow: var(--shadow);
+}
+.window .keep-banner p {
+  margin: 0;
+  font: 15.5px/1.42 Georgia;
+  color: var(--ink-text);
+  text-shadow: 0 1px 3px var(--ink-night);
+}
+
+/* ——— One hero ——— */
+.keep-hero {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 15px;
+  min-height: 70px;
+  padding: 7px 14px 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--ink-brass) 68%, transparent);
+  border-radius: 6px;
+  background: linear-gradient(95deg, var(--ink-velvet), var(--ink-dusk) 55%, color-mix(in srgb, var(--ink-dusk) 60%, var(--ink-night)));
+  box-shadow:
+    inset 0 0 0 1px var(--ink-night),
+    inset 0 1px 0 1px color-mix(in srgb, var(--ink-glint) 12%, transparent);
+}
+.keep-face {
+  display: block;
+  width: 54px;
+  height: 54px;
+}
+.keep-face .portrait {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  box-shadow:
+    0 0 0 2px var(--ink-line),
+    0 0 0 4px var(--ink-brass),
+    0 0 0 5px var(--ink-line),
+    0 3px 9px var(--ink-night);
+}
+.keep-who {
+  min-width: 0;
+}
+.keep-who strong {
+  display: block;
+  font: 700 18px var(--type);
+  color: var(--ink-title);
+  text-shadow: 0 1px 3px var(--ink-night);
+}
+.keep-hero small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: var(--ink-small);
+}
+.keep-hero .keep-waits {
+  color: var(--ink-later);
+  font-style: italic;
+}
+.keep-when {
+  width: 194px;
+}
+.keep-hero .keep-gem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 0;
+  color: var(--ink-text);
+}
+.keep-gem::before {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border: 1px solid var(--ink-title);
+  box-shadow: 0 0 7px var(--glow);
+  background: radial-gradient(circle at 35% 30%, var(--ink-glint), var(--glow) 55%);
+}
+.keep-gem[data-gem='green'] {
+  --glow: var(--ink-safe);
+}
+.keep-gem[data-gem='amber'] {
+  --glow: var(--ink-late);
+}
+.keep-hero .keep-gem[data-gem='amber'] {
+  color: var(--ink-warm);
+}
+.keep-hero.lost {
+  border-color: var(--ink-lead);
+  background: linear-gradient(95deg, var(--ink-slate), color-mix(in srgb, var(--ink-slate) 50%, var(--ink-night)));
+}
+.lost .keep-face {
+  filter: grayscale(1) brightness(0.62);
+}
+.lost .keep-who strong {
+  color: var(--ink-small);
+}
+.keep-hero.lost small {
+  color: var(--ink-faint);
+}
+
+/* ——— What is inside a file ——— */
+.keep-lead,
+.window .keep-word {
+  flex: none;
+  margin: 2px 4px 12px;
+  text-align: center;
+  color: var(--ink-text);
+}
+.window .keep-word {
+  margin: 8px 6px 18px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.keep-fate {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  max-width: 262px;
+  text-align: right;
+}
+.keep-hero .keep-fate small {
+  color: var(--ink-title);
+}
+.found[data-fate='behind'] .keep-fate small {
+  color: var(--ink-warm);
+}
+.found[data-fate='same'] {
+  opacity: 0.72;
+}
+.keep-hero .keep-line {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+}
+.keep-line i {
+  color: var(--ink-faint);
+}
+/* A dot stands before each fact but the first of a line: there it is cut away. */
+.keep-line > span {
+  margin-left: -15px;
+  clip-path: inset(0 0 0 15px);
+}
+.keep-line b {
+  display: inline-block;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.keep-line b::before {
+  content: '·';
+  display: inline-block;
+  width: 15px;
+  text-align: center;
+}
+.keep-about span + span::before {
+  content: ' · ';
+}
+.keep-fate .segmented {
+  border-color: var(--ink-brass);
+}
+.keep-fate .segmented .keep-choice {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.keep-choice + .keep-choice {
+  border-left: 1px solid color-mix(in srgb, var(--ink-brass) 45%, transparent);
+}
+.keep-tick {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 4px 0;
+  font: 15px Georgia;
+  letter-spacing: 0;
+  color: var(--ink-text);
+}
+.keep-tick input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ink-brass);
+  border-radius: 4px;
+  background: var(--ink-night);
+  box-shadow: inset 0 0 0 1px var(--ink-line);
+}
+.keep-tick input:checked {
+  background: linear-gradient(var(--ink-chosen), color-mix(in srgb, var(--ink-chosen) 55%, var(--ink-night)));
+}
+.keep-tick input:checked::before {
+  content: '';
+  width: 6px;
+  height: 12px;
+  margin-top: -3px;
+  border: solid var(--ink-title);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+.keep-warning {
+  flex: none;
+  margin: 0 0 10px;
+  padding: 9px 14px;
+  font-size: 15px;
+  color: var(--ink-text);
+  border: 1px solid var(--ink-late);
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--ink-warning), color-mix(in srgb, var(--ink-warning) 45%, var(--ink-night)));
+}
+.keep-empty {
+  margin: 20px 20px 22px !important;
+  text-align: center;
+  font-style: italic;
+  color: var(--ink-small);
+}
+
+/* ——— Buttons ——— */
+.keep-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 2px 4px;
+}
+.keep-foot button {
+  flex: 1 1 auto;
+  min-height: 46px;
+  white-space: nowrap;
+}
+.keep-foot .primary {
+  flex-grow: 2;
+  font-size: 17px;
+}
+.keep-links {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+.keep-link {
+  min-height: 38px;
+  padding: 6px 8px;
+  font-size: 15px;
+  color: var(--ink-warm);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink-warm) 38%, transparent);
+  text-underline-offset: 4px;
+}
+
+/* ——— Those who have come in ——— */
+.keep-row {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin: 10px 0 4px;
+}
+.keep-row figure {
+  flex: 0 1 96px;
+  margin: 0;
+  text-align: center;
+}
+.keep-row .keep-face {
+  width: 84px;
+  height: 84px;
+  margin: 6px auto 12px;
+}
+.keep-row figcaption {
+  font: 700 15px var(--type);
+  color: var(--ink-title);
+}
+.keep-heads {
+  display: flex;
+  min-width: 112px;
+}
+.keep-heads .keep-face {
+  position: relative;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+}
+.keep-heads .keep-face + .keep-face {
+  z-index: 2;
+  margin-left: -14px;
+}
+.keep-heads .keep-face:nth-child(3) {
+  z-index: 1;
+}
+.copy .keep-who strong {
+  font-size: 16px;
+}
+
+/* ——— A quiet word at the edge ——— */
+.keep-word-aside {
+  position: fixed;
+  /* Behind every window that somebody opens over the world. */
+  z-index: 6;
+  left: 50%;
+  top: max(84px, 12dvh);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: min(440px, 94vw);
+  padding: 10px 20px 10px 12px;
+  color: var(--ink-text);
+  border: 9px solid transparent;
+  border-image: var(--frame) 44 / 26px;
+  background: var(--hide) center / 240px padding-box;
+  box-shadow: 0 8px 26px var(--ink-night);
+  animation: keep-in 0.5s ease-out;
+}
+.keep-word-aside .keep-scroll {
+  width: 78px;
+  height: 78px;
+  margin: 8px;
+}
+.keep-word-aside strong {
+  display: block;
+  font: 700 16px var(--type);
+  color: var(--ink-title);
+}
+.keep-word-aside p {
+  margin: 4px 0 8px;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+.keep-word-aside div div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* In the world it keeps to the lower right corner, above the bags. The middle belongs to the mouse, which turns
+   the camera there. Whatever matters more makes it step aside. */
+#play .keep-word-aside {
+  left: auto;
+  right: 14px;
+  top: auto;
+  bottom: 132px;
+  transform: none;
+  animation-name: keep-word;
+}
+#play:has(#desk .window, .fanfare, #boss:not([hidden]), .toast) .keep-word-aside {
+  display: none;
+}
+@keyframes keep-word {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+/* On a touch screen that corner belongs to the thumb, and nothing is held in the middle. */
+@media (pointer: coarse), (max-width: 840px) {
+  #play .keep-word-aside {
+    left: 50%;
+    right: auto;
+    top: max(118px, 14dvh);
+    bottom: auto;
+    transform: translateX(-50%);
+    animation-name: keep-in;
+  }
+}
+@media (max-height: 540px) {
+  #play .keep-word-aside {
+    top: 50px;
+    bottom: auto;
+    gap: 8px;
+    padding: 0 10px 2px 2px;
+    border-width: 7px;
+  }
+  #play .keep-word-aside .keep-scroll {
+    width: 48px;
+    height: 48px;
+  }
+  #play .keep-word-aside p {
+    margin: 0 0 3px;
+    font-size: 14px;
+  }
+}
+@keyframes keep-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+}
+.keep-drop::after {
+  content: 'Let go, and we look inside';
+  position: absolute;
+  inset: 14px;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  font: 700 clamp(20px, 4vw, 34px) var(--type);
+  color: var(--ink-title);
+  text-shadow: var(--shadow);
+  border: 3px dashed var(--ink-title);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink-night) 64%, transparent);
+}
+
+/* ——— A phone held upright ——— */
+@media (max-width: 620px) {
+  .content.keep {
+    padding: 22px 9px 10px;
+  }
+  .keep-banner {
+    gap: 16px;
+    padding: 6px 8px 6px 9px;
+    background-size: auto, 330% auto;
+  }
+  .keep-scroll {
+    width: 66px;
+    height: 66px;
+  }
+  .keep-about span {
+    display: block;
+  }
+  .keep-about span + span::before {
+    content: none;
+  }
+  .window .keep-banner h3 {
+    font-size: 17px;
+  }
+  .window .keep-banner p {
+    font-size: 13.5px;
+  }
+  .keep-hero {
+    grid-template-columns: auto 1fr;
+    gap: 4px 13px;
+    padding: 8px 10px;
+  }
+  .keep-when {
+    grid-column: 1 / -1;
+    width: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+    padding-left: 2px;
+  }
+  .keep-hero > button {
+    grid-column: 1 / -1;
+    min-height: 42px;
+  }
+  .keep-fate {
+    grid-column: 1 / -1;
+    justify-items: stretch;
+    max-width: none;
+    text-align: left;
+  }
+  .keep-fate .segmented .keep-choice {
+    flex: 1;
+    min-height: 42px;
+  }
+  .keep-hero .keep-gem {
+    margin: 2px 0;
+  }
+  .found > .keep-face {
+    align-self: start;
+    margin-top: 3px;
+  }
+  .keep-foot {
+    gap: 9px;
+  }
+  .keep-foot button {
+    min-height: 48px;
+  }
+  /* Under the map and the frame of the hero, and small: he is still in the world. */
+  .keep-word-aside {
+    top: max(122px, 14dvh);
+    gap: 8px;
+    padding: 4px 10px 6px 2px;
+    border-width: 7px;
+  }
+  .keep-word-aside .keep-scroll {
+    width: 52px;
+    height: 52px;
+  }
+  .keep-word-aside p {
+    margin: 2px 0 4px;
+    font-size: 14px;
+  }
+  .keep-heads {
+    min-width: 112px;
+  }
+  .keep-row {
+    gap: 8px;
+  }
+  .keep-row .keep-face {
+    width: 66px;
+    height: 66px;
+  }
+  .keep-row figure:nth-child(4) {
+    display: none;
+  }
+}
+/* And lying down, where there is hardly any height: the painting and the small print go, the list and the buttons
+   stay. */
+@media (max-height: 520px) {
+  .window .keep-banner,
+  .content.keep > .note {
+    display: none;
+  }
+  .content.keep {
+    padding-top: 16px;
+  }
+  .keep-lead {
+    margin-bottom: 6px;
+  }
+  .keep-tick {
+    margin-top: 6px;
+  }
+  .keep-foot {
+    margin-top: 8px;
+  }
+  .keep-foot button {
+    min-height: 42px;
+  }
+  .keep-word-aside {
+    top: 8px;
+  }
+}

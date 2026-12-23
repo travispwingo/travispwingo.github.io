@@ -23,6 +23,18 @@ export function make(spec, props, ...children) {
   el.append(...children.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
+// Remember which button inside `root` has the focus, and give it back once everything has been drawn again: to
+// the one with the same `data-at`, or without such a name to the one in the same place.
+const reach = 'button, input, select, a, [tabindex="0"]';
+export function grip(root) {
+  const el = document.activeElement,
+    n = [...root.querySelectorAll(reach)].indexOf(el),
+    at = n >= 0 && el.dataset.at;
+  return (fresh) => {
+    const all = [...fresh.querySelectorAll(reach)];
+    if (n >= 0) (at ? all.find((b) => b.dataset.at === at) ?? all[0] : all[n])?.focus({ preventScroll: true });
+  };
+}
 // Lines of news, newest last: gold for what happened, red for what cannot be done now. The same words twice
 // only stay longer, and a new refusal takes the place of the one before it.
 export function message(text, kind = '') {

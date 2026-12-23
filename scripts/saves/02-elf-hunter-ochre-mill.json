@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "seed": 102,
+  "name": "Sylwyn",
+  "race": 1,
+  "job": 1,
+  "level": 8,
+  "x": 183,
+  "z": 4,
+  "hp": 245,
+  "mana": 100,
+  "coin": 69,
+  "xp": 106,
+  "fish": 0,
+  "fishing": 0,
+  "potions": 3,
+  "mount": 0,
+  "stable": [
+    0
+  ],
+  "riding": false,
+  "worn": [
+    null,
+    1,
+    null,
+    null
+  ],
+  "bag": [
+    0,
+    2,
+    0,
+    3,
+    0
+  ],
+  "chests": [
+    0,
+    1
+  ],
+  "quests": [
+    -2,
+    -2,
+    -2,
+    2,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1
+  ],
+  "pet": 2,
+  "pets": [
+    1,
+    0,
+    1,
+    0,
+    0
+  ],
+  "command": 0,
+  "corpse": null,
+  "hearth": 0
+}

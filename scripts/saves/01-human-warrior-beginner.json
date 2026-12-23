@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "seed": 101,
+  "name": "Rowan",
+  "race": 0,
+  "job": 0,
+  "level": 1,
+  "x": 0,
+  "z": 1,
+  "hp": 140,
+  "mana": 85,
+  "coin": 30,
+  "xp": 0,
+  "fish": 0,
+  "fishing": 0,
+  "potions": 3,
+  "mount": 0,
+  "stable": [
+    0
+  ],
+  "riding": false,
+  "worn": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "bag": [
+    0
+  ],
+  "chests": [],
+  "quests": [
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1
+  ],
+  "pet": -1,
+  "pets": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "command": 0,
+  "corpse": null,
+  "hearth": 0
+}

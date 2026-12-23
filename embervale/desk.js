@@ -1,6 +1,6 @@
 // Windows that lie over a living world, docked as on a desk: people, spells and quests on the left, bags on
 // the right, the map in the middle. A small screen has room for one, and there the world waits.
-import { $, make } from './ui.js';
+import { $, make, grip } from './ui.js';
 import { hideTip, retip } from './tooltip.js';
 import { options, onOption } from './settings.js';
 
@@ -132,11 +132,10 @@ export let crowded = false;
 // Draw a window again without losing the place on the page or the button in hand.
 export function redraw(w) {
   const top = w.content.scrollTop,
-    all = 'button, input, select, a, [tabindex="0"]',
-    at = [...w.content.querySelectorAll(all)].indexOf(document.activeElement);
+    back = grip(w.content);
   w.draw();
   w.content.scrollTop = top;
-  if (at >= 0) w.content.querySelectorAll(all)[at]?.focus({ preventScroll: true });
+  back(w.content);
   hint(w);
   retip();
 }
@@ -160,7 +159,7 @@ export function stepInto() {
   const stops = [
     ...open.map((w) => w.el).reverse(),
     ...document.querySelectorAll('#play [data-stop]'),
-  ].filter((el) => el.offsetParent && (el.matches('.window') || el.querySelector('button')));
+  ].filter((el) => el.checkVisibility({ visibilityProperty: true }) && (el.matches('.window') || el.querySelector('button')));
   const at = stops.findIndex((el) => el.contains(document.activeElement)),
     next = stops[at + 1];
   if (!next) document.activeElement?.blur();
@@ -179,7 +178,8 @@ Object.defineProperties(panel, {
       if (panel.open) return true;
       const el = e.target;
       if (!(el instanceof Element) || el === document.body) return false;
-      if (el.matches('input, textarea, select')) return e.key !== 'Escape';
+      // A box to tick is a button. Only what takes letters keeps them.
+      if (el.matches('input:not([type=checkbox]), textarea, select')) return e.key !== 'Escape';
       if (!el.closest('.window, #play')) return false;
       if (pageKeys.includes(e.key) || e.key.startsWith('Arrow')) return true;
       if (e.key !== 'Escape' && e.key !== 'F6' && e.key !== 'Shift') el.blur();

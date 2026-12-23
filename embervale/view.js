@@ -19,6 +19,7 @@ import { footstep } from './audio.js';
 import { species } from './bestiary.js';
 import { chase } from './lens.js';
 import { plates } from './plates.js';
+import { waymark } from './waymark.js';
 import { dressed, veil, unveil } from './veil.js';
 import { jumpTime, jumpHeight } from './steering.js';
 import { options } from './settings.js';
@@ -130,7 +131,8 @@ export function* viewport(game, signal) {
     v = new T.Vector3(),
     feet = new T.Vector3();
   const lens = chase(game, camera, scene),
-    words = plates(game, camera);
+    words = plates(game, camera),
+    way = waymark(game, camera);
   let quality = 1,
     previous = 0,
     elapsed = 0,
@@ -320,6 +322,7 @@ export function* viewport(game, signal) {
     blades.draw(pose);
     layToRest(t);
     words.finish(models);
+    way.draw(dt);
     soles.finish();
     finish.draw(scene, camera);
   }

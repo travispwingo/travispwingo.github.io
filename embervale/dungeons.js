@@ -40,9 +40,9 @@ export const dungeons = [
     bosses: [['bellowsmaster', 0, -43], ['slagheart', -36, -42], ['forgelord', 14, -86]],
   },
   {
-    id: 8, name: 'The Pale Throne', town: 'the Pale Throne', theme: 'ice', zone: 5, level: 18, high: 20,
+    id: 8, name: 'The Unlit Hall', town: 'the Unlit Hall', theme: 'ice', zone: 5, level: 18, high: 20,
     x: 1600, z: 0, rooms: throne,
-    lore: 'Under Frostcrown a king sits perfectly still, waiting for the last hearth to go out.',
+    lore: 'Under Frostcrown a king stands at a cold hearth and waits for the last fire of the world to go out.',
     packs: [
       [['frozen', -2, -18], ['frozen', 2, -20], ['icecaller', 0, -24]],
       [['frozen', -7, -38], ['icecaller', -8, -46]],

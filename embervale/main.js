@@ -1,6 +1,9 @@
 import { races, classes, zoneAt, xpFor } from './realm.js';
-import { validName, newHero, roster, store, upload, saveWarning, saveConflict } from './save.js';
-import { $, icon, face, message, openPanel, action, closePanel } from './ui.js';
+import { validName, newHero } from './save.js';
+import { heroes as kept, roster, unread, heroOf, landOf, enlist } from './heroes.js';
+import { hold, save, saveAsAnother, onTrouble } from './heroes.js';
+import { strongbox } from './strongbox.js';
+import { $, icon, face, message, action, closePanel } from './ui.js';
 import { unlock, sound } from './audio.js';
 import { lowerCurtain, liftCurtain, fillCurtain } from './crossing.js';
 import { sitter, painted } from './sitter.js';
@@ -134,7 +137,9 @@ function choose(p) {
   clearTimeout(still);
   if (!thrifty) still = setTimeout(rehearse, 150);
 }
-async function enter(p, replacing) {
+// With `steal` a hero is taken over from another window, which saves him and stops.
+let stolen = false;
+async function enter(p, steal = false) {
   if ($('#enter').disabled) return;
   clearTimeout(still);
   rehearsing = null;
@@ -149,21 +154,15 @@ async function enter(p, replacing) {
     fillCurtain(0.08);
     await fillWardrobe(30);
     fillCurtain(0.18);
-    // The same hero again: the world is only built anew around him, whether he can be saved or not.
-    const anew = game?.hero === p;
-    // Keep the live game paused and exportable until the handoff is safe.
-    if (game && !anew && !game.save()) return game.warn(saveWarning(game.hero));
-    const saved = store(p, { replacing });
-    if (!saved && !anew && saveConflict(p)) {
-      const warning = 'The saved hero changed in another tab. Review the latest save before trying again.';
-      if (game) return game.warn(warning);
-      closePanel();
-      heroes();
-      message(warning);
-      return;
-    }
-    if (!saved && !anew && game) {
-      return game.warn('Import cancelled. Storage unavailable. Your current session is still open.');
+    // The same hero again: only the world is built anew around him.
+    if (game?.hero !== p) {
+      const made = p.id ? p : enlist(p),
+        got = await hold(made.id, { steal, onSave: () => game?.save(true), onLost: taken });
+      if (!got.ok) return box.elsewhere(p.name, () => (closePanel(), enter(p, true)));
+      stolen = false;
+      // What the browser has is the newest. Somebody new is written down before his first step.
+      p = got.hero ?? made;
+      if (!got.hero) save(p, { important: true });
     }
     closePanel();
     stage.dismiss();
@@ -171,15 +170,15 @@ async function enter(p, replacing) {
     game?.stop();
     game = null;
     fillCurtain(0.2);
-    game = await play(p, { leave, chooseFile, again: enter });
+    game = await play(p, { leave, saves: box.list, remind, again: enter });
     $('#creator').hidden = true;
     $('#play').classList.add('arriving');
     $('#play').hidden = false;
     await game.ready;
-    if (!saved) message(saveWarning(p));
+    if (stolen) taken();
   } catch (error) {
     console.error(error);
-    if (game) return game.warn('Import failed. Your current session is still open.');
+    kept.release();
     $('#play').hidden = true;
     $('#creator').hidden = false;
     stage.pose(selected ?? p);
@@ -194,12 +193,41 @@ async function enter(p, replacing) {
 }
 function leave() {
   closePanel();
-  game.stop();
+  game?.stop();
   game = null;
+  kept.release();
   $('#play').hidden = true;
   $('#creator').hidden = false;
   heroes();
 }
+// Another window goes on with this hero. This one has saved him and steps back.
+function taken() {
+  stolen = true;
+  // While the world is still being built, enter() comes back to this.
+  if (!game) return;
+  const { id } = game.hero;
+  leave();
+  box.taken(() => (closePanel(), enter(heroOf(id), true)), closePanel);
+}
+function remind(p) {
+  const kind = kept.reminder(p);
+  return !!kind && box.remind(kind);
+}
+const box = strongbox({
+  heroes: kept,
+  place: landOf,
+  play(id) {
+    if (game) leave();
+    enter(heroOf(id));
+  },
+  before: () => game?.save(true),
+  // Whoever was replaced while in play must not go on as his older self.
+  changed(ids) {
+    if (!game) heroes();
+    else if (ids.includes(game.hero.id)) leave();
+  },
+  portrait: (el, p) => stage.portrait(el, p),
+});
 function setMode(selecting) {
   $('#creator').classList.toggle('selecting', selecting);
   $('#mode').textContent = selecting ? 'Select Character' : 'Create Character';
@@ -267,38 +295,22 @@ function heroes() {
     b.title = title;
     stage.portrait(b.firstChild, p);
   }
+  for (const { name } of unread()) {
+    const b = action('', box.list, 'lost', list);
+    b.innerHTML = face(0) + '<span><strong></strong><small>Cannot be read. Look here</small></span>';
+    b.querySelector('strong').textContent = name || 'A hero without a name';
+  }
   list.firstElementChild.click();
   list.scrollTop = 0;
 }
-function chooseFile() {
-  $('#file').click();
-}
-$('.import').onclick = chooseFile;
-$('#file').onchange = async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
-  try {
-    const p = await upload(file);
-    const existing = game?.hero.seed === p.seed ? game.hero : roster().find((h) => h.seed === p.seed);
-    const panel = openPanel('Import save');
-    panel.innerHTML =
-      '<p>' +
-      p.name +
-      ' · Level ' +
-      p.level +
-      ' ' +
-      classes[p.job][0] +
-      '</p>' +
-      (existing ? '<p>This replaces the saved version of this hero.</p>' : '');
-    action('Continue as ' + p.name, () => enter(p, existing), 'primary');
-    action('Cancel', closePanel);
-  } catch (error) {
-    const panel = openPanel('Import failed');
-    panel.textContent = error.message;
-    action('Choose another file', chooseFile);
-  }
-};
+$('.import').onclick = box.list;
+box.welcome($('#creator'));
+onTrouble((why) => {
+  if (why === 'another tab' && game) box.parted(() => (game.hero.id = saveAsAnother(game.hero).id));
+  else box.fails(why);
+});
+// The large store answers a moment later. After a cleaned browser it brings everybody back.
+kept.ready.then(({ changed }) => changed && !game && heroes());
 $('#roster').onclick = heroes;
 pose();
 heroes();

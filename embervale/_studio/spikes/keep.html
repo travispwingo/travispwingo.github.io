@@ -1,0 +1,151 @@
+<!doctype html>
+<!-- The windows around the heroes of a player, as they shall stand in the game. Everything works: this page has
+stores of its own (embervale-page), so it never touches the heroes of the game on the same address. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Embervale · Nothing can be lost</title>
+<link rel="stylesheet" href="../../style.css">
+<link rel="stylesheet" href="../../windows.css">
+<link rel="stylesheet" href="../../pages.css">
+<link rel="stylesheet" href="../../strongbox.css">
+<link rel="stylesheet" href="../../touch.css">
+<link rel="icon" href="../../crest.svg">
+<style>
+#show { position: fixed; z-index: 5; inset: auto 0 0; display: flex; gap: 6px; justify-content: safe center; overflow-x: auto; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); background: #0a0a1ce0; scrollbar-width: none; }
+#show button { flex: none; padding: 7px 12px; font-size: 13px; }
+#phone { position: fixed; z-index: 6; right: 3%; top: 50%; transform: translateY(-50%); width: 390px; height: min(844px, 96vh); border: 9px solid #17131f; border-radius: 40px; box-shadow: 0 0 0 2px #c08a42, 0 18px 50px #000c; }
+</style>
+</head>
+<body>
+<div id="paintings" hidden>
+<img alt="" loading="lazy" data-art="materials" src="../../art/materials.webp">
+<img alt="" loading="lazy" data-art="heroes" src="../../art/heroes.webp">
+<img alt="" loading="lazy" data-art="horizon" src="../../art/horizon.webp">
+<img alt="" loading="lazy" data-art="moonrise" src="../../art/moonrise.webp">
+<img alt="" loading="lazy" data-art="icons" src="../../art/icons.webp">
+</div>
+<main id="creator">
+<nav><a href="../../">‹ &nbsp; The game</a><div><button id="saves"><svg viewBox="0 0 24 24"><path d="M4 14v6h16v-6m-8 2V3m-5 5 5-5 5 5" stroke="currentColor" fill="none" stroke-width="2"/></svg>Save File</button></div></nav>
+<div id="brand"><h1>Embervale</h1><div class="rule"><i></i><span id="mode">Select Character</span><i></i></div></div>
+<div id="figure" aria-hidden="true"><canvas></canvas></div>
+</main>
+<section id="play" hidden></section>
+<nav id="show" aria-label="The windows, one after another"></nav>
+<dialog id="panel" class="window"><h2></h2><button id="close" class="shut" aria-label="Close">×</button><div id="content" class="content"></div></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+<script type="module">
+import { $, make, message, closePanel } from '../../ui.js';
+import { openGallery } from '../../gallery.js';
+import { dressing } from '../../trim.js';
+import { atOnce } from '../../steps.js';
+import { rules } from '../../heroes.js';
+import { zones, dungeons } from '../../realm.js';
+import { openStore } from '../../keep/store.js';
+import { openVault } from '../../keep/vault.js';
+import { strongbox } from '../../strongbox.js';
+
+$('#figure').dataset.race = 0;
+await openGallery();
+atOnce(dressing());
+
+const prefix = 'embervale-page',
+  sample = (name) => fetch('../../../scripts/saves/' + name + '.json').then((r) => r.text()),
+  MINUTE = 6e4, HOUR = 36e5, DAY = 864e5;
+const landOf = ({ space, x, z }) =>
+  dungeons[['h:barrow', 'h:forge', 'h:throne'].indexOf(space)]?.name ??
+  zones[z < -90 ? 5 - Math.min(2, Math.max(0, Math.round(x / 180))) : Math.min(2, Math.max(0, Math.round(x / 180)))].name;
+
+// Five heroes with a life behind them, the first time this page is opened: they come in, are put into a file and
+// are played on, every evening through a store of its own with the clock of that evening.
+async function people() {
+  if (Object.keys(localStorage).some((k) => k.startsWith(prefix + '.hero.'))) return;
+  const evening = async (before, job) => {
+    const store = openStore({ rules, prefix, now: () => Date.now() - before, locks: null, Channel: null });
+    await store.ready;
+    await job(store);
+    await new Promise((done) => setTimeout(done, 120));
+  };
+  const come = (name) => async (store) => store.take(await store.look(new Blob([await sample(name)])));
+  const on = (name, played) => (store) => {
+    const { hero } = store.list().find((e) => e.name === name);
+    store.save({ ...hero, played }, { important: true });
+  };
+  await evening(40 * DAY, come('03-orc-mage-dead'));
+  await evening(12 * DAY, come('09-human-cleric-throne'));
+  await evening(9 * DAY, come('07-orc-hunter-barrow'));
+  await evening(9 * DAY - HOUR, come('18-dwarf-hunter-master'));
+  await evening(4 * DAY, on('Ushka', 31000));
+  await evening(3 * DAY, (store) => store.filed());
+  await evening(DAY + 3 * HOUR, come('16-elf-cleric-ash-march'));
+  await evening(DAY + 2 * HOUR, on('Aelric', 96000));
+  await evening(2 * MINUTE, on('Hilda', 184000));
+}
+await people();
+const heroes = openStore({ rules, prefix, tell: (why) => box.fails(why) });
+const box = strongbox({ heroes, place: landOf, play: (id) => message('Here the world opens around ' + heroes.hero(id).name + '.') });
+await heroes.ready;
+// A file from an earlier evening: one hero is behind, one is ahead, one is new, one nobody can read.
+async function parcel() {
+  const made = Date.now() - 6 * DAY,
+    all = ['Hilda', 'Aelric', 'Ushka'].map((name) => structuredClone(heroes.list().find((e) => e.name === name)?.hero)).filter(Boolean);
+  if (all[0]) Object.assign(all[0], { level: 17, played: 120000, seen: made, coin: 90000 });
+  if (all[1]) Object.assign(all[1], { level: 15, played: 140000, seen: made });
+  const { pack } = await import('../../keep/file.js'),
+    young = JSON.parse(await sample('13-elf-mage-highrest'));
+  return pack([...all, young, { ...young, seed: 9, name: 'Tamsin', race: 'fae' }], { options: '{}' }, new Date(made));
+}
+const greyed = async () => {
+  for (const s of ['a', 'b']) localStorage.setItem(prefix + '.hero.old-friend.' + s, '12|zz|{"version":3,"name":"Odrin","ra');
+  location.hash = 'list';
+  location.reload();
+};
+const elsewhere = (area, vault, prefix2) => {
+  const store = openStore({ rules, prefix: prefix2, area, vault, locks: null, Channel: null, tell: (why) => other.fails(why) }),
+    other = strongbox({ heroes: store, place: landOf, play() {} });
+  return { store, other };
+};
+const nowhere = () => openVault({ find: () => { throw Error('denied'); } });
+const show = {
+  list: ['Heroes', () => box.list()],
+  file: ['A file', async () => box.load(await parcel())],
+  copies: ['Older copies', () => box.copies()],
+  grey: ['A lost one', greyed],
+  full: ['Full', async () => {
+    const full = { length: 0, key: () => null, getItem: () => null, setItem() { throw Error('full'); }, removeItem() {} },
+      { store } = elsewhere(() => full, nowhere(), 'nobody');
+    await store.ready;
+    store.save(heroes.list()[0].hero, { important: true });
+  }],
+  blocked: ['Blocked', () => void elsewhere(() => { throw Error('denied'); }, nowhere(), 'nobody')],
+  tab: ['Second window', () => box.elsewhere(heroes.list()[0].name, () => message('The other window saves and stops.'))],
+  taken: ['Taken', () => box.taken(closePanel, closePanel)],
+  parted: ['Two ways', () => box.parted(() => {})],
+  wrong: ['Wrong file', () => box.load(new Blob(['holiday.jpg']))],
+  first: ['First evening', () => (closePanel(), box.remind('first'))],
+  again: ['Reminder', () => (closePanel(), box.remind('again'))],
+  phone: ['On a phone', () => {
+    const old = $('#phone');
+    if (old) return old.remove();
+    document.body.append(make('iframe', { id: 'phone', src: location.pathname + '#list', title: 'On a phone' }));
+  }],
+  fresh: ['Begin anew', () => {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(prefix + '.')) localStorage.removeItem(k);
+    const gone = indexedDB.deleteDatabase(prefix + '-vault');
+    gone.onsuccess = gone.onerror = gone.onblocked = () => ((location.hash = 'list'), location.reload());
+  }],
+};
+for (const [key, [text]] of Object.entries(show))
+  if (key !== 'phone' || self === top) $('#show').append(make('button.metal', { onclick: () => (location.hash === '#' + key ? show[key][1]() : (location.hash = key)) }, text));
+$('#saves').onclick = box.list;
+box.welcome($('#creator'));
+const go = () => (show[location.hash.slice(1)] ?? show.list)[1]();
+addEventListener('hashchange', go);
+// Lets a script press the buttons of this page once it stands.
+Object.assign(globalThis, { heroes, box });
+document.documentElement.dataset.ready = 'yes';
+if (location.hash !== '#grey') go();
+</script>
+</body>
+</html>

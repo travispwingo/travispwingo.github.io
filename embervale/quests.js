@@ -79,6 +79,7 @@ export const quests = {
     if (p.quests[q.id] === -1) {
       if (!this.quested(q)) return;
       p.quests[q.id] = q.kind === 'visit' ? 1 : 0;
+      this.taken(q);
       this.sound('accept');
       this.say('Quest accepted · ' + q.name);
     } else if (ready) {
@@ -89,6 +90,7 @@ export const quests = {
         else p.mats[q.goods] -= q.need;
       }
       p.quests[q.id] = -2;
+      this.settled(q);
       this.sound('reward');
       p.coin += q.coin;
       if (item) this.loot(item);
@@ -102,6 +104,7 @@ export const quests = {
   abandon(q) {
     if (this.p.quests[q.id] < 0) return;
     this.p.quests[q.id] = -1;
+    this.letGo(q);
     this.say('Quest abandoned · ' + q.name);
     this.save();
   },

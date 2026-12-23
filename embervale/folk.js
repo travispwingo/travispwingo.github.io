@@ -215,7 +215,7 @@ export function conversations(g, { studio, map, kit }) {
       option(list, 'bread', 'A loaf for the road · ' + money(2), () => {
         if (g.buy({ good: 'bread', cost: 2 })) message('Hearth Bread · you have ' + p.goods.bread);
       });
-      if (p.hearth === g.zone.id) list.append(make('p.note', null, 'Your hearthstone is bound here.'));
+      if (p.hearth === g.zone.id) list.append(make('p.note', null, 'Your Homeward Lantern is lit for this town.'));
       else
         option(
           list,
@@ -459,7 +459,7 @@ export function conversations(g, { studio, map, kit }) {
   function bind() {
     p.hearth = g.zone.id;
     g.sound('bond');
-    g.say('Hearthstone bound to ' + g.zone.town);
+    g.say('Your Homeward Lantern is lit for ' + g.zone.town);
   }
   function shrine(e) {
     const el = scene(e, 'Cool light turns slowly inside the crystal. It feels like being remembered.');
@@ -467,7 +467,7 @@ export function conversations(g, { studio, map, kit }) {
     const list = make('div.options');
     el.append(list);
     if (p.hearth === g.zone.id)
-      list.append(make('p.note', null, 'Your hearthstone already answers to ' + g.zone.town + '.'));
+      list.append(make('p.note', null, 'Your Homeward Lantern is already lit for ' + g.zone.town + '.'));
     else option(list, 'hearth', 'Set hearth to ' + g.zone.town, act(bind));
     parting(el, 'Step away');
   }

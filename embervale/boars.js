@@ -343,7 +343,7 @@ const root = (rig, group) =>
   });
 boars.Boar = species(() => boar(), root, { scale: 1.08, dyes: [0xdcc4a0, 0xb28758, 0x87573a, 0x30272c] });
 
-// What the hunters left on Old Bristleback, and what he grew in answer.
+// What the hunters left on Old Hedgebreaker, and what he grew in answer.
 function scarred(s, at) {
   const iron = [0x2c2a34, 0x7a7684, 0xc8c4d0],
     steel = { section: sixfold, layer: pelt.armour };
@@ -439,6 +439,6 @@ function scarred(s, at) {
       { up, coat: false, steps: 3, bone: 'root' }
     );
 }
-boars.Bristleback = species(
+boars.Hedgebreaker = species(
   () => boar(true), root, { scale: 1.08, dyes: [0xcbaa92, 0x94604c, 0x5c342e, 0x1d181f] }
 );
