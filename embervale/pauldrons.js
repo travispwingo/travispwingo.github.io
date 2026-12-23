@@ -1,6 +1,6 @@
 import { cell } from './wardrobe.js';
-import { add, blade, cord, cross, curve, look, plaque, unit, within } from './tailor.js';
-import { facets, fringe, loft, slate } from './plating.js';
+import { add, cord, cross, curve, look, plaque, unit, within } from './tailor.js';
+import { cast, facets, fringe, loft, slate } from './plating.js';
 
 // SHOULDER GUARDS
 //
@@ -28,7 +28,7 @@ export function saddle(rows, { arch = 0.8, inner = () => 0, outer = () => 1, lea
 // Highest in the middle of an edge and level toward both ends.
 export const peak = (u, sharp = 1.4) => max(0, 1 - abs(2 * u - 1)) ** sharp;
 export const scaled = (rows, s) => rows.map((row) => row.map((n) => n * s));
-export const gem = (w, h, d) =>
+export const gem = (w, h, d, region) =>
   plaque(
     [
       [0, h],
@@ -37,10 +37,10 @@ export const gem = (w, h, d) =>
       [-w, 0],
     ],
     d,
-    { bevel: 0.45 },
+    { bevel: 0.45, region },
   );
-// A horn through a pointed collar, from its root along a curve. Name rich cells of your own for `region`, root
-// at the top, and for the `socket`.
+// A horn through a pointed collar, from its root along a curve. Name rich cells of your own for `region`,
+// root at the top, and for the `socket`.
 export function horn(points, r, { sides = 6, collar = 1.55, region = cell('horn'), socket: metal } = {}) {
   const path = curve(points, 2),
     along = unit(add(path[1], path[0], -1)),
@@ -100,28 +100,9 @@ export function quill(root, tip, wide, up, region, waist = 0.58) {
   }
   return facets(list);
 }
-// Ragged cloth or fur below a rim of `cols` lengths, longest under the middle.
-export const rags = ({ line }, cols, count, long, { region = lick, ...options } = {}) => {
-  const rim = line.slice(0, cols + 1),
-    spot = (t) => {
-      const i = min(cols - 1, Math.floor(t * cols));
-      return add(rim[i], add(rim[i + 1], rim[i], -1), t * cols - i);
-    };
-  const fine = Array.from({ length: count + 1 }, (_, i) => spot(i / count));
-  return fringe(
-    fine.map((p) => [p[0] - 0.012, p[1] + 0.02, p[2] * 0.95]),
-    (i) => {
-      const k = i / count,
-        [x] = fine[Math.floor(i)];
-      return [long * (0.12 + 0.6 * x), -long * (0.75 + 0.35 * sin(PI * k)), long * 0.3 * (k * 2 - 1)];
-    },
-    region,
-    options,
-  );
-};
 // A thick hide with the hair left on: a solid rolled band, with rows of broad locks combed down and outward
-// over it. The first row of `rows` tucks in beside the neck. `hide` is the cell of the band and `hair` that of
-// the locks, four of them side by side with their tips at the bottom.
+// over it. The first row of `rows` tucks in beside the neck. `hide` is the cell of the band and `hair` that
+// of the locks, four of them side by side with their tips at the bottom.
 export function pelt(
   rows,
   s,
@@ -169,228 +150,265 @@ export function pelt(
   return [under, ...tufts];
 }
 
+// Shaggy fur, lock by lock. Each one grows out of the hide, swells and ends in a long tip with a shorter one
+// beside it. `at(v, u)` places the hide, v running the way the hair lies and u from its left to its right as
+// seen from outside. `rows` lists [where they grow, how many, how long, [from, to] across]. `region` shows
+// `kinds` locks side by side with their tips at the bottom.
+export function shag(
+  at,
+  rows,
+  {
+    region, kinds = 4, long, rise = 0.14, sway = 0.4, fall = () => 0.3, tone = () => 1, seed = 0,
+    step = 0.05,
+  },
+) {
+  const list = [],
+    inside = (u) => min(1, max(0, u)),
+    wave = (i) => sin(i * 7.3 + seed * 3.1);
+  rows.forEach(([v0, n, size = 1, [from, to] = [0, 1]], j) => {
+    for (let i = 0; i < n; i++) {
+      const [w, x, y, z] = [3, 7, 5, 11].map((k) => wave(i * k + j * 17 + k)),
+        gap = (to - from) / n,
+        u = from + (i + 0.5 + 0.25 * x) * gap,
+        half = gap * (0.78 + 0.22 * w),
+        v = v0 + 0.045 * z;
+      const [root, left, right] = [at(v, u), at(v, inside(u - half)), at(v, inside(u + half))],
+        down = unit(add(root, at(v - step, u), -1)),
+        across = unit(add(right, left, -1)),
+        out = unit(cross(down, across)),
+        broad = Math.hypot(...add(right, left, -1)) / 2,
+        length = long * size * (0.9 + 0.35 * y),
+        way = unit(add(add(add(down, across, sway * w), out, rise), [0, -1, 0], fall(v)));
+      // Down the lock, to its right and off the hide, in shares of its length and of half its breadth.
+      const side = z < 0 ? -1 : 1,
+        spot = (d, r, o = 0) =>
+          add(add(add(root, way, length * d), across, broad * r * side), out, length * o);
+      const which = Math.floor(abs(41 * x + 7 * i)) % kinds,
+        place = (d, r) => [region.x + (region.w * (which + 0.5 + 0.47 * r)) / kinds, region.y + region.h * d],
+        light = tone(v),
+        lean = (k, d) => unit(add(add(out, across, 0.28 * k * side), way, 0.2 * d));
+      const knots = {
+        a: [side > 0 ? left : right, place(0, -1), lean(-1, 0), 0.9],
+        b: [side > 0 ? right : left, place(0, 1), lean(1, 0), 0.9],
+        ridge: [spot(0.42, 0, 0.1), place(0.42, 0), lean(0, 0), 1.02],
+        l: [spot(0.4, -0.9), place(0.4, -1), lean(-1, 0.3), 0.96],
+        r: [spot(0.36, 0.96), place(0.36, 1), lean(1, 0.3), 0.96],
+        tip: [spot(1, 0.35 * w), place(1, 0), lean(0, 1), 1.03],
+        notch: [spot(0.6, 0.42), place(0.6, 0.5), lean(0.5, 0.6), 0.98],
+        end: [spot(0.86, 0.76), place(0.86, 0.72), lean(0.8, 1), 1.02],
+      };
+      const faces = [
+        ...['a l ridge', 'a ridge b', 'b ridge r', 'l tip ridge'],
+        ...['ridge tip notch', 'ridge notch r', 'notch end r'],
+      ];
+      for (const names of faces) {
+        const corners = names.split(' ').map((name) => knots[name]);
+        if (side < 0) corners.reverse();
+        list.push({
+          p: corners.map(([p]) => p),
+          t: corners.map(([, t]) => t),
+          n: corners.map(([, , m]) => m),
+          s: corners.map(([, , , k]) => k * light),
+        });
+      }
+    }
+  });
+  return facets(list);
+}
+
 // Where a guard bends on its way from back to front: evenly around the arch, or with a knot at its peak.
 export const arched = [0, 0.11, 0.24, 0.4, 0.6, 0.76, 0.89, 1];
 export const ridged = [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1];
-// Each entry lists [geometry, what it is made of] for one shoulder. `k` is 0 on the weapon side. Plate for each
-// people is in its own file, as `guard`.
+const across = [0, 0.14, 0.32, 0.5, 0.68, 0.86, 1];
+// One hammered plate over the shoulder, `band` telling how broad its painted border is.
+const beaten = (rows, s, { point = 0.18, lift = 0, region = 'scrap', thick = 0.014 } = {}) =>
+  cast(
+    saddle(
+      scaled(rows, s),
+      { outer: (u) => 1 - point + point * peak(u, 1), inner: (u) => lift * peak(u, 1) },
+    ),
+    {
+      rows: [0, 0.3, 0.65, 1],
+      cols: across,
+      lip: 0.008 * s,
+      band: [0.12, 0.08, 0.13, 0.08],
+      thick: thick * s,
+      region: cell(region),
+    },
+  );
+const thorn = (points, r, s) =>
+  horn(scaled(points, s), r * s, { sides: 6, region: cell('horn'), socket: cell('edging') });
+const crystal = (root, tip, r) => quill(root, tip, r, unit([-0.3, 0.4, 1]), cell('ice'), 0.32);
+// Fur over the joint, for `pelt`: from beside the neck down over the arm.
+const shaggy = [
+  [-0.12, 0.12, -0.13, -0.06, 0.16],
+  [-0.02, 0.17, -0.05, -0.08, 0.2],
+  [0.12, 0.11, 0.05, -0.13, 0.21],
+  [0.21, -0.02, 0.12, -0.18, 0.18],
+];
+// What enemies carry on their shoulders. Each lists [geometry, what it is made of] for one side, by the names
+// `hoard` in plunder.js gives their paints. `k` is 0 on the weapon side.
 const designs = {
-  // Human hunters: hardened leather in three tiers, a collar of fur and a spray of feathers.
-  ranger(kit, k, s) {
-    const size = s * (k ? 0.92 : 1);
-    const tiers = [
-      [
+  // One plate from some soldier's armour, and a pad of hide and fur on the side that had none.
+  stolen(kit, k, s) {
+    if (k)
+      return [
+        ...pelt(
+          shaggy,
+          s * 0.86,
+          { locks: 8, tiers: [0.45, 0.95], long: 0.09, hide: cell('shag'), hair: cell('fell') },
+        ).map((g, i) => [
+          g,
+          'pelt',
+        ]),
         [
-          [0.14, 0.06, 0.07, -0.1, 0.165],
-          [0.25, -0.05, 0.15, -0.16, 0.175],
-          [0.275, -0.15, 0.17, -0.22, 0.15],
-        ],
-        0.04,
-      ],
-      [
-        [
-          [0.02, 0.17, -0.02, -0.07, 0.185],
-          [0.17, 0.105, 0.1, -0.1, 0.205],
-          [0.255, 0.01, 0.16, -0.15, 0.185],
-        ],
-        0.045,
-      ],
-      [
-        [
-          [-0.09, 0.2, -0.12, -0.05, 0.175],
-          [0.03, 0.19, -0.02, -0.07, 0.2],
-          [0.115, 0.13, 0.06, -0.1, 0.205],
-        ],
-        0.045,
-      ],
-    ].map(([rows, wide]) =>
-      slate(saddle(scaled(rows, size), { outer: (u) => 0.85 + 0.15 * peak(u, 1) }), {
-        rows: [0, 0.5, 1],
-        cols: ridged,
-        wide: wide * size,
-        high: 0.018,
-        region: cell('hide'),
-        tucked: true,
-      }),
-    );
-    const list = tiers.flatMap((tier) => plated(tier));
-    if (kit.look === 'bandit') {
-      const spikes = [0, 1, 2].map((i) =>
-        horn(
-          scaled(
-            [
-              [0.0 + i * 0.09, 0.17 - i * 0.05, 0.02],
-              [0.035 + i * 0.115, 0.24 - i * 0.045, 0.02],
-              [0.05 + i * 0.145, 0.32 - i * 0.04, 0.02],
-            ],
-            size,
+          beaten(
+            [[0.0, 0.17, -0.02, -0.06, 0.13], [0.1, 0.14, 0.05, -0.08, 0.14], [0.18, 0.05, 0.1, -0.1, 0.12]],
+            s * 0.92,
+            { region: 'tanned', thick: 0.016 },
           ),
-          0.034 * size,
-          { sides: 5 },
-        ),
+          'hide',
+        ],
+      ];
+    const low = beaten(
+      [[0.1, 0.06, 0.04, -0.07, 0.13], [0.23, -0.04, 0.13, -0.15, 0.17], [0.28, -0.15, 0.17, -0.23, 0.15]],
+      s,
+    ),
+      high = beaten(
+        [
+          [-0.09, 0.2, -0.12, -0.05, 0.17], [0.03, 0.21, -0.03, -0.08, 0.205],
+          [0.16, 0.14, 0.08, -0.11, 0.21], [0.23, 0.03, 0.13, -0.15, 0.19],
+        ],
+        s,
       );
-      return [...list, ...spikes.flatMap(({ horn, collar }) => [[horn, 'forge'], [collar, 'gild']])];
-    }
-    const feathers = [-1, 0, 1].map((i) =>
-      quill(
-        scaled([[0.02, 0.17, i * 0.05 - 0.04]], size)[0],
-        scaled([[0.2 + 0.05 * i, 0.31 - 0.055 * i, i * 0.1 - 0.13]], size)[0],
-        0.042 * size,
-        unit([-0.45, 0.75, 0.5 + 0.2 * i]),
-        cell('leaf'),
+    const spikes = [0, 1, 2].map((i) =>
+      thorn(
+        [
+          [0.0 + i * 0.08, 0.2 - i * 0.05, 0.01], [0.03 + i * 0.105, 0.28 - i * 0.045, 0.0],
+          [0.05 + i * 0.14, 0.38 - i * 0.05, -0.01],
+        ],
+        0.034,
+        s,
       ),
     );
-    const ruff = pelt(
-      [
-        [-0.14, 0.1, -0.15, -0.04, 0.14],
-        [-0.115, 0.17, -0.12, -0.05, 0.175],
-        [-0.04, 0.2, -0.06, -0.07, 0.19],
-      ],
-      size,
-      { locks: 7, tiers: [1], long: 0.08 },
-    );
     return [
-      ...list,
-      ...feathers.map((g, i) => [g, i === 1 ? 'down' : 'dyed']),
-      ...ruff.map((g) => [g, 'fur']),
+      [low, 'iron'], [high, 'iron'],
+      ...spikes.flatMap(({ horn, collar }) => [[horn, 'horn'], [collar, 'iron']]),
     ];
   },
-  // Mages: two stiff petals of cloth under a crescent moon.
-  mage(kit, _, s) {
-    const petal = (rows, region, options) =>
-      slate(saddle(scaled(rows, s), options), {
-        rows: [0, 0.5, 1],
-        cols: [0, 0.2, 0.5, 0.8, 1],
-        wide: 0.036 * s,
-        high: 0.02,
+  // Three tiers of black iron with spikes standing out of them, over fur or torn cloth.
+  spiked(kit, k, s) {
+    const great = kit.look === 'warlord' ? 1.12 : 1,
+      size = s * great;
+    const rows = [
+      [[0.15, 0.0, 0.07, -0.1, 0.12], [0.27, -0.1, 0.15, -0.18, 0.155], [0.31, -0.21, 0.18, -0.27, 0.13]],
+      [[0.04, 0.12, 0.0, -0.06, 0.14], [0.2, 0.06, 0.1, -0.12, 0.18], [0.27, -0.06, 0.16, -0.18, 0.175]],
+      [
+        [-0.12, 0.19, -0.14, -0.04, 0.17], [-0.03, 0.25, -0.06, -0.07, 0.205],
+        [0.11, 0.2, 0.05, -0.1, 0.215], [0.19, 0.09, 0.11, -0.13, 0.2],
+      ],
+    ];
+    const tiers = rows.map((tier) => beaten(tier, size));
+    const spikes = [
+      [[[-0.02, 0.23, 0.02], [0.02, 0.33, 0.0], [0.0, 0.45, -0.05]], 0.042],
+      [[[0.11, 0.18, 0.03], [0.2, 0.25, 0.02], [0.26, 0.37, -0.02]], 0.042],
+      [[[0.21, 0.05, 0.05], [0.31, 0.09, 0.05], [0.4, 0.18, 0.03]], 0.036],
+      [[[0.1, 0.11, 0.17], [0.13, 0.13, 0.24], [0.16, 0.18, 0.3]], 0.028],
+      [[[0.1, 0.11, -0.17], [0.13, 0.13, -0.24], [0.16, 0.18, -0.3]], 0.028],
+    ].map(([points, r]) => thorn(points, r, size));
+    // Cloth or fur hangs out below the last of them.
+    const inside = saddle(scaled(rows[0], size * 0.93)),
+      under = Array.from({ length: 9 }, (_, i) => inside(0.97, 0.06 + 0.88 * (i / 8)));
+    const rag = fringe(under, () => [0.03 * size, -0.15 * size, 0], cell('fell'), {
+      ups: (i) => unit([1, 0.2, (i / 8 - 0.5) * 2]),
+    });
+    return [
+      ...tiers.map((g) => [g, 'iron']),
+      ...spikes.flatMap(({ horn, collar }) => [[horn, 'horn'], [collar, 'iron']]),
+      [rag, kit.garb.pelt ? 'pelt' : 'rag'],
+    ];
+  },
+  // Fur under two plates the colour of old ice, with crystals growing through both.
+  rime(kit, k, s) {
+    const fur = pelt(
+      shaggy,
+      s * 1.08,
+      { locks: 9, tiers: [0.3, 0.68, 1], long: 0.1, hide: cell('shag'), hair: cell('fell') },
+    );
+    const plate = beaten(
+      [
+        [-0.08, 0.2, -0.11, -0.03, 0.15], [0.04, 0.235, -0.01, -0.05, 0.18],
+        [0.17, 0.165, 0.08, -0.08, 0.18], [0.24, 0.06, 0.13, -0.11, 0.16],
+      ],
+      s * 1.06,
+    );
+    const shards = [
+      [[0.0, 0.18, 0.0], [-0.02, 0.45, -0.06], 0.04],
+      [[0.08, 0.17, 0.02], [0.14, 0.41, -0.03], 0.045],
+      [[0.15, 0.13, 0.0], [0.29, 0.31, -0.05], 0.04],
+      [[0.2, 0.06, 0.03], [0.38, 0.17, 0.0], 0.034],
+      [[0.05, 0.18, 0.08], [0.1, 0.32, 0.12], 0.028],
+      [[0.12, 0.13, 0.1], [0.22, 0.23, 0.16], 0.026],
+    ].map(([root, tip, r]) => crystal(root.map((n) => n * s), tip.map((n) => n * s), r * s));
+    return [...fur.map((g) => [g, 'pelt']), [plate, 'iron'], ...shards.map((g) => [g, 'ice'])];
+  },
+  // A stiff mantle of cloth with thorns of metal along its spine and a dark stone in front.
+  ritual(kit, k, s) {
+    const petal = (rows, region) =>
+      cast(saddle(scaled(rows, s), { outer: (u) => 0.72 + 0.28 * peak(u, 1) }), {
+        rows: [0, 0.35, 0.7, 1],
+        cols: across,
+        thick: 0.02 * s,
         region: cell(region),
-        lined: 0.014,
       });
     const low = petal(
       [
-        [0.02, 0.1, -0.04, -0.12, 0.17],
-        [0.2, 0.04, 0.11, -0.16, 0.2],
-        [0.33, -0.06, 0.18, -0.22, 0.17],
-        [0.38, -0.13, 0.2, -0.27, 0.14],
+        [0.02, 0.12, -0.03, -0.1, 0.18], [0.2, 0.04, 0.11, -0.16, 0.205], [0.32, -0.08, 0.18, -0.24, 0.17],
+        [0.34, -0.17, 0.2, -0.31, 0.13],
       ],
-      'mantle',
-      { outer: (u) => 0.72 + 0.28 * peak(u, 1) },
-    );
-    const high = petal(
-      [
-        [-0.13, 0.15, -0.14, -0.05, 0.16],
-        [0.02, 0.205, -0.03, -0.09, 0.2],
-        [0.18, 0.165, 0.09, -0.11, 0.2],
-        [0.32, 0.14, 0.15, -0.14, 0.16],
-      ],
-      'mantle',
-      { outer: (u) => 0.7 + 0.3 * peak(u, 1) },
-    );
-    // A new moon lies back behind the petals with its horns pointing up and out.
-    const moon = crescent(0.125 * s, 0.05 * s)
-      .rotateZ(-0.5)
-      .rotateY(-0.35)
-      .translate(0.07 * s, 0.235 * s, -0.05 * s);
-    const crystals = [0, 1, 2].slice(0, kit.grade[5]).map((i) =>
-      blade([
-        [0.1 - i * 0.015, 0, 0],
-        [0.05, 0.024, 0.024],
-        [-0.03, 0.017, 0.017],
-        [-0.05, 0, 0],
-      ])
-        .rotateZ(-0.2 - i * 0.35)
-        .translate((0.04 + i * 0.1) * s, (0.27 - i * 0.035) * s, 0.03 * s),
-    );
-    return [
-      ...plated(low, 'accent'),
-      ...plated(high, 'dyed'),
-      [moon, 'gild'],
-      ...crystals.map((g) => [g, 'jewel']),
-    ];
-  },
-  // Clerics: ivory plates with the sun rising behind them.
-  cleric(kit, k, s) {
-    const tier = slate(
-      saddle(
-        scaled(
-          [
-            [-0.09, 0.205, -0.12, -0.05, 0.17],
-            [0.06, 0.19, 0.0, -0.09, 0.2],
-            [0.2, 0.085, 0.11, -0.12, 0.195],
-            [0.255, 0.0, 0.15, -0.16, 0.175],
-          ],
-          s,
-        ),
-        { outer: (u) => 0.82 + 0.18 * peak(u, 1) },
-      ),
-      {
-        rows: [0, 0.3, 0.62, 1],
-        cols: ridged,
-        wide: 0.046 * s,
-        high: 0.02,
-        region: cell('aegis'),
-        lined: 0.01,
-      },
-    );
-    const low = slate(
-      saddle(
-        scaled(
-          [
-            [0.13, 0.06, 0.06, -0.12, 0.17],
-            [0.27, -0.05, 0.15, -0.17, 0.18],
-            [0.31, -0.16, 0.18, -0.25, 0.15],
-          ],
-          s,
-        ),
-        { outer: (u) => 0.76 + 0.24 * peak(u, 1) },
-      ),
-      {
-        rows: [0, 0.5, 1],
-        cols: ridged,
-        wide: 0.036 * s,
-        high: 0.017,
-        region: cell('mantle'),
-        lined: 0.01,
-        tucked: true,
-      },
-    );
-    // Long and short rays fan out from behind the plate.
-    const n = 5 + 2 * (kit.grade[5] > 1);
-    const rays = Array.from({ length: n }, (_, i) => {
-      const a = lerp(-0.55, 1.35, i / (n - 1)),
-        long = (i % 2 ? 0.15 : 0.235) * s,
-        way = [sin(a), cos(a), -0.12];
-      const root = [0.03 * s, 0.11 * s, -0.06 * s];
-      return quill(
-        add(root, way, 0.05 * s),
-        add(root, way, long),
-        (i % 2 ? 0.02 : 0.03) * s,
-        [0, 0.1, 1],
-        null,
-        0.25,
+      'drape',
+    ),
+      high = petal(
+        [
+          [-0.13, 0.16, -0.14, -0.04, 0.16], [0.0, 0.215, -0.04, -0.08, 0.2], [0.16, 0.17, 0.08, -0.11, 0.2],
+          [0.29, 0.13, 0.14, -0.14, 0.15],
+        ],
+        'drape',
       );
-    });
+    const rays = [0, 1, 2, 3].map((i) =>
+      quill(
+        scaled([[-0.02 + i * 0.075, 0.2 - i * 0.016, -0.02]], s)[0],
+        scaled([[0.0 + i * 0.115, 0.42 - i * 0.06, -0.09 - 0.02 * i]], s)[0],
+        0.026 * s,
+        unit([-0.3, 0.3, 1]),
+        cell('scrap'),
+        0.2,
+      ),
+    );
+    const [x, y, z] = [0.07 * s, 0.09 * s, 0.2 * s];
     return [
-      ...plated(low, 'accent'),
-      ...rays.map((g) => [g, 'gild']),
-      ...plated(tier, kit.look ? 'dyed' : 'ivory'),
-      ...stone([0.05 * s, 0.1 * s, 0.19 * s], 0.034 * s),
+      [low, 'second'],
+      [high, 'cloth'],
+      ...rays.map((g) => [g, 'gilt']),
+      [
+        gem(0.05 * s, 0.062 * s, 0.022, cell('scrap')).rotateX(-0.45).rotateY(0.25).translate(x, y, z),
+        'gilt',
+      ],
+      [
+        gem(
+          0.03 * s,
+          0.04 * s,
+          0.028,
+          cell('ice'),
+        ).rotateX(-0.45).rotateY(0.25).translate(x, y + 0.006, z + 0.016),
+        'gem',
+      ],
     ];
   },
 };
-export const plated = ({ face, frame, inside }, role = 'metal') => [
-  [face, role],
-  [frame, 'brim'],
-  // Whoever looks in from below sees a lining.
-  ...(inside ? [[inside, 'lining']] : []),
-];
-// A cut stone in a gilded seat, facing forward and a little up.
-export const stone = ([x, y, z], r) => [
-  [gem(r * 1.35, r * 1.65, 0.022).rotateX(-0.45).rotateY(0.25).translate(x, y, z), 'gild'],
-  [gem(r * 0.8, r, 0.026).rotateX(-0.45).rotateY(0.25).translate(x, y + 0.006, z + 0.016), 'jewel'],
-];
+const worn = { bandit: 'stolen', cultist: 'ritual', frost: 'rime', raider: 'spiked', warlord: 'spiked' };
 // The new moon, points up, as thick as it is wide in the middle.
-export function crescent(r, thick) {
+export function crescent(r, thick, region) {
   const path = Array.from({ length: 9 }, (_, i) => {
     const a = PI * (1.5 + (i / 8 - 0.5) * 1.36);
     return [r * cos(a), r * sin(a), 0];
@@ -398,6 +416,7 @@ export function crescent(r, thick) {
   return cord(path, (t) => [thick * sin(PI * t) ** 0.9 + 0.001, thick * 0.45 * sin(PI * t) + 0.001], {
     sides: 4,
     up: [0, 0, 1],
+    region,
   });
 }
 
@@ -406,11 +425,9 @@ export function crescent(r, thick) {
 const spread = [1.24, 1.02, 1.28, 1.16, 1.98, 1.24, 1.6, 1.14];
 const apart = [0.02, 0.01, 0.025, 0.01, 0.085, 0.03, 0.07, 0.015];
 const rise = [-0.01, 0, 0, 0, -0.04, 0, 0.01, 0];
-function designOf({ house, race, job, look, style }) {
-  if (look === 'bandit') return designs.ranger;
-  if (style === 'robe') return designs[job === 3 ? 'cleric' : 'mage'];
-  return style === 'leather' && race === 0 ? designs.ranger : house.guard;
-}
+// Enemies carry less on theirs, or an orc's would hide him.
+const loose = [1.2, 1.02, 1.12, 1.08, 1.42, 1.16, 1.28, 1.08];
+const designOf = ({ house, look }) => designs[worn[look]] ?? house.guard;
 // Every shape of one shoulder is made once and kept. Only the colours differ from one wearer to the next.
 const made = new Map();
 export function pauldron(kit, k) {
@@ -420,7 +437,11 @@ export function pauldron(kit, k) {
   if (!made.has(key))
     made.set(
       key,
-      designOf(kit)(kit, k, spread[i] * (0.95 + 0.03 * kit.grade[5])).map(([g, role]) => [
+      designOf(kit)(
+        kit,
+        k,
+        (kit.look ? loose : spread)[i] * (0.95 + 0.03 * kit.grade[5]),
+      ).map(([g, role]) => [
         g.translate(apart[i], rise[i], 0),
         role,
       ]),

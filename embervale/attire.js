@@ -5,6 +5,8 @@ import { paint } from './wardrobe.js';
 import { strength, stuff } from './forge.js';
 import { ease, heightOf, onArm, onLeg, onTrunk, unit } from './tailor.js';
 import * as outfit from './outfit.js';
+import * as workwear from './workwear.js';
+import * as rabble from './rabble.js';
 import { human } from './lionguard.js';
 import { elf } from './leafweave.js';
 import { orc } from './bonehide.js';
@@ -103,12 +105,19 @@ export function joints(race, woman = usually(race)) {
 const toward = (a, b) => unit(b.map((n, i) => n - a[i]));
 // Flatten [[bone, weight], ...] into the four strongest, adding up to one.
 export function bind(list) {
-  const kept = list
-    .filter(([, w]) => w > 0.001)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4);
-  const total = kept.reduce((sum, [, w]) => sum + w, 0);
-  return kept.flatMap(([bone, w]) => [bone, w / total]);
+  const kept = [];
+  for (const one of list) {
+    if (!(one[1] > 0.001)) continue;
+    let i = kept.length;
+    for (; i && kept[i - 1][1] < one[1]; i--) kept[i] = kept[i - 1];
+    kept[i] = one;
+  }
+  const n = Math.min(4, kept.length),
+    flat = [];
+  let total = 0;
+  for (let i = 0; i < n; i++) total += kept[i][1];
+  for (let i = 0; i < n; i++) flat.push(kept[i][0], kept[i][1] / total);
+  return flat;
 }
 // Weights along a run of bones. `turns` lists each joint after the first as [bone, point, direction, reach].
 // A point hands over from one bone to the next while it crosses the plane through that joint, `reach` metres
@@ -206,7 +215,8 @@ const houses = [human, elf, orc, dwarf];
 // Finished pieces are kept, for the next person of the same build can wear them too.
 const made = new Map();
 
-// The metals of late armour were mixed for light cells. Painted ones are paler, for their shadows are painted.
+// The metals of late armour were mixed for light cells. Painted ones are paler, for their shadows are
+// painted.
 const burnished = (hex) => {
   const c = new T.Color(hex);
   return c.multiplyScalar(0.2 / Math.max(0.02, strength(c.r, c.g, c.b))).lerp(new T.Color(stuff.steel), 0.25);
@@ -221,12 +231,14 @@ const deep = (hex) => {
 };
 
 // Dress one person. `p` places geometry, `p.pin` chooses the bones that carry whatever follows and `p.accent`
-// its second dye. Each thing worn is one function, from the wearer's own people or from outfit.js.
+// its second dye. Each thing worn is one function: of the wearer's own people for a hero or a soldier, of
+// workwear.js for the town and of rabble.js for an enemy. outfit.js has what the four peoples share.
 export function costume(p, kit) {
   const { race, woman, job, style, grade, trim } = kit;
   const a = anatomy(race, woman),
     house = houses[race],
-    wear = { ...outfit, ...house },
+    // Players and soldiers wear what their own people make.
+    wear = { ...outfit, ...(kit.hero ? house : style === 'plain' ? workwear : rabble) },
     { joints: j, girth: g } = a;
   Object.assign(kit, {
     a,
@@ -243,7 +255,7 @@ export function costume(p, kit) {
     robed = style === 'robe',
     hunts = style === 'leather',
     // Orcs fight bare to the waist under a harness, and dwarven hunters lace on a coat of plates.
-    bare = (plated || hunts) && orc && !woman,
+    bare = kit.hero && (plated || hunts) && orc && !woman,
     hip = j.hips[1],
     weights = skin(race, woman);
   // What every function of an outfit is given.
@@ -253,23 +265,27 @@ export function costume(p, kit) {
     ...{ race, woman, job, style, grade, trim, orc, plated, robed, hunts, bare },
     brigand: hunts && race === 3,
     // Other orcs need an open neckline, or their clothes would climb past the jaw. A hood hides that.
-    bull: orc && !woman && !bare && kit.hat !== 'hood',
+    bull: orc && !woman && !bare,
     // Elven plate leaves the arms free, and only orcs go to war without trousers.
     barearm: bare || (plated && race === 1),
     savage: plated && orc,
-    // Dwarves and orcs line everything with fur.
-    furry: race >= 2 && (plated || hunts),
     under: kit.under,
-    leather: kit.leather ?? 0x48301f,
-    sleeveOf: plated ? 'plate' : robed && job === 3 ? 'vestment' : 'cloth',
-    // Heights of the ribs, waist, hips and belt, and half the width, half the depth and the middle of the hips.
-    ...{ rib: j.chest[1], waist: j.spine[1], hip, top: heightOf(a, 0.7) },
-    ...{ hw: g.hip[0], hd: g.hip[1], hz: j.hips[2] },
+    leather: 0x48301f,
+    // Heights of the ribs, waist, hips and belt.
+    rib: j.chest[1],
+    waist: j.spine[1],
+    hip,
+    top: heightOf(a, 0.7),
+    // Half the width, half the depth and the middle of the hips.
+    hw: g.hip[0],
+    hd: g.hip[1],
+    hz: j.hips[2],
     // Points on the body: (how far down or along, how far around, how far off the skin).
     ...{ trunkAt: onTrunk(a), armAt: onArm(a), legAt: onLeg(a) },
-    // Make a shape once for each race and sex. `name` has to tell apart whatever else it depends on.
+    // Make a shape once for each race and sex, apart for heroes, townsfolk and enemies. `name` has to tell
+    // apart whatever else it depends on.
     piece(name, make) {
-      const key = [race, woman, name].join();
+      const key = [race, woman, kit.hero, style === 'plain', name].join();
       if (!made.has(key)) made.set(key, make());
       return made.get(key);
     },
@@ -289,12 +305,6 @@ export function costume(p, kit) {
     rich: (slot) => paint('armour', trim(slot)),
     dress: (slot) => paint('dress', trim(slot)),
     jewel: (slot) => new T.Color(kit.jewel).multiplyScalar(grade[slot] > 2 ? 1.6 : 0.9),
-    // Hanging cloth follows whichever thigh is beneath it, more so toward its hem.
-    skirtPin(x, y) {
-      const sway = 0.86 * ease(0, 0.42, hip + 0.1 - y),
-        left = ease(-0.13, 0.13, -x);
-      return [bones.hips, 1 - sway, bones.leg[0], sway * left, bones.leg[1], sway * (1 - left)];
-    },
   };
   p.accent(fit.under);
   for (const part of ['trunk', 'collar', 'trousers', 'boots', 'sleeves', 'bracers', 'hands']) wear[part](fit);

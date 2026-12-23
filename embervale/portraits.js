@@ -16,7 +16,7 @@ const skinTile = paint('skin'),
   strands = paint('cloth');
 const golden = 0xefad40;
 // Bare skin for each race, a man's and then a woman's.
-export const complexions = [0xb0704a, 0xc08460, 0xb87a54, 0xc88c6a, 0x66743a, 0x6f8a3c, 0xb87250, 0xc4825e];
+export const complexions = [0xb0704a, 0xc08460, 0xb87a54, 0xc88c6a, 0x656d34, 0x6f7f39, 0xb87250, 0xc4825e];
 export const complexionOf = (race, woman) => complexions[race * 2 + (woman ? 1 : 0)];
 const manes = [0x4a2c1c, 0x7a3a1c, 0xd8cdb6, 0xe8b860, 0x2a2024, 0x3a1c1c, 0xc4531c, 0xb8491c];
 
@@ -35,12 +35,13 @@ const skulls = [
   // Soft and round, with a small chin.
   {
     vault: [0.089, 0.108, 0.116],
-    jaw: [0.051, -0.086, 0, 0.032],
-    point: [0.014, 0.07, 0.026],
+    jaw: [0.045, -0.087, 0, 0.031],
+    point: [0.012, 0.071, 0.025],
     ridge: [0.083, 0.012],
     cheek: [0.055, -0.034, 0.057, 0.027],
     beak: [0.0085, 0.0112, 0.007, 0.115],
     lips: [0.022, 0.102, 0.009],
+    full: [0.041, -0.068, 0.046, 0.032],
   },
   // Long and lean: high cheekbones over a narrow jaw.
   {
@@ -59,9 +60,9 @@ const skulls = [
     ridge: [0.081, 0.0105],
     cheek: [0.055, -0.034, 0.056, 0.028],
     // Soft flesh between the cheekbone and the jaw.
-    full: [0.045, -0.075, 0.042, 0.037],
+    full: [0.04, -0.072, 0.044, 0.034],
     beak: [0.0078, 0.0098, 0.006, 0.115],
-    lips: [0.02, 0.102, 0.0088],
+    lips: [0.0215, 0.104, 0.0102],
   },
   {
     vault: [0.088, 0.1, 0.12],
@@ -98,6 +99,7 @@ const skulls = [
     point: [0.021, 0.07, 0.03],
     ridge: [0.086, 0.0145],
     cheek: [0.06, -0.036, 0.059, 0.033],
+    full: [0.046, -0.07, 0.044, 0.036],
     beak: [0.0115, 0.0168, 0.0112, 0.121],
     lips: [0.023, 0.101, 0.0092],
   },

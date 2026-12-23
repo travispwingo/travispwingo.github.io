@@ -50,6 +50,11 @@ const sitters = [
     ],
     eyes: [14.4, 13],
     marks: [0.031, -0.051, -0.091, -0.156],
+    // The corners of a wide mouth, which would stretch into the cheeks.
+    mend: [
+      [-11.4, 97.4, 2.8],
+      [10.4, 97.4, 2.8],
+    ],
   },
   {
     x: 233,
@@ -105,13 +110,15 @@ export const people = [
     mix: [[0, 1, 1]],
     skin: [0, 1, 1, 1],
     iris: ['#6a4420', 0.0098],
-    beard: '#24150e',
+    beard: '#40281a',
+    // Where the hair begins, from the middle of the forehead to before the ear.
+    roots: ['#3a281c', [[0, 0.078], [0.03, 0.08], [0.056, 0.074], [0.072, 0.054], [0.082, 0.024], [0.09, -0.01]]],
   },
   {
     marks: [0.027, -0.05, -0.086, -0.146],
     mix: [
-      [1, 0.62, 0.9],
-      [0, 0.38, 0.1],
+      [1, 0.84, 0.97],
+      [0, 0.16, 0.03],
     ],
     skin: [1, 0.97, 0.95, 0.95],
     iris: ['#4a7fae', 0.0112],
@@ -119,6 +126,9 @@ export const people = [
     lips: ['#a8423c', 0.3],
     blush: ['#d0603c', 0.2],
     freckles: true,
+    fair: 0.7,
+    throat: 0.04,
+    roots: ['#4a2616', [[0, 0.084], [0.03, 0.084], [0.056, 0.074], [0.072, 0.052], [0.082, 0.022], [0.09, -0.01]]],
   },
   {
     marks: [0.027, -0.058, -0.096, -0.172],
@@ -126,29 +136,30 @@ export const people = [
       [1, 0.6, 0.97],
       [0, 0.4, 0.03],
     ],
-    skin: [0, 1.03, 1.03, 1.0],
+    skin: [0, 1.06, 1, 0.97],
     iris: ['#8fe0c0', 0.0102],
-    brow: ['#8d8270', 0.85, 0.0062, 0.017, 0.022],
-    lips: ['#94604a', 0.5],
-    hollow: 0.42,
-    mark: '#2f7a68',
+    brow: ['#80603a', 0.8, 0.0058, 0.006, 0.012],
+    lips: ['#8e5c4a', 0.6],
+    hollow: 0.14,
+    fair: 0.45,
+    throat: 0.04,
   },
   {
     marks: [0.031, -0.051, -0.091, -0.156],
     mix: [[1, 1, 1]],
     skin: [1, 1, 1, 1],
-    iris: ['#6fae62', 0.0104],
-    brow: ['#7a4c26', 0.6, 0.0046, 0.008, 0.008],
-    blush: ['#d86a50', 0.22],
-    lips: ['#b8504a', 0.25],
-    // Full cheeks and a throat as fair as the face.
-    fair: 0.85,
-    throat: -0.16,
+    iris: ['#62b85c', 0.0108],
+    brow: ['#6e4320', 0.7, 0.0046, 0.006, 0.006],
+    blush: ['#e46c58', 0.4],
+    lips: ['#bc5a56', 0.45],
+    // Full cheeks, and a throat as fair as the face.
+    fair: 0.45,
+    throat: 0.04,
   },
   {
     marks: [0.024, -0.056, -0.092, -0.17],
     mix: [[2, 1, 1]],
-    skin: [2, 0.94, 1.08, 0.88],
+    skin: [2, 0.85, 0.87, 0.6],
     iris: ['#d8581e', 0.0082],
   },
   {
@@ -157,7 +168,7 @@ export const people = [
       [2, 0.6, 0.42],
       [1, 0.4, 0.58],
     ],
-    skin: [1, 0.62, 1.06, 0.56],
+    skin: [1, 0.68, 0.93, 0.46],
     iris: ['#e0902c', 0.0104],
     brow: ['#1c1510', 0.6, 0.0062, 0.012, 0],
     lips: ['#5a2f22', 0.55],
@@ -173,15 +184,17 @@ export const people = [
   {
     marks: [0.026, -0.05, -0.083, -0.142],
     mix: [
-      [3, 0.52, 0],
-      [1, 0.48, 1],
+      [3, 0.3, 0],
+      [1, 0.7, 1],
     ],
     skin: [1, 1.05, 0.93, 0.88],
     iris: ['#7a4a22', 0.0112],
     brow: ['#8c3312', 0.8, 0.0068, 0.004, 0],
     lips: ['#b0463a', 0.35],
-    blush: ['#d8502c', 0.34],
+    blush: ['#d8502c', 0.24],
     freckles: true,
+    fair: 0.9,
+    throat: 0.05,
   },
 ];
 // Paint coordinates for a point on the head, inside its cell. `wide` is how far the head reaches sideways at
@@ -318,7 +331,7 @@ function draw(index) {
   return canvas;
 }
 // Everything a brush adds afterwards, in the head's own metres with y up.
-function makeUp(c, { marks, iris, brow, lips, blush, hollow, freckles, mark, war, beard }, model, skin) {
+function makeUp(c, { marks, iris, brow, lips, blush, hollow, freckles, mark, war, beard, roots }, model, skin) {
   const [B, N, M, C] = marks;
   const X = (x) => bleed + size[0] / 2 + (x / 0.098) * half,
     Y = (y) => bleed + (top - y) * scale;
@@ -360,6 +373,44 @@ function makeUp(c, { marks, iris, brow, lips, blush, hollow, freckles, mark, war
     glow(place, high, wide, wide, plain, 1);
     glow(place, high, wide, wide, plain, 1);
   }
+  // The hairline: shade under the hair above it, and single hairs that grow out of the skin.
+  if (roots) {
+    const [color, line] = roots,
+      last = line.length - 1;
+    const edge = (t) => {
+      const i = Math.min(last - 1, Math.floor(t * last)),
+        k = t * last - i;
+      return [0, 1].map((n) => line[i][n] + (line[i + 1][n] - line[i][n]) * k);
+    };
+    for (const s of [-1, 1]) {
+      c.save();
+      c.fillStyle = color;
+      c.filter = 'blur(5px)';
+      c.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        const [x, y] = edge(i / 12);
+        c.lineTo(X(s * x), Y(y + 0.008));
+      }
+      c.lineTo(X(s * 0.2), Y(line[last][1]));
+      c.lineTo(X(s * 0.2), 0);
+      c.lineTo(X(-s * 0.004), 0);
+      c.fill();
+      c.restore();
+      for (let i = 0; i < 90; i++) {
+        const t = (i * 0.618) % 1,
+          [x, y] = edge(t),
+          low = 0.012 * ((i * 0.377) % 1) ** 2 - 0.004,
+          lean = 0.004 + 0.012 * t;
+        stroke(
+          [[s * x, y - low], [s * (x + lean * 0.4), y + 0.012], [s * (x + lean), y + 0.03]],
+          0.0011,
+          color,
+          0.7,
+          0.4,
+        );
+      }
+    }
+  }
   for (const s of [-1, 1]) {
     // A short, full beard: from the hair before the ear down along the jaw, around the chin and up beside the
     // mouth. It thins out toward the cheek.
@@ -386,10 +437,10 @@ function makeUp(c, { marks, iris, brow, lips, blush, hollow, freckles, mark, war
     if (freckles)
       for (let i = 0; i < 11; i++)
         glow(
-          s * (0.02 + 0.045 * ((i * 0.37) % 1)),
-          N * (0.35 + 0.5 * ((i * 0.61) % 1)),
-          0.0022,
-          0.002,
+          s * (0.018 + 0.05 * ((i * 0.755) % 1) ** 1.3),
+          N * (0.3 + 0.55 * ((i * 0.57) % 1)),
+          0.0014 + 0.0011 * ((i * 0.43) % 1),
+          0.0014 + 0.0009 * ((i * 0.43) % 1),
           '#7a3418',
           0.5,
         );

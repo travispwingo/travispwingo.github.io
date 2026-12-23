@@ -4,9 +4,9 @@ import { add, cross, dot, unit, within } from './tailor.js';
 
 // THE SMITHY
 //
-// Armour is beaten into smooth curves and only creases where its borders begin. A slate is a bent plate inside
-// a broad raised border. A hoop is a flat band around a limb. Each is lit twice: once by its normals and once
-// by `tone`, which paints a bright worn edge, a middle and a dark seam onto every bevel.
+// Armour is beaten into smooth curves and only creases where its borders begin. A slate is a bent plate
+// inside a broad raised border. A hoop is a flat band around a limb. Each is lit twice: once by its normals
+// and once by `tone`, which paints a bright worn edge, a middle and a dark seam onto every bevel.
 const { hypot, max, min } = Math;
 const minus = (a, b) => add(a, b, -1);
 const far = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -33,8 +33,10 @@ export function facets(list) {
       uv.push(...t[k]);
       tone.push(s[k]);
     });
-    index.push(i, i + 1, i + 2);
-    if (p[3]) index.push(i, i + 2, i + 3);
+    // Where two corners meet there is nothing to draw.
+    for (const [a, b, c] of [[0, 1, 2], [0, 2, 3]])
+      if (p[c] && min(far(p[a], p[b]), far(p[b], p[c]), far(p[c], p[a])) > 1e-5)
+        index.push(i + a, i + b, i + c);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
@@ -74,9 +76,9 @@ function alongStrip(line, ring) {
   return at.map((v) => 1 - Math.abs(1 - (2 * v) / d));
 }
 // A raised border along a ring of points. `ups` faces outward there and `into` leads toward the middle. It
-// bends smoothly with the plate and turns sharply only at real corners.
-// `strip` is a cell with a border of its own, painted along its length from the middle of the inner edge to the
-// middle of the rim. Without one the common border repeats.
+// bends smoothly with the plate and turns sharply only at real corners. `strip` is a cell with a border of
+// its own, painted along its length from the middle of the inner edge to the middle of the rim. Without one
+// the common border repeats.
 function frame(line, ups, into, wide, high, hidden, ring, strip) {
   const n = line.length,
     list = [],
@@ -263,7 +265,7 @@ export function loft(grid, { t, s = () => 1, sharp = () => true, closed = true }
 
 // A flat band around a limb or trunk, between two rows of `at(v, u, lift)`. Heights may vary with u. With a
 // `bevel`, a share of its width, it swells there.
-export function hoop(at, v0, v1, { cols = 12, lift = 0.02, high = 0.014, bevel, region } = {}) {
+export function hoop(at, v0, v1, { cols = 12, lift = 0.02, high = 0.014, bevel, region, times = 0 } = {}) {
   const of = (v, u) => (typeof v === 'function' ? v(u) : v);
   // Along the band's width, its height, its paint and the light on it.
   const rows = [
@@ -283,13 +285,48 @@ export function hoop(at, v0, v1, { cols = 12, lift = 0.02, high = 0.014, bevel, 
   const scale = far(grid[1][0], grid.at(-2)[0]) * 2.7 || 0.1;
   return loft(grid, {
     t: (r, c, from) => {
-      if (region) return within(region, c / cols, rows[r][2]);
+      // Painted cells go around once, or `times` over, back and forth.
+      if (region) {
+        const round = times ? 1 - Math.abs(1 - (((c / cols) * times) % 2)) : c / cols;
+        return within(region, round, rows[r][2]);
+      }
       const half = (0.5 * far(grid[1][from], grid[1][from + 1])) / scale;
       return brimAt(from, c === from ? -half : half, rows[r][2]);
     },
     s: (r) => rows[r][3],
   });
 }
+
+// A raised band of metal or a strap along a path. `out` lists the way that faces away from the body at every
+// point. Its paint runs along `region` once every `whole` metres and back again, so that no seam ever shows.
+export function ribbon(path, out, wide, high, { region, closed = false, from = 0, whole = 1 } = {}) {
+  const n = path.length - 1,
+    at = (i) => (closed ? path[(i + n) % n] : path[min(n, max(0, i))]);
+  const down = path.map((_, i) => unit(cross(minus(at(i + 1), at(i - 1)), out[i])));
+  const rows = [
+    [-0.5, -0.4, 0, 0.6],
+    [-0.42, 1, 0.12, 1.12],
+    [0.42, 1, 0.88, 0.96],
+    [0.5, -0.4, 1, 0.5],
+  ];
+  const grid = rows.map(([w, h]) => path.map((p, i) => add(add(p, down[i], w * wide), out[i], h * high)));
+  const along = [from];
+  for (let i = 1; i <= n; i++) along[i] = along[i - 1] + far(path[i], path[i - 1]) / whole;
+  return loft(grid, {
+    closed,
+    t: (r, c) => within(region, 1 - Math.abs(1 - (along[c] % 2)), rows[r][2]),
+    s: (r) => rows[r][3],
+  });
+}
+// The same along points [v, u] of the body. `at` is trunkAt, armAt or legAt.
+export const track = (at, points, lift, wide, high, options) =>
+  ribbon(
+    points.map(([v, u]) => at(v, u, lift)),
+    points.map(([v, u]) => unit(minus(at(v, u, lift + 0.02), at(v, u, lift)))),
+    wide,
+    high,
+    options,
+  );
 
 // A combed fringe along a line: broad pointed locks side by side, joined at the root like the edge of a hide.
 // `way(i)` is where one points and how far, and `ups(i)` faces out of it. Four locks are painted in `region`.
@@ -342,11 +379,11 @@ export function fringe(line, way, region, { seed = 0, ups } = {}) {
   return facets(list);
 }
 
-// A plate cast in one piece, for paint that already shows its border, its light and its wear. `at(s, u)` places
-// the outer face as for a slate, but `region` is painted from edge to edge, its left at u = 0 unless `turned`.
-// `lip` raises the borders by that much and `band` tells how broad they are painted, as shares of the plate at
-// its top, right, bottom and left. `thick` is the height of the wall around it, `fold(u)` where on the picture
-// a column lies and `shut` lists sides without a wall: 'top', 'right', 'bottom' or 'left'.
+// A plate cast in one piece, for paint that already shows its border, its light and its wear. `at(s, u)`
+// places the outer face as for a slate, but `region` is painted from edge to edge, its left at u = 0 unless
+// `turned`. `lip` raises the borders by that much and `band` tells how broad they are painted, as shares of
+// the plate at its top, right, bottom and left. `thick` is the height of the wall around it, `fold(u)` where
+// on the picture a column lies and `shut` lists sides without a wall: 'top', 'right', 'bottom' or 'left'.
 export function cast(
   at,
   {

@@ -6,13 +6,13 @@
 // A cell is painted in one of two ways. A `light` cell stores how bright the brush was, with marks for trim and
 // for a second dye, and the shader mixes every colour. A `rich` cell stores the colours themselves, and in place
 // of transparency what each point is made of. wardrobe.js turns both into paint.
-export const sheet = { w: 4096, h: 3584 };
+export const sheet = { w: 4096, h: 4096 };
 const pages = {
-  common: [0, 0, 2048, 1792],
-  human: [0, 1792, 2048, 1792],
-  elf: [2048, 0, 2048, 1194],
-  orc: [2048, 1194, 2048, 1194],
-  dwarf: [2048, 2388, 2048, 1194],
+  common: [0, 0, 2048, 2048],
+  human: [0, 2048, 2048, 2048],
+  elf: [2048, 0, 2048, 1364],
+  orc: [2048, 1364, 2048, 1364],
+  dwarf: [2048, 2728, 2048, 1368],
 };
 const shelves = Object.fromEntries(
   Object.keys(pages).map((page) => [page, { cells: new Map(), placed: null }]),

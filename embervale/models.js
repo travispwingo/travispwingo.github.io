@@ -342,59 +342,63 @@ export class Model {
     matrix.compose(pt.set(x, y, z), q.setFromEuler(angles.set(rx, ry, rz)), size.set(w, h, d));
     if (!g.attributes.normal) g.computeVertexNormals();
     normalMatrix.getNormalMatrix(matrix);
-    const pigment = g.attributes.color;
     color.set(c);
+    // A town is dressed from hundreds of thousands of points, so this loop makes nothing new for any of them.
+    const { points, uv, joints, weights, colors, dyes, normals, indices, binding, second } = this,
+      { uv: art, normal, color: pigment, tone: light } = g.attributes,
+      pinned = typeof binding === 'function';
     for (let i = 0; i < v.count; i++) {
       pt.fromBufferAttribute(v, i).applyMatrix4(matrix);
-      this.uv.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i), tile);
-      this.points.push(pt.x, pt.y, pt.z);
-      if (this.binding) {
-        const pins = typeof this.binding === 'function' ? this.binding(pt.x, pt.y, pt.z) : this.binding;
+      uv.push(art.getX(i), art.getY(i), tile);
+      points.push(pt.x, pt.y, pt.z);
+      const tone = light ? light.getX(i) : 1;
+      if (binding) {
+        const pins = pinned ? binding(pt.x, pt.y, pt.z) : binding;
         for (let k = 0; k < 8; k += 2) {
-          this.joints.push(pins[k] ?? 0);
-          this.weights.push(pins[k + 1] ?? 0);
+          joints.push(k < pins.length ? pins[k] : 0);
+          weights.push(k < pins.length ? pins[k + 1] : 0);
         }
+        dyes.push(second[0], second[1], second[2], tone);
       }
-      const tone = g.attributes.tone?.getX(i) ?? 1,
-        dull = this.binding ? 1 : tone;
-      this.colors.push(
-        color.r * dull * (pigment?.getX(i) ?? 1),
-        color.g * dull * (pigment?.getY(i) ?? 1),
-        color.b * dull * (pigment?.getZ(i) ?? 1),
-      );
-      if (this.binding) this.dyes.push(...this.second, tone);
-      pt.fromBufferAttribute(g.attributes.normal, i).applyNormalMatrix(normalMatrix);
-      this.normals.push(pt.x, pt.y, pt.z);
+      const dull = binding ? 1 : tone;
+      if (pigment)
+        colors.push(
+          color.r * dull * pigment.getX(i),
+          color.g * dull * pigment.getY(i),
+          color.b * dull * pigment.getZ(i),
+        );
+      else colors.push(color.r * dull, color.g * dull, color.b * dull);
+      pt.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix);
+      normals.push(pt.x, pt.y, pt.z);
     }
-    for (let i = 0; i < (g.index?.count ?? v.count); i++)
-      this.indices.push(offset + (g.index ? g.index.getX(i) : i));
+    if (g.index) for (let i = 0; i < g.index.count; i++) indices.push(offset + g.index.array[i]);
+    else for (let i = 0; i < v.count; i++) indices.push(offset + i);
   }
   // Paints soft contact shadows wherever parts crowd together, as under a shoulder guard or behind a belt.
   settle() {
-    const cell = 0.055,
+    const { floor, min, max, sqrt, hypot, ceil } = Math,
+      cell = 0.055,
       [w, h, d] = [48, 54, 34],
       { points, normals, indices, dyes } = this;
+    const within = (n, most) => max(0, min(most - 1, floor(n)));
     const at = (x, y, z) =>
-      T.MathUtils.clamp(Math.floor(x / cell + w / 2), 0, w - 1) +
-      w *
-      (T.MathUtils.clamp(Math.floor(y / cell + 1), 0, h - 1) +
-      h * T.MathUtils.clamp(Math.floor(z / cell + d / 2), 0, d - 1));
+      within(x / cell + w / 2, w) + w * (within(y / cell + 1, h) + h * within(z / cell + d / 2, d));
     let field = new Float32Array(w * h * d);
-    const corner = (i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
     // Spread the area of every triangle over the cells it crosses.
     for (let i = 0; i < indices.length; i += 3) {
-      const [a, b, c] = [corner(indices[i]), corner(indices[i + 1]), corner(indices[i + 2])];
-      const [u, v] = [b.map((n, k) => n - a[k]), c.map((n, k) => n - a[k])];
-      const area =
-        Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
-      const n = Math.min(4, Math.ceil(Math.sqrt(area) / 0.04)),
+      const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3],
+        [x, y, z] = [points[a], points[a + 1], points[a + 2]],
+        [ux, uy, uz] = [points[b] - x, points[b + 1] - y, points[b + 2] - z],
+        [vx, vy, vz] = [points[c] - x, points[c + 1] - y, points[c + 2] - z];
+      const area = hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+      const n = min(4, ceil(sqrt(area) / 0.04)),
         share = area / (n * n);
       for (let p = 0; p < n; p++)
         for (let q = 0; q < n; q++) {
           let s = (p + 0.5) / n,
             t = (q + 0.5) / n;
           if (s + t > 1) [s, t] = [1 - s, 1 - t];
-          field[at(...a.map((n, k) => n + u[k] * s + v[k] * t))] += share;
+          field[at(x + ux * s + vx * t, y + uy * s + vy * t, z + uz * s + vz * t)] += share;
         }
     }
     for (const step of [1, w, w * h]) {
@@ -406,25 +410,22 @@ export class Model {
     // Blend between the nearest cells, or neighbouring points would take different shades.
     const crowdAt = (x, y, z) => {
       const [u, v, s] = [x / cell - 0.5, y / cell - 0.5, z / cell - 0.5],
-        [a, b, c] = [u - Math.floor(u), v - Math.floor(v), s - Math.floor(s)];
+        [i0, j0, k0] = [floor(u), floor(v), floor(s)],
+        [a, b, c] = [u - i0, v - j0, s - k0];
       let sum = 0;
       for (let n = 0; n < 8; n++) {
         const [i, j, k] = [n & 1, (n >> 1) & 1, n >> 2];
-        const near = at(
-          (Math.floor(u) + i + 0.5) * cell,
-          (Math.floor(v) + j + 0.5) * cell,
-          (Math.floor(s) + k + 0.5) * cell,
-        );
+        const near = at((i0 + i + 0.5) * cell, (j0 + j + 0.5) * cell, (k0 + k + 0.5) * cell);
         sum += (i ? a : 1 - a) * (j ? b : 1 - b) * (k ? c : 1 - c) * field[near];
       }
       return sum / (cell * cell);
     };
-    for (let i = 0; i < points.length / 3; i++) {
-      const [x, y, z] = corner(i),
-        [nx, ny, nz] = [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]];
+    for (let i = 0; i < points.length; i += 3) {
+      const [x, y, z] = [points[i], points[i + 1], points[i + 2]],
+        [nx, ny, nz] = [normals[i], normals[i + 1], normals[i + 2]];
       let crowd = 0;
       for (const reach of [0.075, 0.14]) crowd += crowdAt(x + nx * reach, y + ny * reach, z + nz * reach);
-      dyes[i * 4 + 3] *= 1 - 0.56 * T.MathUtils.smoothstep(crowd, 0.35, 2.1);
+      dyes[(i / 3) * 4 + 3] *= 1 - 0.56 * T.MathUtils.smoothstep(crowd, 0.35, 2.1);
     }
   }
   geometry() {
@@ -463,33 +464,127 @@ export function prop(key, draw, glow = false) {
   mesh.castShadow = true;
   return mesh;
 }
-// Hostile and working folk override the colours of their race. `metal` and `trim` name wardrobe.js palettes.
+// How enemies dress. rabble.js explains the words, and `worn` tells how grand it is.
+// What `kin` lists belongs to one race: robbers of the woods and fens dye their rags with what grows there.
 const looks = {
-  bandit: { cloth: 0x7a2a26, lining: 0x3e3036, metal: 0x6b4632, trim: 'iron', worn: 1, hat: 'hood' },
-  warlord: { cloth: 0xa81f24, lining: 0x2e2430, metal: metals.iron, trim: 'blood', worn: 3 },
-  cultist: { cloth: 0x5b2b96, lining: 0x2c1650, metal: metals.dusk, trim: 'amethyst', worn: 1, hat: 'hood' },
-  raider: { cloth: 0x8a2a1c, lining: 0x33242a, metal: metals.ember, trim: 'iron', worn: 1, hat: '' },
+  bandit: {
+    cloth: 0x7c342a, second: 0x54483c, hide: 0x6c4a34, iron: 0x9a8c86, rim: 'iron', sleeve: 0x9c8a6e,
+    legs: 0x4e4238, hood: 'mask', hatDye: 0x702c26, maskDye: 0x3c302e, worn: 1, hat: 'hood',
+    kin: {
+      1: { cloth: 0x4c5a34, hatDye: 0x445030, maskDye: 0x6a5238, sleeve: 0x7a7050, legs: 0x4a4434 },
+      2: { cloth: 0x3e5a52, hatDye: 0x3a5048, hide: 0x5e5038, legs: 0x44463a },
+      3: { cloth: 0x8a5a2c, hatDye: 0x6a5238, maskDye: 0x4a3a30, sleeve: 0x8a5644, legs: 0x4a4a4c },
+    },
+    // The women among them serve the Redhand.
+    her: { cloth: 0x7c342a, hatDye: 0x702c26, maskDye: 0x3c302e, sleeve: 0x9c8a6e },
+  },
+  warlord: {
+    cloth: 0x7a2620, second: 0x3a2a26, hide: 0x5e4030, iron: 0x66595a, rim: 'brass', pelt: 0x5e4a3e,
+    crest: 0.17, horns: 0xc4ab84, cape: 0x6c2620, worn: 3,
+  },
+  cultist: {
+    cloth: 0x54307e, second: 0x33204e, hide: 0x4a3440, iron: 0x6e6478, rim: 'brass', crownOf: 'cowl',
+    hatDye: 0x54307e, worn: 2, hat: 'hood',
+    // Among orcs it is the Fen that is prayed to.
+    kin: { 2: { cloth: 0x2f5248, second: 0x2c2a44, hatDye: 0x2f5248 } },
+  },
+  raider: {
+    cloth: 0x84402a, second: 0x3e2c26, hide: 0x64442f, iron: 0x6c5c55, rim: 'rust', crest: 0.1, worn: 1,
+  },
   frost: {
-    cloth: 0x3f86bd,
-    lining: 0x9cc6e6,
-    metal: metals.ice,
-    trim: 'silver',
-    worn: 2,
-    hat: '',
-    hair: 0xc9d6e2,
+    cloth: 0x38648a, second: 0x6d8ba0, hide: 0x53545a, iron: 0x74899c, rim: 'silver', pelt: 0x9fa9b4,
+    ice: 0x58b8f0, horns: 0xaab4ba, cape: 0x38648a, hair: 0xc9d6e2, worn: 2,
   },
 };
-// Townsfolk keep the clothes of their trade, chosen by the role on their nameplate.
+// Townsfolk are dressed for their trade, chosen by the role on their nameplate. workwear.js explains the
+// words. What `her` lists is different on women.
+const linen = 0xc9b896;
 const trades = {
-  Herbalist: { cloth: 0x4c7a36, lining: 0x8a7a4c, woman: true },
-  Pathfinder: { cloth: 0x2f5c4a, lining: 0x5a4c34, hat: 'hood' },
-  'Fishing trainer': { cloth: 0x2a6f86, lining: 0x6a5840 },
-  'Stable master': { cloth: 0x8a4f26, lining: 0x4c4038, apron: 0x7a5232 },
-  Innkeeper: { cloth: 0x9a3440, lining: 0x4a3a52, apron: 0xe4d8bc, woman: true },
-  Blacksmith: { cloth: 0x5c4a48, lining: 0x3a3438, apron: 0x6b4028 },
-  Quartermaster: { cloth: 0x6a3f86, lining: 0x40363c, apron: 0x5a4030 },
-  Captain: { helm: true, job: 0 },
+  Herbalist: {
+    body: 'waistcoat', cloth: 0x5d6b3a, lining: linen, shirt: linen, legs: 0x5a4a38, hem: 0xb08a48,
+    hat: 'felt', hatDye: 0x5a5a34, hatBand: 0x8a5a34, feather: 0x9ab05a, things: ['satchel', 'herbs'],
+    boots: 0x6a4a34, cuffs: 0x7a5236,
+    her: { body: 'kirtle', skirt: 'long', skirtDye: 0x6e5a3c, hat: 'kerchief', hatDye: 0x9aa05c },
+    woman: true,
+  },
+  Pathfinder: {
+    body: 'greatcoat', cloth: 0x5c4a34, lining: 0x3e5a48, skirt: 'coat', hem: 0x9a7a48, legs: 0x4a4436,
+    sleeves: 'long', shirt: 0x5c4a34, hat: 'hood', hatDye: 0x3e5a48, cape: 0x3e5a48,
+    things: ['maps', 'pouches'], boots: 0x6a4630,
+  },
+  'Flight trainer': {
+    body: 'greatcoat', cloth: 0x7a4a2e, lining: 0x3a5a7c, skirt: 'coat', hem: 0x3a5a7c, legs: 0x54483c,
+    sleeves: 'long', shirt: 0x7a4a2e, gloves: 0x5a3a28, hat: 'goggles', hatDye: 0x6a4028, ruff: 0xb99a78,
+    boots: 0x54382a, things: ['pouches'],
+  },
+  'Fishing trainer': {
+    body: 'shirt', cloth: 0x6a8a90, lining: 0x3a3026, shirt: 0x6a8a90, legs: 0x5c5444, cuffs: 0x7a5236,
+    hat: 'straw', hatBand: 0x8a3c30, scarf: 0x9a4434, things: ['fish', 'tackle', 'pouches'], boots: 0x4e4034,
+    her: {
+      body: 'kirtle', cloth: 0x4a6a74, lining: linen, shirt: linen, skirt: 'long', skirtDye: 0x5c5444,
+      hem: 0x6a8a90,
+    },
+  },
+  'Stable master': {
+    body: 'waistcoat', cloth: 0x7a5232, lining: linen, shirt: linen, legs: 0x4e4a40, cuffs: 0x5e3f2e,
+    hat: 'flat', hatDye: 0x6a5c48, scarf: 0x4a6a74, apron: 'smithy', apronDye: 0x6a4630, half: true,
+    things: ['rope', 'pouches'], boots: 0x5a3a28,
+    her: {
+      body: 'kirtle', skirt: 'long', skirtDye: 0x5a5040, hem: 0x9a7a48, hat: 'kerchief', hatDye: 0x4a6a74,
+    },
+  },
+  Innkeeper: {
+    body: 'waistcoat', cloth: 0x7c3038, lining: linen, shirt: linen, legs: 0x4a3a34, hem: 0x9a3440,
+    apron: 'pinafore', apronDye: 0xd2c6ac, half: true, things: ['keys', 'towel'], boots: 0x4e3428,
+    her: {
+      body: 'kirtle', skirt: 'long', skirtDye: 0x7c3038, hem: 0xb08a48, half: false, hat: 'kerchief',
+      hatDye: 0xd2c6ac, things: ['keys'],
+    },
+    woman: true,
+  },
+  Blacksmith: {
+    body: 'shirt', cloth: 0x7a6a58, lining: 0x3a2a22, sleeves: 'bare', shirt: 0x7a6a58, legs: 0x423a36,
+    apron: 'smithy', apronDye: 0x7a4c32, gloves: 0x5a3a28, hat: 'band', hatDye: 0x8a3a2c,
+    things: ['hammer', 'tongs'], boots: 0x46322a, belt: 0x4a3226,
+  },
+  Quartermaster: {
+    body: 'waistcoat', cloth: 0x5a3c70, lining: linen, shirt: linen, legs: 0x3e3a46, hat: 'felt',
+    hatDye: 0x4a3a5c, hatBand: 0xa57a3c, feather: 0xc8b48a, things: ['satchel', 'ledger', 'keys'],
+    boots: 0x5a3a2c,
+    her: { skirt: 'long', skirtDye: 0x4a4050, hem: 0xa57a3c },
+  },
+  // Nobody has these trades yet, but any town could use them.
+  Miller: {
+    body: 'shirt', cloth: 0x7c8a94, lining: 0x4a4440, shirt: 0x7c8a94, legs: 0x5c5246, hat: 'flat',
+    hatDye: 0x8a7a64, apron: 'pinafore', apronDye: 0xc8bca4, hem: 0x8a5a34, things: ['pouches'],
+    boots: 0x6a5a48,
+    her: {
+      body: 'kirtle', cloth: 0x7a8a94, lining: 0xcfc4ae, skirt: 'long', skirtDye: 0x7a8a94, hat: 'kerchief',
+    },
+  },
+  Farmer: {
+    body: 'shirt', cloth: 0xa88a5c, lining: 0x5a4030, shirt: 0xa88a5c, legs: 0x4c5a6c, hat: 'straw',
+    hatBand: 0x5c6a34, scarf: 0x9a3a2c, things: ['pouches'], boots: 0x5a4030, cuffs: 0x7a5236,
+    her: {
+      body: 'kirtle', cloth: 0x6a7a3c, lining: linen, shirt: linen, skirt: 'long', skirtDye: 0x7a5a3c,
+      hem: 0xc0a060,
+    },
+  },
+  Hunter: {
+    body: 'jerkin', cloth: 0x6a4a34, lining: 0x4a5a34, sleeves: 'long', shirt: 0x5a6440, legs: 0x4a4030,
+    hat: 'hood', hatDye: 0x4a5a34, cape: 0x4a5a34, hem: 0x7a6a44, cuffs: 0x5a3a28, ruff: 0x8a745c,
+    things: ['pouches', 'rope'], boots: 0x5a3e2c,
+  },
+  Priest: {
+    body: 'shirt', cloth: 0xc4b592, lining: 0x8a5a24, sleeves: 'long', shirt: 0xc4b592, skirt: 'long',
+    skirtDye: 0xc4b592, hem: 0xa8782c, things: ['ledger'], boots: 0x5a4030, belt: 0x8a5a34, cape: 0x7c2c26,
+    stole: 0x7c2c26,
+  },
+  // Soldiers wear the armour of their own people's hero, a plain suit on watch and a grand one in command.
+  Warden: { rank: 1, job: 0 },
+  Captain: { rank: 4, job: 0 },
 };
+trades.Guard = trades.Warden;
 const dyes = [0x25397e, 0x2f5c2c, 0x7d1f1f, 0x7b3f1a];
 const linings = [0x1a2650, 0x26422a, 0x3c2420, 0x2f2b2c];
 // Mages and clerics wear the colours of their calling, and hunters those of their home woods.
@@ -520,9 +615,12 @@ const tans = [0x54361f, 0x40482a, 0x453027, 0x50382a];
 function wardrobeOf(race, job, woman, digits, tier, name) {
   const theme = looks[name],
     trade = trades[name],
-    source = theme || trade || {};
+    source = { ...theme, ...theme?.kin?.[race], ...trade, ...(woman && (theme ?? trade)?.her) },
+    // Players and soldiers, as opposed to their enemies and to townsfolk with a trade.
+    hero = !theme && (!trade || !!trade.rank);
+  if (trade?.rank) digits = digits.map(() => trade.rank);
   const style =
-    trade && !trade.helm
+    !hero && !theme
       ? 'plain'
       : name === 'bandit'
         ? 'leather'
@@ -537,7 +635,7 @@ function wardrobeOf(race, job, woman, digits, tier, name) {
   // Rank 0 is bare, 1 plain, 2 fine and 3 magnificent.
   const grade = digits.map((d) => (theme ? theme.worn : d > 4 ? 3 : d > 2 ? 2 : d ? 1 : 0));
   const hat =
-    source.hat ?? (trade?.helm ? 'helm' : !grade[3] || trade ? '' : ['helm', 'hood', 'crown', 'crown'][job]);
+    source.hat ?? (grade[3] && style !== 'plain' ? ['helm', 'hood', 'crown', 'crown'][job] : '');
   return {
     race,
     job,
@@ -546,26 +644,23 @@ function wardrobeOf(race, job, woman, digits, tier, name) {
     cloth,
     grade,
     hat,
-    lining: source.lining ?? (job === 3 ? dyes[race] : job === 2 ? sashes[race] : linings[race]),
+    lining: source.lining ?? source.second ?? (
+      job === 3 ? dyes[race] : job === 2 ? sashes[race] : linings[race]
+    ),
     look: theme ? name : '',
-    // Players, as opposed to their enemies and to townsfolk with a trade.
-    hero: !theme && !trade,
-    metal: theme?.metal ??
+    hero,
+    metal: theme?.iron ??
     (style === 'leather' ? tans[race] : job === 3 ? metals.ivory : (strange[tier] ?? forged[race])),
     exotic: !!strange[tier],
     // Orcs leave their borders as raw iron, brown with age, until something finer comes along.
     trim: (slot) => {
       const raw = race === 2 && style !== 'robe' && digits[slot] < 3;
-      return theme?.trim ?? (raw ? 'rust' : quality[digits[slot]]);
+      return theme?.rim ?? (raw ? 'rust' : quality[digits[slot]]);
     },
-    leather: style === 'plain' ? 0x5c3a28 : undefined,
-    // The quilted layer beneath armour, and the fur that trims it.
-    quilt: [0x242b44, 0x3a2a20, 0x32241f, 0x33292a][race],
-    under: style === 'plate' ? 0x2c2422 : source.lining ?? linings[race],
-    fur: name === 'frost' ? 0xd4e2f0 : race === 2 ? 0xad9470 : 0xa99675,
-    apron: trade?.apron,
+    under: style === 'plate' ? 0x2c2422 : source.lining ?? source.second ?? linings[race],
+    garb: hero ? null : { name, ...source },
     // Clerics wear their people's colour down the back.
-    cape: style === 'plain' ? 0 : job === 3 && !theme ? dyes[race] : cloth,
+    cape: hero && !trade ? (job === 3 ? dyes[race] : cloth) : source.cape ?? (source.rank > 1 && cloth),
     jewel: theme
       ? { bandit: 0x8d3a2c, warlord: 0xff5a2c, cultist: 0xd26bff, raider: 0xff8a3a, frost: 0x8fe4ff }[name]
       : digits[2] > 3
@@ -574,7 +669,7 @@ function wardrobeOf(race, job, woman, digits, tier, name) {
           ? jewels[job]
           : stones[race],
     skin: complexionOf(race, woman),
-    armed: name !== 'unarmed' && (!trade || !!trade.helm),
+    armed: name !== 'unarmed' && (!trade || hero),
     hair: source.hair,
   };
 }

@@ -3,6 +3,7 @@ import { everyCell, sheet, spot } from './pages.js';
 import { bleed } from './brushwork.js';
 import { depth, even } from './forge.js';
 import './garments.js';
+import './homespun.js';
 
 // Paint coordinates for a cell, measured from its top left corner.
 export function cell(name) {
@@ -10,10 +11,12 @@ export function cell(name) {
   return { x: (x + 0.5) / sheet.w, y: 1 - (y + 0.5) / sheet.h, w: (w - 1) / sheet.w, h: (1 - h) / sheet.h };
 }
 
-// How the shader should treat a patch of paint. `gilt`, `forge` and `stone` ignore the sheet layout and tile a
-// patch over any shape's own coordinates. The last three are for rich cells: armour on a first dye of metal,
-// dress on one of cloth, leather, hair or skin, and gems that shine by themselves.
-const mode = { raw: 0, plate: 1, cloth: 2, skin: 3, glow: 4, gilt: 5, forge: 6, stone: 7, armour: 8, dress: 9, gem: 10 };
+// How the shader should treat a patch of paint. `gilt`, `forge` and `stone` ignore the sheet layout and tile
+// a patch over any shape's own coordinates. The last three are for rich cells: armour on a first dye of
+// metal, dress on one of cloth, leather, hair or skin, and gems that shine by themselves.
+const mode = {
+  raw: 0, plate: 1, cloth: 2, skin: 3, glow: 4, gilt: 5, forge: 6, stone: 7, armour: 8, dress: 9, gem: 10,
+};
 export const metals = {
   steel: 0x343c55,
   iron: 0x2f3143,
@@ -70,13 +73,19 @@ function begin() {
   waiting = everyCell().reverse();
 }
 // Paint the sheet a few cells at a time, for `slice` milliseconds each, so that the page never stops moving.
+// A message lets the page draw in between and comes back at once. A timer would sleep for four milliseconds.
 export async function fillWardrobe(slice = 14) {
   begin();
+  const { port1, port2 } = new MessageChannel();
   while (waiting.length) {
     const until = performance.now() + slice;
     while (waiting.length && performance.now() < until) paintNext();
-    await new Promise((done) => setTimeout(done));
+    await new Promise((done) => {
+      port1.onmessage = done;
+      port2.postMessage(0);
+    });
   }
+  port1.close();
 }
 export function wardrobeMap() {
   begin();
@@ -184,8 +193,10 @@ export function wardrobeShader(shader, map) {
         vec3 color=max(dyed*value/${even}+art-value,0.)*mix(1.,other.w,.8)*mix(.84,1.04,dye.w);
         // Deeper than the picture, because the sun of the game bleaches what the painter already lit.
         diffuseColor.rgb=pow(color,vec3(2.25))*mix(vec3(1.),sky,.3);
-        vec2 slope=vec2(dot(texture2D(wardrobe,spot+px).rgb,vec3(.33)),dot(texture2D(wardrobe,spot+py).rgb,vec3(.33)))
-          -dot(art,vec3(.33));
+        vec2 slope=vec2(
+          dot(texture2D(wardrobe,spot+px).rgb,vec3(.33)),
+          dot(texture2D(wardrobe,spot+py).rgb,vec3(.33))
+        )-dot(art,vec3(.33));
         detailMap.rg=vec2(128./255.)-clamp(slope*.35,-.14,.14);
         float metal=treat==8.?plain:0.;
         goldLeaf=leaf*.7;

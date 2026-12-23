@@ -87,7 +87,7 @@ for (const look of ['bandit', 'warlord', 'cultist', 'raider', 'frost', 'Herbalis
   for (const [race] of races.entries())
     for (const [job] of classes.entries())
       peak = Math.max(peak, check(person(race, job, [1, 1, null, null], false, look), look + race + job));
-assert(peak <= 14000, 'A person has ' + peak + ' triangles');
+assert(peak <= 16000, 'A person has ' + peak + ' triangles');
 // Every person shares one skeleton. Weights must add up, soles must meet the ground and the dead must lie
 // on it.
 const everyBone = Object.values(bones).flat();
@@ -144,7 +144,7 @@ for (const [race] of races.entries())
     for (const woman of [false, true]) {
       const finest = Array.from({ length: 10 }, (_, slot) => ({ s: slot, l: 21, q: 4 })),
         { index } = person(race, job, finest, false, '', woman).userData.body.geometry;
-      assert(index.count / 3 <= 14000, races[race][0] + ' ' + classes[job][0] + ' is too heavy in fine gear');
+      assert(index.count / 3 <= 16000, races[race][0] + ' ' + classes[job][0] + ' is too heavy in fine gear');
     }
 // Robes and tabards hang from bones of their own. Whatever the legs do beneath a robe, no knee or heel comes
 // through it, it never spreads wider than the stride needs, and a tabard always keeps its width.

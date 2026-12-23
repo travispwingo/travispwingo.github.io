@@ -58,7 +58,9 @@ export function pattern({ joints: j, girth: g }, { skirt, flaps = [], wide = 0.1
   const hips = j.hips,
     [high] = (skirt ?? flaps.find(Boolean))(0);
   // Everything is measured from the hips, and depth from the belt.
-  const plan = { rest, flaps: [], skirt: null, wide, cop, plate, top: high - hips[1], ankle: j.foot[1], thick: g };
+  const plan = {
+    rest, flaps: [], skirt: null, wide, cop, plate, top: high - hips[1], ankle: j.foot[1], thick: g,
+  };
   const local = ([x, y, z]) => [x - hips[0], y - hips[1], z - hips[2]];
   flaps.forEach((at, side) => {
     if (!at) return;
@@ -211,7 +213,11 @@ export function drape(model, t, riding) {
     turn.multiply(c.quaternion);
     // The front of the thigh stands out further than its bone.
     for (const f of [0.12, 0.32, 0.52, 0.72, 0.88])
-      pad(mean(p, a.position, knee, f), lerp(thick.thigh * 1.14, thick.knee * 1.24, f * f) + plan.plate * min(1, f * 2), 0.1);
+      pad(
+        mean(p, a.position, knee, f),
+        lerp(thick.thigh * 1.14, thick.knee * 1.24, f * f) + plan.plate * min(1, f * 2),
+        0.1,
+      );
     pad(knee, thick.knee * 1.28 + plan.cop, 0.2);
     // The calf stands out behind.
     q.set(0, 0, -0.12 * thick.calf).applyQuaternion(legTurn);

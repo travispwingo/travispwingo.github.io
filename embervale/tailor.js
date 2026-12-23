@@ -20,7 +20,9 @@ export const unit = (a) => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 export const mix = (a, b, t) => a.map((n, i) => lerp(n, b[i], t));
+// `ease` rises from 0 at `lo` to 1 at `hi`, which must be the greater one. `fade` falls from 1 to 0.
 export const ease = (lo, hi, v) => smoothstep(v, lo, hi);
+export const fade = (lo, hi, v) => 1 - smoothstep(v, lo, hi);
 // Read a table of [key, value, ...] rows at any key between them.
 export function look(table, key) {
   let i = 0;
@@ -349,8 +351,8 @@ export function gown(
     },
   );
 }
-// A panel hanging before or behind the legs, or a cloak. `draw(u, v)` places it, with u from -1 to 1 across. It
-// lists the point, the light on it and how far down the picture it is.
+// A panel hanging before or behind the legs, or a cloak. `draw(u, v)` places it, with u from -1 to 1 across.
+// It lists the point, the light on it and how far down the picture it is.
 export const panel = (rows, cols, region, draw) =>
   weave(rows, cols, (v, u, r, c) => {
     const [x, y, z, s, down = v] = draw(u * 2 - 1, v, r, c);
@@ -378,6 +380,10 @@ export function frond(path, wide, up, region, { cup = 0.35, rows = 7 } = {}) {
 // ——— Hands ———
 // A hand hanging from the wrist, palm toward the thigh. `curl` runs from an open hand at 0 to a fist at 1.
 // Everything is measured from the wrist: outward, down and forward.
+// The way of a finger in a fist, outward and down.
+const clenched = [
+  [-0.003, 0.062], [0.011, 0.09], [0.004, 0.109], [-0.022, 0.117], [-0.043, 0.107], [-0.048, 0.078],
+];
 // Places anything on it: [outward, down, forward] from the wrist.
 export function handFrame(a) {
   const { hand: wrist, fore } = a.joints,
@@ -386,17 +392,18 @@ export function handFrame(a) {
     ahead = unit(add([0, 0, 1], down, -down[2])),
     out = cross(ahead, down);
   const at = ([o, d, f]) => add(add(add(wrist, out, o * k), down, d * k), ahead, f * k);
-  return { at, out, ahead, k };
+  return { at, out, down, ahead, k };
 }
-export function hand(a, curl, region, { bulk = 1 } = {}) {
-  const { at, out, ahead, k } = handFrame(a);
+export function hand(a, curl, region, { bulk = 1, knuckles = false } = {}) {
+  const { at, out, down, ahead, k } = handFrame(a),
+    fist = knuckles && curl > 0.8;
   const plates = [
     [-0.03, 0.036, 0.034, 0],
     [0.015, 0.044, 0.037, 0.002],
     [0.055, 0.056, 0.037, 0.003],
-    [0.092, 0.06, 0.034, 0.002],
-    [0.113, 0.054, 0.024, 0],
-    [0.118, 0, 0, 0],
+    ...(fist
+      ? [[0.08, 0.06, 0.035, 0.002], [0.094, 0.054, 0.026, 0], [0.098, 0, 0, 0]]
+      : [[0.092, 0.06, 0.034, 0.002], [0.113, 0.054, 0.024, 0], [0.118, 0, 0, 0]]),
   ];
   const palm = [
     [-0.03, 0],
@@ -429,18 +436,26 @@ export function hand(a, curl, region, { bulk = 1 } = {}) {
   ];
   fingers.forEach(([f, r, long], i) => {
     let bend = 0.1 + curl * 0.3;
-    const path = [[0.006, 0.09, f]];
-    [0.44, 0.33, 0.27].forEach((share, n) => {
+    // In a fist the knuckles stand out over the end of the palm, and the last joint is hidden in it.
+    const path = fist
+      ? clenched.map(([o, d]) => [o, 0.1 + (d - 0.1) * 10 * long, f * 0.97])
+      : [[0.006, 0.09, f]];
+    (fist ? [] : [0.44, 0.33, 0.27]).forEach((share, n) => {
       bend += curl * [0.95, 1.5, 0.75][n] + (n ? 0 : i * 0.03);
       const [o, d, z] = path.at(-1);
       path.push([o - sin(bend) * long * share, d + cos(bend) * long * share, z * (1 - 0.06 * curl)]);
     });
+    // The back of a finger turns with it.
+    const back = (_, n) => {
+      const [o, d] = add(path[min(n + 1, path.length - 1)], path[max(n - 1, 0)], -1);
+      return add(out.map((x) => x * d), down, -o);
+    };
     parts.push(
       cord(path.map(at), (t) => r * k * bulk * (1.04 - 0.3 * t * t), {
-        sides: 6,
-        up: out,
+        sides: fist ? 5 : 6,
+        up: back,
         region: strip(i),
-        span: [0.03, 0.95],
+        span: [0.03, fist ? 0.7 : 0.95],
       }),
     );
   });

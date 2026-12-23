@@ -9,10 +9,10 @@ const { clamp } = T.MathUtils;
 // the part of it, in metres above the grip, that crosses the spine. Swords go in point first, with the hilt
 // above the right shoulder. Anything with a long shaft hangs head up, the grip within reach of the right hip.
 const straps = {
-  sword: { lean: Math.PI - 0.62, middle: 0.52 },
+  sword: { lean: Math.PI - 0.45, middle: 0.52 },
   axe: { lean: 0.7, middle: 0.3 },
   bow: { lean: 0.55, middle: 0 },
-  staff: { lean: 0.5, middle: 0.35 },
+  staff: { lean: 0.62, middle: 0.35 },
   mace: { lean: 0.62, middle: 0.3 },
 };
 const { grip, nock, fore, hand, shin, foot } = bones,

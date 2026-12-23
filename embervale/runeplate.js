@@ -2,15 +2,14 @@ import * as T from './lib/three.module.min.js';
 import * as outfit from './outfit.js';
 import { arsenal, board, disc, reflect } from './armoury.js';
 import { bind, bones } from './attire.js';
-import { arch, bent, outline, sym, vee } from './brushwork.js';
+import { outline, sym } from './brushwork.js';
 import { flapPins, pattern, skirtPins } from './drapery.js';
-import { footwear } from './footwear.js';
-import { Anvil, bodiceSize, even, folio, pigment, strength, stuff } from './forge.js';
-import { banner, cloaking, lit } from './garments.js';
+import { Anvil, even, folio, pigment, strength, stuff } from './forge.js';
+import { lit } from './garments.js';
 import { mount } from './ornaments.js';
-import { arched, pelt, plated as lames, saddle, scaled, stone } from './pauldrons.js';
-import { cast, facets, loft, slate } from './plating.js';
-import { both, cap, fan, lock, seat } from './portraits.js';
+import { cast, facets, loft, normalOf } from './plating.js';
+import { Flesh } from './builds.js';
+import { both, seat } from './portraits.js';
 import { ball } from './sculpt.js';
 import {
   add,
@@ -21,6 +20,7 @@ import {
   ease,
   gown,
   hand,
+  handFrame,
   legging,
   look,
   mix,
@@ -33,123 +33,8 @@ const { sin, cos, asin, PI, abs, hypot, max, min, floor, round, sign, sqrt } = M
 const lerp = (a, b, t) => a + (b - a) * t;
 const around = (n) => Array.from({ length: n + 1 }, (_, i) => i / n);
 
-// Heraldry, drawn from one half and mirrored.
-const badge = {
-  fill: ['M0 -100L40 -92L62 -104V-28L40 -40L0 -32Z', 'M0 -32H11V100L0 118Z'],
-  line: ['M24 -18L70 28L24 74', 'M82 -10L44 28L82 66', 'M0 -66H34'],
-};
-
 // ——— Paint ———
-const { light, rich } = folio('dwarf');
-light('torso-dwarf', ...bodiceSize, (e) => {
-  // Quilted hide beneath a broad brigandine with squared, knotted borders.
-  e.wash('accent', 0.44, 0.36, 0.26, 0.2);
-  const knot = (y, n, size = 13) => {
-    for (let i = -n; i <= n; i++) {
-      const x = i * size * 1.9;
-      e.band(
-        bent([
-          [x - size, y],
-          [x, y - size],
-          [x + size, y],
-          [x, y + size],
-          [x - size, y],
-        ]),
-        4.5,
-        { drop: 0.4 },
-      );
-    }
-  };
-  const panels = () => {
-    for (let row = 2; row >= 0; row--)
-      for (let i = -2; i <= 2; i++) {
-        const x = i * 46,
-          y = 178 + row * 38;
-        e.slab(
-          outline([
-            [x - 22, y - 24, 4],
-            [x + 22, y - 24, 4],
-            [x + 22, y + 12, 5],
-            [x, y + 22, 5],
-            [x - 22, y + 12, 5],
-          ]),
-          lit(0.42, 0.62, 0.32, y - 16, y + 22),
-          { drop: 0.6 },
-        );
-        e.rivet(x, y + 4, 4.2);
-      }
-  };
-  e.within([224, 0], () => {
-    panels();
-    e.slab(
-      sym([
-        [0, 34],
-        [60, 24, 8],
-        [100, 40, 10],
-        [106, 118, 8],
-        [62, 146, 8],
-        [0, 160],
-      ]),
-      lit(0.84, 0.58, 0.28, 24, 160),
-    );
-    e.halves(0, () => {
-      e.soft('M50 70m-32 0a32 24 0 1 0 64 0a32 24 0 1 0 -64 0', 1, { blur: 24, alpha: 0.45 });
-      e.band(
-        bent([
-          [22, 28],
-          [22, 100],
-          [54, 100],
-          [54, 60],
-          [86, 60],
-          [86, 112],
-        ]),
-        7,
-      );
-      e.rivet(38, 78, 4.5);
-      e.rivet(70, 86, 4.5);
-    });
-    e.band(
-      vee([
-        [0, 158],
-        [62, 144],
-        [105, 118],
-      ]),
-      12,
-    );
-    e.band(
-      vee([
-        [0, 38],
-        [60, 27],
-        [98, 41],
-      ]),
-      11,
-    );
-    knot(126, 2, 10);
-  });
-  for (const x of [0, 448])
-    e.within([x, 0], () => {
-      panels();
-      e.slab(
-        sym([
-          [0, 28],
-          [90, 30, 10],
-          [106, 118, 8],
-          [0, 150],
-        ]),
-        lit(0.7, 0.5, 0.26, 24, 150),
-      );
-      e.band(
-        vee([
-          [0, 148],
-          [105, 118],
-        ]),
-        11,
-      );
-      knot(90, 3, 12);
-    });
-});
-light('tabard-dwarf', 144, 288, (e) => banner(e, badge));
-light('cloak-dwarf', 384, 416, (e) => cloaking(e, badge, 4));
+const { rich } = folio('dwarf');
 
 // ——— The menu hero, unwrapped from the painting ———
 const wave = (n) => sin(n * 12.9898) * cos(n * 4.137);
@@ -166,7 +51,10 @@ const swatches = {
 const grained = (e, ...names) => {
   for (const name of names) e.grain(...swatches[name]);
 };
-const scatter = (seed) => (i) => abs(sin(i * 12.9 + seed * 4.1) * 43.7) % 1;
+const scatter = (seed) => (i) => {
+  const n = sin(i * 127.1 + seed * 311.7) * 43758.5453;
+  return n - floor(n);
+};
 // Bronze that has been through the forge smoke: rust in the hollows and small nicks.
 const worn = (e, seed) => {
   const at = scatter(seed);
@@ -180,46 +68,55 @@ const worn = (e, seed) => {
     e.within([0, 1.4], () => e.line(way, 0.95, 1, 0.45));
   }
 };
+// Cloth that falls in pleats: `n` of them side by side, each a deep furrow beside a lit ridge, wider toward
+// the hem.
+const pleats = (e, w, n, [y0, y1], seed, depth = 1) => {
+  const at = scatter(seed);
+  for (let i = 0; i < n; i++) {
+    const wide = (w / n) * (0.3 + 0.22 * at(i + 40)),
+      x = (w * (i + 0.25 + 0.5 * at(i))) / n,
+      lean = 0.5 * (w / n) * (at(i + 20) - 0.5),
+      top = lerp(y0, y1, 0.22 * at(i + 60)),
+      way = (o) =>
+        `M${x + o * 0.35} ${top}Q${x + o * 0.6 + lean * 0.2} ${lerp(top, y1, 0.5)} ${x + o + lean} ${y1}`;
+    e.soft(way(0), 0, { width: wide * 0.5, blur: wide * 0.55, alpha: 0.62 * depth });
+    e.line(way(-wide * 0.12), 0, 2, 0.4 * depth);
+    e.soft(way(wide * 0.75), 1, { width: wide * 0.34, blur: wide * 0.45, alpha: 0.5 * depth });
+    e.line(way(wide * 0.3), 1, 1.5, 0.28 * depth);
+  }
+};
+// Sleeves and trousers wrinkle where they bend.
+const wrinkles = (e, w, h, n, seed, depth = 1) => {
+  const at = scatter(seed);
+  for (let i = 0; i < n; i++) {
+    const x = w * (at(i) - 0.15),
+      y = (h * (i + 0.2 + 0.6 * at(i + 20))) / n,
+      l = w * (0.4 + 0.5 * at(i + 40)),
+      sag = (h / n) * (at(i + 60) - 0.35),
+      way = (o) => `M${x} ${y + o * 0.4}Q${x + l * 0.5} ${y + o + sag} ${x + l} ${y + o * 0.4 - sag * 0.3}`;
+    e.soft(way(0), 0, { width: 5, blur: 9, alpha: 0.6 * depth });
+    e.line(way(1), 0, 1.8, 0.45 * depth);
+    e.soft(way(-7), 1, { width: 4, blur: 6, alpha: 0.42 * depth });
+  }
+};
 // Paint in the measures of a larger sheet.
 const drawnAt = (e, w, h, draw) => e.within([0, 0, e.w / w, e.h / h], draw);
 // A flat strap of gold with bevelled edges, the way the painter drew every border.
 const gilded = (e, path, wide, { body = 0.56, drop = 0.7 } = {}) => {
   if (drop) e.soft(path, 0, { width: wide + 2, blur: 8, alpha: drop, dy: 3 });
   e.line(path, 0.05, wide + 3, 0.95);
-  e.line(path, 0.9, wide, 1, 'trim');
-  e.line(path, body, wide * 0.66, 1, 'trim');
-  e.within([wide * 0.1, wide * 0.14], () => e.line(path, body * 0.72, wide * 0.36, 0.5));
-};
-// Dwarven knotwork: four straps that run from edge to edge of a strip and pass over and under one another.
-// `turns` is how many times they touch each edge.
-const interlace = (e, [x, y, w, h], turns = Math.round((1.9 * w) / h), size = 0.14) => {
-  const step = w / turns,
-    wide = h * size,
-    [top, low] = [y + wide * 0.8, y + h - wide * 0.8],
-    all = Array.from({ length: turns + 4 }, (_, i) => i - 3);
-  const run = (from, to) =>
-    all.map((i) => `M${x + (i + 0.5) * step} ${from}L${x + (i + 2.5) * step} ${to}`).join('');
-  e.clip(`M${x} ${y - 4}H${x + w}V${y + h + 4}H${x}Z`, () => {
-    const [falling, rising] = [run(top, low), run(low, top)];
-    gilded(e, falling, wide);
-    gilded(e, rising, wide, { drop: 0.4 });
-    // Along the middle the falling straps lie on top again.
-    const [cx, cy] = [step * 0.46, h * 0.12],
-      middle = (top + low) / 2;
-    e.clip(
-      all.map((i) => `M${x + (i + 1.5) * step - cx} ${middle - cy}h${2 * cx}v${2 * cy}h${-2 * cx}Z`).join(''),
-      () => gilded(e, falling, wide, { drop: 0 }),
-    );
-  });
+  e.line(path, body * 0.6, wide, 1, 'trim');
+  e.within([-0.1 * wide, -0.13 * wide], () => e.line(path, 0.92, wide * 0.72, 1, 'trim'));
+  e.line(path, body, wide * 0.62, 1, 'trim');
 };
 // A lozenge of gold with a dark heart, as on the belt.
 const lozenge = (e, x, y, w, h = w * 1.2) =>
   gilded(e, `M${x} ${y - h}L${x + w} ${y}L${x} ${y + h}L${x - w} ${y}Z`, w * 0.42);
 
-// The fur of the menu is paler and cooler than other hides.
-const hoar = 0xccb498;
+// The fur of the menu.
+const hoar = stuff.fur;
 // Bronze is dark and warm with smoke, so that the gold on it shines.
-const smoked = 0x72492f;
+const smoked = 0x7a5843;
 // Gear of any quality keeps the colours of the menu. Whatever was painted so far is stored against plain
 // gold, so from here on only strokes of the second dye change with the quality of a piece. `plain` and
 // `rest` say what its two dyes were, and `polish` how much of the shine of gold the first of them has. With
@@ -288,7 +185,7 @@ const strips = {};
 const strip = (name) =>
   (strips[name] ??= (() => {
     const e = new Anvil(name === 'gold' ? 120 : 250, 24);
-    forged(e, lengths[name], { even: 0.3 });
+    forged(e, lengths[name], { even: 0.3, gain: name === 'gold' ? 1.42 : 1.15 });
     return { art: e.flush(), w: e.w, h: e.h, wide: e.light.canvas.width };
   })());
 // Borders of painted metal, mitred at their corners. Each is [corners, width, which one], and the plate that
@@ -341,203 +238,280 @@ const borders = (e, list, { drop = 0.8 } = {}) => {
     });
   }
 };
+// The same borders to the right and to the left of each of these places, all in one go, because every pass
+// over a large cell takes its time.
+const abreast = (spots, list) =>
+  spots.flatMap((x) => [
+    ...list.map(([points, ...rest]) => [points.map(([px, y]) => [x + px, y]), ...rest]),
+    ...list.map(([points, ...rest]) => [points.map(([px, y]) => [x - px, y]).reverse(), ...rest]),
+  ]);
 
-// Two tiers of the skirt from the front edge to the side, and the narrow straps between them and the middle.
-const skirts = [
-  [
-    [[1532, 502], [1514, 502], [1492, 509], [1472, 515], [1457, 520]],
-    [[1519, 540], [1503, 538], [1482, 538], [1462, 541], [1449, 546]],
-    [[1513, 556], [1497, 553], [1478, 553], [1462, 554], [1450, 558]],
-    [[1507, 575], [1491, 570], [1476, 568], [1462, 569], [1450, 573]],
-  ],
-  [
-    [[1513, 577], [1497, 578], [1478, 578], [1462, 579], [1450, 581]],
-    [[1507, 612], [1490, 612], [1470, 612], [1451, 616], [1438, 622]],
-    [[1502, 630], [1486, 627], [1464, 630], [1440, 638], [1420, 648]],
-    [[1498, 647], [1480, 648], [1456, 651], [1432, 659], [1412, 671]],
-  ],
-];
+// The knot of the painted panel, laid `count` times end to end along a strip.
+const knot = [0, 0.5, 1].map((t) =>
+  [[562, 1569.5, 1616], [590, 1568, 1619.5], [618, 1566.5, 1623]].map(([y, l, r]) => [lerp(l, r, t), y]),
+);
+const knots = {};
+const knotted = (w, h) =>
+  (knots[w + ',' + h] ??= (() => {
+    const piece = new Anvil(w, h);
+    forged(piece, knot, { even: 0.1, gain: 1.16 });
+    // The ground between the straps lies in shade.
+    deepen(piece, 0.8, 1.15);
+    return piece;
+  })());
+const plait = (e, [x, y, w, h], count = max(1, round((0.85 * w) / h))) => {
+  e.soft(`M${x} ${y}h${w}v${h}h${-w}Z`, 0, { blur: 12, alpha: 0.3 });
+  const art = e.flush(),
+    { width: W, height: H } = e.light.canvas,
+    { a, b, c, d, e: ox, f: oy } = e.light.getTransform(),
+    area = a * d - b * c,
+    size = sqrt(abs(area)),
+    fine = size * 2,
+    piece = knotted(round((w * fine) / count), round(h * fine));
+  const from = piece.flush(),
+    row = piece.light.canvas.width,
+    mean = [0, 0, 0, 0],
+    corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(
+      ([X, Y]) => [a * X + c * Y + ox, b * X + d * Y + oy],
+    ),
+    [[left, right], [top, low]] = [W, H].map((end, k) => {
+      const all = corners.map((spot) => spot[k]);
+      return [max(0, floor(min(...all))), min(end, max(...all))];
+    });
+  for (let Y = top; Y < low; Y++)
+    for (let X = left; X < right; X++) {
+      const [px, py] = [X + 0.5 - ox, Y + 0.5 - oy],
+        u = (d * px - c * py) / area - x,
+        v = (a * py - b * px) / area - y;
+      if (u < 0 || v < 0 || u >= w || v >= h) continue;
+      const i = (Y * W + X) * 4,
+        cover = min(1, (min(v, h - v) * size) / 4 + 0.2);
+      // Twice as fine as the cell, so four of its points make one.
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const across = ((floor(u * fine) + dx) % piece.w) + 3,
+          k = ((min(piece.h - 1, floor(v * fine) + dy) + 3) * row + across) * 4;
+        for (let n = 0; n < 4; n++) mean[n] = (dx || dy ? mean[n] : 0) + from[k + n] / 4;
+      }
+      for (let n = 0; n < 4; n++) art[i + n] += (mean[n] - art[i + n]) * cover;
+    }
+};
 // The trunk, from the collar to the belt. Beard and fur hide the middle and the corners of the painted one.
 const chestDeep = 0.56;
-rich('rune-cuirass', 512, 200, (e) => {
-  grained(e, 'bronze', 'gold', 'lining');
-  // Dark cloth, and on it one plate in front, one behind and one under either arm.
-  e.wash('accent', 0.5, 0.46, 0.4);
-  // Drawn 512 by 224.
-  drawnAt(e, 512, 224, () => {
-    e.creases([[130, 40, 60, 12, 12], [380, 44, 60, -12, 12], [230, 196, 50, 8, 10], [280, 206, 50, -8, 10]]);
-    // Two straps cross over the belly and run down under the belt.
-    borders(e, [
-      [[[182, 158], [292, 232]], 15, 'bronze'],
-      [[[330, 158], [220, 232]], 15, 'bronze'],
-    ]);
-    const breast = [[0, 2], [74, 4], [86, 50], [84, 104], [72, 158], [0, 134]],
-      ribs = [[0, 84], [27, 94], [30, 216], [0, 212]];
-    const plate = (x, points, y0, y1) =>
-      e.within([x, 0], () => e.slab(sym(points), lit(0.5, 0.44, 0.34, y0, y1), { drop: 0.9 }));
-    for (const x of [0, 256, 512]) plate(x, breast, 0, 150);
-    for (const x of [128, 384]) plate(x, ribs, 84, 216);
-    worn(e, 3);
-    // Straps of gold cross over each half, around a lozenge in the middle.
-    for (const x of [0, 256, 512])
-      e.halves(x, () => {
-        gilded(e, 'M-4 6L92 58', 9);
-        gilded(e, 'M8 52L84 132', 13);
-        gilded(e, 'M92 62L10 134', 13);
-      });
-    for (const x of [0, 256, 512]) lozenge(e, x, 92, 18, 24);
-    for (const x of [128, 384]) {
-      gilded(e, `M${x - 26} 112L${x + 26} 160M${x - 26} 208L${x + 26} 160`, 9);
-      gilded(e, `M${x + 26} 112L${x - 26} 160M${x + 26} 208L${x - 26} 160`, 9);
-    }
-  });
-  drawnAt(e, 512, 224, () => {
-    for (const x of [0, 256, 512])
-      e.halves(x, () =>
-        borders(e, [
-          [[[74, -8], [85, 44], [84, 100], [70, 166]], 17],
-          [[[76, 164], [38, 148], [0, 135]], 17],
-        ]),
-      );
-    for (const x of [128, 384])
-      borders(e, [[[[x - 26, 230], [x - 26, 94], [x + 26, 94], [x + 26, 230]].reverse(), 12, 'bronze']]);
-  });
-  settle(e);
-  drawnAt(e, 512, 224, () => {
-    for (const x of [0, 256, 512])
-      e.halves(x, () => inlay(e, 'M62 -6Q74 60 66 118L58 145L36 137L0 124', 2.4));
-  });
-});
-// Pale fur is sewn together from what the painting shows of it, with the hair running down. Each patch lists
-// rows of points from the roots to the tips. The first two are whole shoulders, the next two the thickest of
-// the hair and the last two its ends in the light.
-const locks = [
-  [
-    [[1504, 320], [1502, 284], [1500, 242]],
-    [[1480, 318], [1468, 282], [1466, 244]],
-    [[1446, 312], [1434, 290], [1428, 256]],
-    [[1414, 326], [1404, 308], [1393, 284]],
-    [[1386, 360], [1377, 342], [1366, 326]],
-  ],
-  [
-    [[1650, 246], [1656, 272], [1670, 304]],
-    [[1676, 249], [1678, 280], [1684, 316]],
-    [[1705, 266], [1704, 296], [1704, 326]],
-    [[1732, 290], [1729, 318], [1725, 344]],
-    [[1752, 320], [1748, 344], [1744, 362]],
-  ],
-  [[[1492, 252], [1498, 298]], [[1452, 260], [1456, 308]], [[1410, 270], [1410, 314]]],
-  [[[1434, 264], [1426, 308]], [[1400, 292], [1402, 326]], [[1368, 320], [1382, 346]]],
-  [[[1714, 324], [1708, 278]], [[1730, 340], [1730, 298]], [[1744, 356], [1750, 318]]],
-];
-// Lay patches over one another, each [which, x, y, w, h, reversed]. They fade into what lies beneath wherever
-// they end inside the cell.
-const sew = (e, list, options) => {
-  for (const [which, x, y, w, h, turned = false] of list) {
-    const ends = [x > 0, y > 0, x + w < e.w, y + h < e.h].map(
-      (inside, i) => (inside ? (i % 2 ? h : w) * 0.4 : 0),
-    );
-    e.lay(locks[which], {
-      dye: 'fur', trim: 0, even: 0.6, ...options,
-      to: [x, y, w, h],
-      turned,
-      feather: turned ? [ends[2], ends[1], ends[0], ends[3]] : ends,
+rich('rune-cuirass', 640, 256, (e) => {
+  grained(e, 'bronze', 'gold', 'leather');
+  e.wash('base', 0.4, 0.44, 0.42, 0.36);
+  worn(e, 3);
+  // Under either arm and over the belly the plates lie like tiles, one above the next.
+  const tile = (d, y0, y1) => e.slab(d, lit(0.62, 0.48, 0.34, y0, y1), { drop: 0.9 });
+  for (const y of [206, 150, 94, 38]) {
+    for (const x of [160, 480]) tile(`M${x - 84} ${y - 9}H${x + 84}V${y + 62}H${x - 84}Z`, y, y + 62);
+    borders(e, [160, 480].map((x) => [[[x - 90, y + 54], [x + 90, y + 54]], 11, 'bronze']));
+    for (const x of [160, 480]) for (const dx of [-54, -18, 18, 54]) e.rivet(x + dx, y + 53, 3.2);
+  }
+  for (const x of [0, 320, 640]) {
+    tile(sym([[0, 150], [96, 150], [88, 266], [0, 266]]), 150, 262);
+    e.within([x, 0], () => {
+      tile(sym([[0, 196], [94, 176], [86, 266], [0, 266]]), 180, 262);
+      tile(sym([[0, -9], [104, -9], [116, 50, 20], [110, 120, 30], [90, 186], [0, 150]]), 0, 180);
     });
   }
+  worn(e, 4);
+  // Two straps of steel cross over the belly and run down under the belt.
+  borders(e, [
+    [[[232, 178], [344, 262]], 17, 'bronze'],
+    [[[408, 178], [296, 262]], 17, 'bronze'],
+  ]);
+  const middles = [0, 320, 640];
+  borders(e, abreast(middles, [
+    [[[-8, 58], [92, 136]], 13],
+    [[[100, 40], [-8, 128]], 13],
+    [[[70, -14], [-8, 66]], 15, 'bronze'],
+  ]));
+  // The rim, and below it a peak of gold over either side of the belly.
+  borders(e, [
+    ...abreast(middles, [
+      [[[100, -14], [111, 26], [113, 66], [106, 118], [88, 178]], 17],
+      [[[92, 186], [46, 158], [-6, 146]], 15],
+    ]),
+    ...abreast([320], [[[[118, 226], [58, 188], [30, 226]], 15]]),
+    ...abreast([0, 640], [[[[104, 222], [-6, 206]], 13]]),
+  ]);
+  for (const x of middles)
+    e.halves(x, () => {
+      for (const [rx, ry] of [[108, 40], [111, 84], [100, 140], [60, 164]]) e.rivet(rx, ry, 3.4);
+    });
+  settle(e);
+  for (const x of middles)
+    e.halves(x, () => inlay(e, 'M90 -6Q104 40 101 70Q100 110 84 168L44 146L0 135', 2));
+});
+// Fur is brushed in full colour, with short strokes that end in a point and paints mixed from the picture.
+const furs = {
+  deep: [76, 52, 38],
+  shade: [136, 104, 82],
+  grey: [172, 140, 116],
+  cream: [218, 187, 156],
+  pale: [242, 218, 188],
+  warm: [232, 178, 124],
+  gold: [226, 148, 82],
+  // What the evening sun makes of the palest tips.
+  flame: [255, 212, 146],
 };
-// Soft tufts shaped like flames, `wide` across and `long`. The lower ones come first, so that every tip
-// lies in the light upon the shaded root of the next.
-const tufted = (e, wide, long, force = 1) => {
-  const at = scatter(e.w),
-    c = e.light,
-    list = [];
-  for (let y = -long * 0.7; y < e.h; y += long * 0.34)
-    for (let x = 0; x < e.w + wide; x += wide * 0.8)
-      list.push([x + wide * (at(list.length) - 0.5), y + long * 0.5 * (at(list.length + 400) - 0.5)]);
-  list.sort((p, q) => q[1] - p[1]);
-  c.save();
-  list.forEach(([x, y], i) => {
-    const w = wide * (0.28 + 0.32 * at(i + 90)),
-      l = long * (0.7 + 0.6 * at(i + 50)),
-      s = wide * 1.5 * (at(i + 33) - 0.5);
-    const flame = (r, down) =>
-      new Path2D(
-        `M${x - r} ${y + down}c${-r * 0.1} ${l * 0.45} ${r * 0.6 + s * 0.4} ${l * 0.72} ${r + s} ${l}` +
-          `c${r * 0.2 - s * 0.1} ${-l * 0.3} ${r * 1.1 - s} ${-l * 0.5} ${r - s} ${-l}Z`,
-      );
-    const paint = (stops, r, down) => {
-      const g = c.createLinearGradient(0, y, 0, y + l);
-      for (const [t, v, a] of stops) {
-        const n = round(v * 255);
-        g.addColorStop(t, `rgba(${n},${n},${n},${a * force})`);
-      }
-      c.fillStyle = g;
-      c.fill(flame(r, down));
-    };
-    paint([[0.25, 0.1, 0], [1, 0.1, 0.48]], w * 1.2, 5);
-    paint([[0.05, 0.3, 0], [0.4, 0.4, 0.4], [0.7, 0.58, 0.45], [1, 0.94, 0.7]], w, 0);
-    // A pair of single hairs in each.
-    for (const k of [-0.3, 0.55])
-      e.line(
-        `M${x + k * w} ${y + l * 0.3}q${-k * w * 0.1} ${l * 0.4} ${s * 0.8 - k * w * 0.8} ${l * 0.62}`,
-        k > 0.5 ? 0.12 : 0.95, 1.1, 0.26 * force,
-      );
+const tint = (name, alpha) => `rgba(${furs[name].join()},${alpha})`;
+// Whatever `draw` leaves on a plain canvas covers the cell, dyed so that `dye` gives it back as it was.
+const brushed = (e, dye, draw) => {
+  const c = new Anvil(e.w, e.h).light;
+  draw(c);
+  const { width, height } = c.canvas,
+    from = c.getImageData(0, 0, width, height).data,
+    art = e.flush(),
+    own = pigment(dye),
+    share = strength(...own);
+  for (let i = 0; i < art.length; i += 4) {
+    const cover = from[i + 3] / 255;
+    if (!cover) continue;
+    const rgb = [0, 1, 2].map((k) => from[i + k] / 255),
+      light = strength(...rgb);
+    for (let k = 0; k < 3; k++)
+      art[i + k] = lerp(art[i + k], (even * light) / share + rgb[k] - (own[k] * light) / share, cover);
+    art[i + 3] = lerp(art[i + 3], 0.5, cover);
+  }
+};
+// One tuft, from its root down to its point: `wide` across, bent to the side by `bow`, in one coat of paint
+// or with a second along its middle.
+const tuft = (c, [x, y], [tx, ty], wide, bow, name, force, coats = [1]) => {
+  const g = c.createLinearGradient(x, y, tx, ty);
+  for (const [t, k] of [[0, 0], [0.3, 0.45], [0.7, 1], [1, 0.85]]) g.addColorStop(t, tint(name, force * k));
+  c.fillStyle = g;
+  const [mx, my] = [lerp(x, tx, 0.5) + bow, lerp(y, ty, 0.5)];
+  for (const k of coats) {
+    const w = wide * k;
+    c.beginPath();
+    c.moveTo(x - w * 0.6, y);
+    c.quadraticCurveTo(mx - w, my, tx, ty);
+    c.quadraticCurveTo(mx + w, my, x + w * 0.6, y);
+    c.fill();
+  }
+};
+// A coat of tufts, `long` and `wide` on average. `flow(x, y)` says how far aside each of them runs, and
+// `hues(y, dice)` picks its paint. The upper ones lie over the roots of the lower.
+const coat = (c, w, h, count, long, wide, flow, hues, seed = 1) => {
+  const at = scatter(seed);
+  Array.from({ length: count }, (_, i) => [w * (1.1 * at(i) - 0.05), (h + long) * at(i + 500) - long, i])
+    .sort((p, q) => q[1] - p[1])
+    .forEach(([x, y, i]) => {
+      const l = long * (0.6 + 0.8 * at(i + 90)),
+        r = wide * (0.5 + 0.9 * at(i + 170)),
+        end = [x + flow(x, y) + l * 0.3 * (at(i + 40) - 0.5), y + l],
+        bow = wide * 1.4 * (at(i + 230) - 0.5);
+      tuft(c, [x + 1.5, y + 4], [end[0] + 1.5, end[1] + 5], r * 1.25, bow, 'deep', 0.36);
+      tuft(c, [x, y], end, r, bow, hues((y + l) / h, at(i + 310)), 0.62, [1, 0.55]);
+      tuft(c, [x - r * 0.2, y + l * 0.3], [end[0], end[1] - 1], r * 0.3, bow, 'pale', 0.4);
+    });
+};
+const among = (list) => (_, dice) => list[floor(dice * list.length * 0.999)];
+// Both painted shoulders of fur, from the root of the hair to its sunlit ends.
+const mantles = [
+  [
+    [[1501, 246], [1505, 260], [1503, 274], [1494, 285], [1472, 297], [1444, 306]],
+    [[1479, 239], [1467, 253], [1450, 270], [1436, 285], [1417, 303], [1400, 320]],
+    [[1461, 236], [1436, 249], [1405, 269], [1383, 292], [1367, 319], [1362, 350]],
+  ],
+  [
+    [[1645, 250], [1652, 265], [1660, 283], [1670, 300], [1692, 316]],
+    [[1664, 248], [1682, 263], [1700, 281], [1712, 302], [1724, 326]],
+    [[1680, 247], [1709, 264], [1735, 291], [1749, 317], [1751, 347]],
+  ],
+];
+// Paint is broad where the picture was enlarged. Single wisps, dark ones between and bright ones upon them,
+// make it hair again. `sunny(t)` is how golden they are at the share t of the height.
+const wisps = (c, w, h, count, long, sunny, seed) => {
+  const at = scatter(seed);
+  for (let i = 0; i < count; i++) {
+    const [x, y] = [w * at(i), (h + long) * at(i + 700) - long],
+      l = long * (0.5 + 0.9 * at(i + 90)),
+      end = [x + l * 0.55 * (at(i + 40) - 0.5), y + l],
+      bow = 5 * (at(i + 230) - 0.5),
+      gold = at(i + 310) < sunny((y + l) / h);
+    tuft(c, [x + 2, y + 5], [end[0] + 2, end[1] + 4], 3.2 + 2 * at(i + 170), bow, 'deep', 0.2);
+    const color = gold ? 'flame' : i % 3 ? 'cream' : 'pale';
+    tuft(c, [x, y], end, 2 + 2.4 * at(i + 170), bow, color, 0.34, [1, 0.5]);
+  }
+};
+// The hide itself, from the neck down to its sunlit edge. It repeats to either side as its own reflection.
+rich('rune-fur', 512, 264, (e) => {
+  const soft = { dye: 'fur', trim: 0, even: 0.3, gain: 0.94 };
+  e.lay(mantles[0], { ...soft, to: [0, 0, 220, 264] });
+  e.lay(mantles[1], { ...soft, to: [170, 0, 200, 264], feather: [50, 0, 0, 0] });
+  e.lay(mantles[0], { ...soft, to: [320, 0, 192, 264], feather: [0, 0, 50, 0], turned: true });
+  // Dark by the neck, and the ends a warmer gold than under the sun of the picture.
+  brushed(e, hoar, (c) => {
+    const shade = c.createLinearGradient(0, 0, 0, 264);
+    const stops = [[0, 'deep', 0.6], [0.3, 'deep', 0.16], [0.6, 'gold', 0], [1, 'gold', 0.42]];
+    for (const [t, name, alpha] of stops) shade.addColorStop(t, tint(name, alpha));
+    c.fillStyle = shade;
+    c.fillRect(-9, -9, 540, 290);
+    wisps(c, 512, 264, 300, 44, (t) => ease(0.55, 0.95, t), 8);
   });
-  c.restore();
-};
-// A shoulder of it, from the neck (above) down to the tips and from the front (left) over the top to the
-// back.
-rich('rune-fur', 256, 256, (e) => {
-  sew(e, [[2, 0, 0, 256, 256], [0, 0, 0, 160, 256], [1, 96, 0, 160, 256]]);
-  tufted(e, 25, 50);
-  e.soft('M-6 254H262', 1, { width: 22, blur: 30, alpha: 0.3 });
 });
-// Plates over the arm, from their front edge to the outer side.
-// Half of a plate under the fur, from its edge to its middle. Only the lower part looks out.
-rich('rune-pauldron', 176, 144, (e) => {
+// Half of a plate under the fur, from its front edge to its middle. Only the lower part looks out.
+rich('rune-pauldron', 256, 128, (e) => {
   grained(e, 'bronze', 'gold');
-  e.wash('base', 0.2, 0.46, 0.42, 0.38);
+  e.wash('base', 0.3, 0.42, 0.38, 0.34);
   worn(e, 5);
-  interlace(e, [20, 30, 156, 78], 4, 0.16);
-  borders(e, [[[[5, -12], [5, 129], [190, 129]], 22]]);
-  for (const x of [6, 62, 118]) e.rivet(x, 130, 3.4);
+  plait(e, [52, 34, 204, 54]);
+  borders(e, [[[[13, -14], [13, 113], [270, 113]], 27]]);
+  for (const [x, y] of [[13, 60], [13, 113], [70, 113], [128, 113], [192, 113], [256, 113]])
+    e.rivet(x, y, 3.6);
   settle(e);
-  inlay(e, 'M18 -6V114H182', 2.4);
+  inlay(e, 'M30 -6V97H262', 2);
 });
-rich('rune-lame', 144, 72, (e) => {
+// The leather that every plate is lined with.
+rich('rune-lining', 96, 64, (e) => {
+  grained(e, 'leather');
+  e.wash('base', 0.5, 0.62, 0.7);
+  e.creases([[10, 20, 50, 6, 12], [44, 44, 46, -6, 12]]);
+  e.stitches('M-6 56H102', 0.8);
+  settle(e, tanned);
+});
+rich('rune-lame', 192, 80, (e) => {
   grained(e, 'bronze', 'gold');
-  e.wash('base', 0.16, 0.42, 0.44);
-  for (const x of [40, 92, 144]) lozenge(e, x, 26, 12, 13);
-  borders(e, [[[[10, -12], [10, 59], [156, 59]], 22]]);
+  e.wash('base', 0.16, 0.4, 0.42);
+  worn(e, 8);
+  borders(e, [[[[12, -12], [12, 64], [206, 64]], 28, 'bronze']]);
+  for (const x of [12, 58, 104, 148, 192]) e.rivet(x, 64, 3.2);
   settle(e);
 });
-// Limbs are painted from the inner side over the front to the outer one, and back again behind.
-rich('rune-bracer', 304, 200, (e) => {
-  grained(e, 'bronze', 'gold');
-  e.wash('base', 0.46, 0.46, 0.42, 0.36);
+// Limbs are painted from the inner side over the front to the outer one. Behind, the same is seen again in
+// reverse. On the inside a vambrace is only two straps over leather.
+rich('rune-bracer', 208, 224, (e) => {
+  grained(e, 'bronze', 'gold', 'leather');
+  e.wash('base', 0.5, 0.62, 0.58, 0.48);
   worn(e, 6);
-  const sides = [0, 76, 152, 228, 304];
-  for (const x of sides.slice(0, 4))
-    e.within([x + 38, 30, 1, 1, PI / 2], () => interlace(e, [0, -26, 136, 52], 3, 0.17));
-  for (const x of sides) borders(e, [[[[x, 20], [x, 180]], 18, x % 152 ? 'bronze' : 'gold']]);
-  for (const x of [0, 152, 304]) for (const y of [56, 98, 140]) lozenge(e, x, y, 13);
-  borders(e, [[[[310, 13], [-6, 13]], 28], [[[-6, 182], [310, 182]], 34]]);
-  for (const x of sides) for (const y of [13, 182]) e.rivet(x, y, 4);
+  e.stain('M-9 -9H84V233H-9Z', 'leather', { blur: 4, alpha: 0.8 });
+  e.creases([[4, 60, 70, 8, 14], [20, 96, 60, -9, 14], [2, 132, 66, 7, 14], [24, 160, 50, -7, 12]]);
+  borders(e, [
+    // With their reflections three straps weave a knot around the stone.
+    [[[216, 58], [154, 120]], 20],
+    [[[216, 98], [120, 194]], 20],
+    [[[216, 110], [168, 62], [134, 96], [216, 178]], 20],
+    [[[97, -12], [97, 236]], 22],
+    [[[216, 15], [-8, 15]], 34],
+    [[[-8, 205], [216, 205]], 40],
+  ]);
+  for (const [x, y] of [[97, 60], [97, 156], [30, 15], [30, 206], [97, 15], [97, 205], [156, 206]])
+    e.rivet(x, y, 3.4);
   settle(e);
-  inlay(e, 'M-6 31H310M-6 161H310', 2.6);
+  inlay(e, 'M113 38V180H214', 1.8);
 });
-rich('rune-cuff', 128, 96, (e) => {
-  forged(
-    e,
-    [
-      [[1364, 545], [1380, 534], [1395, 527], [1406, 525]],
-      [[1363, 562], [1378, 554], [1393, 545], [1411, 537]],
-      [[1358, 588], [1376, 578], [1400, 564], [1411, 546]],
-    ],
-    { turned: true, gain: 0.9 },
-  );
-  e.stain('M-6 -6H134V102H-6Z', 'rust', { blur: 1, alpha: 0.5 });
-  deepen(e, 0.6);
+// Half of the plate on the back of the hand, from its front edge to its middle.
+rich('rune-cuff', 128, 112, (e) => {
+  grained(e, 'bronze', 'gold');
+  e.wash('base', 0.36, 0.5, 0.4);
+  worn(e, 10);
+  e.soft('M60 -6L74 70', 1, { width: 16, blur: 18, alpha: 0.3 });
+  borders(e, [[[[13, -12], [13, 60], [44, 94], [140, 94]], 26, 'bronze']]);
+  e.rivet(40, 90, 3);
+  e.rivet(104, 95, 3);
   settle(e);
 });
 // Half a belt, from the buckle to the spine.
@@ -566,22 +540,69 @@ rich('rune-belt', 448, 72, (e) => {
   inlay(e, 'M-6 13H146M190 13H262M306 13H410M-6 59H146M190 59H262M306 59H410', 2);
 });
 const square = (xs, ys) => ys.map((y) => xs.map((x) => [x, y]));
-rich('rune-buckle', 144, 160, (e) => {
-  forged(e, square([1543, 1596, 1642], [424, 478, 538]));
-  deepen(e);
+// The buckle and its stone, painted anew at a greater size and with the same facets.
+rich('rune-buckle', 256, 288, (e) => {
+  forged(e, square([1543, 1595, 1637], [427, 479, 537]), { gain: 0.9 });
+  grained(e, 'gold');
+  e.within([128, 144, 1, 1.125], () => {
+    const kite = (k) => `M0 ${-128 * k}L${128 * k} 0L0 ${128 * k}L${-128 * k} 0Z`,
+      sides = [[-1, -1, 0.78], [1, -1, 0.6], [1, 1, 0.46], [-1, 1, 0.66]];
+    // Four bevelled lengths, mitred where they meet.
+    const frame = (outer, inner, force) => {
+      for (const [sx, sy, v] of sides) {
+        const face = (a, b) =>
+          `M${128 * a * sx} 0L0 ${128 * a * sy}L0 ${128 * b * sy}L${128 * b * sx} 0Z`;
+        const middle = lerp(outer, inner, 0.3);
+        e.light.globalAlpha = force;
+        e.fill(face(outer, middle), v * 0.62, 'trim');
+        e.fill(face(middle, inner), { stops: [[0, v + 0.1], [1, v - 0.12]], y0: -128, y1: 128 }, 'trim');
+        e.light.globalAlpha = 1;
+      }
+      e.line(kite(lerp(outer, inner, 0.3)), 0.98, 2.4, 0.9, 'trim');
+      e.line(kite(inner), 0.96, 2, 0.6, 'trim');
+      e.soft(kite(inner - 0.03), 0, { width: 6, blur: 6, alpha: 0.9 });
+      e.line(kite(outer), 0.05, 3, 0.9);
+    };
+    frame(1, 0.73, 0.62);
+    frame(0.55, 0.44, 0.7);
+    // Prongs hold the stone's setting.
+    for (const [x, y, turns] of [[-1, -1, 0], [1, -1, 1], [1, 1, 2], [-1, 1, 3]])
+      e.within([41 * x, 41 * y, 1, 1, (turns - 0.5) * (PI / 2)], () => {
+        e.slab('M-9 -13H9L6 9H-6Z', lit(0.95, 0.6, 0.4, -13, 9), { kind: 'trim', width: 2 });
+      });
+    e.line('M0 -126V-94M126 0H94M0 126V94M-126 0H-94', 0.98, 2, 0.8);
+    e.line('M2 -126V-94M126 3H94M2 126V94M-126 3H-94', 0.05, 1.6, 0.7);
+    // Old cracks.
+    for (const way of ['M58 -56l-9 -12', 'M-50 -64l10 6', 'M-72 40l12 3', 'M44 70l3 -13', 'M86 -26l-12 4'])
+      e.line(way, 0.06, 1.8, 0.7);
+  });
   settle(e);
 });
-rich('rune-gem', 72, 96, (e) =>
-  e.lay(square([1576, 1595, 1614], [453, 478, 502]), { dye: 'gold', trim: 0, even: 0, gain: 1.15 }),
-);
+rich('rune-gem', 96, 128, (e) => {
+  e.lay(square([1577, 1595, 1613], [455, 478, 502]), { dye: 'gold', trim: 0, even: 0, gain: 1.1 });
+  // Cut faces: pale where the sky falls in, dark on one side and aglow at the bottom.
+  const cuts = [
+    ['M48 4L18 48L48 58Z', 0.95, 0.4],
+    ['M48 4L78 48L48 58Z', 0.7, 0.3],
+    ['M18 48L6 62L48 124L48 58Z', 0.3, 0.34],
+    ['M78 48L90 62L48 124L48 58Z', 0.55, 0.26], ['M34 70L48 58L62 70L48 116Z', 1, 0.42],
+  ];
+  for (const [way, v, alpha] of cuts) {
+    e.light.globalAlpha = alpha;
+    e.fill(way, v, null);
+    e.light.globalAlpha = 1;
+  }
+  e.line('M48 4L18 48L48 58L78 48ZM18 48L6 62M78 48L90 62M48 58L34 70L48 124L62 70Z', 1, 1.6, 0.6);
+  e.line('M20 50L48 122L76 50', 0.1, 1.2, 0.35);
+  e.line('M40 22L30 40', 1, 4, 0.9);
+});
 // Plates of the skirt, from their front edge to the middle, where the paint folds back.
-for (const [i, from] of skirts.entries())
+for (const i of [0, 1])
   rich('rune-tier-' + i, 192, 144, (e) => {
     grained(e, 'bronze', 'gold');
-    forged(e, from, { us: [0, 0.16, 0.42, 0.72, 1], vs: [0, 0.5, 0.76, 1], feather: [0, 0, 30, 0] });
-    e.fill('M30 -9H201V112H30Z', { stops: [[0, 0.2], [0.3, 0.46], [1, 0.4]], y0: 0, y1: 112 });
+    e.wash('base', 0.2, 0.46, 0.43, 0.4);
     worn(e, 20 + i);
-    interlace(e, [36, i ? 20 : 26, 156, i ? 76 : 70], 4, 0.16);
+    plait(e, [44, i ? 30 : 34, 148, 58]);
     borders(e, [[[[15, -14], [15, 126], [206, 126]], 31]]);
     for (const [x, y] of [[15, 127], [72, 127], [132, 127], [15, 66]]) e.rivet(x, y, 3.8);
     settle(e);
@@ -589,13 +610,16 @@ for (const [i, from] of skirts.entries())
   });
 // The narrow plates before them, on both sides of the long panel.
 for (const i of [0, 1])
-  rich('rune-strap-' + i, 72, 144, (e) => {
+  rich('rune-strap-' + i, 80, 160, (e) => {
     grained(e, 'bronze', 'gold');
-    e.wash('base', 0.14, 0.4, 0.46, 0.4);
+    e.wash('base', 0.16, 0.36, 0.4, 0.3);
     worn(e, 31 + i);
-    lozenge(e, 36, i ? 76 : 70, 11, 24);
-    borders(e, [[[[7, -14], [7, 128], [65, 128], [65, -14]], 15]]);
-    for (const x of [7, 65]) e.rivet(x, 128, 3.2);
+    borders(e, [
+      [[[8, -14], [8, 140], [90, 140]], 17, 'bronze'],
+      [[[66, 170], [66, -14]], 26, i ? 'bronze' : 'gold'],
+    ]);
+    gilded(e, 'M28 88L35 70L42 88', 4.5, { body: 0.46 });
+    for (const [x, y] of [[66, 36], [66, 92], [66, 142]]) e.rivet(x, y, 3);
     settle(e);
   });
 rich('rune-tabard', 160, 336, (e) => {
@@ -631,18 +655,20 @@ rich('rune-tail', 80, 176, (e) => {
 });
 // Boots: a plate before the shin with a kite of steel in its knot, bound leather behind, and a toe in bands
 // of metal.
-rich('rune-greave', 240, 112, (e) => {
+rich('rune-greave', 208, 128, (e) => {
   grained(e, 'bronze', 'gold');
-  e.wash('base', 0.4, 0.46, 0.38);
+  e.wash('base', 0.3, 0.42, 0.38, 0.3);
   worn(e, 9);
-  e.halves(120, () => {
-    gilded(e, 'M92 6L46 56L92 106', 10);
-    gilded(e, 'M44 -6L92 48M44 118L92 64', 10);
-    gilded(e, 'M-2 -10L58 56L-2 122', 13);
-  });
-  borders(e, [[[[17, -12], [17, 124]], 27], [[[223, 124], [223, -12]], 27]]);
+  // Straps cross below a kite of gold and curl back at their ends.
+  e.halves(104, () =>
+    borders(e, [
+      [[[0, 122], [50, 72], [66, 88], [46, 108], [20, 82]], 11],
+      [[[0, 6], [47, 50], [0, 102]], 13],
+    ]),
+  );
+  borders(e, [[[[15, -12], [15, 140]], 26], [[[193, 140], [193, -12]], 26]]);
+  for (const x of [15, 193]) for (const y of [26, 100]) e.rivet(x, y, 3.2);
   settle(e);
-  inlay(e, 'M34 -6V118M206 -6V118', 2.4);
 });
 rich('rune-shaft', 88, 96, (e) => {
   grained(e, 'leather', 'gold');
@@ -670,41 +696,62 @@ rich('rune-ankle', 176, 48, (e) => {
   e.line('M-6 44H182', 0.05, 4, 0.8);
   settle(e);
 });
-// Across the cell a boot runs from heel to toe, and down it from one side over the top to the other.
-const boot = { heel: [0, 0.3], shoe: [0.31, 0.46], band: [0.47, 0.64], cap: [0.65, 1] };
-rich('rune-boot', 240, 144, (e) => {
-  grained(e, 'bronze', 'gold');
-  e.wash('base', 0.4, 0.56, 0.4);
-  const [heel, shoe, band, cap] = Object.values(boot).map((ends) => ends.map((t) => 240 * t));
-  // Bands of warm bronze, each dark where it slips under the one before it and rounded toward its rim.
-  for (const [[from, to], bright] of [[heel, 0.36], [shoe, 0.42], [band, 0.46], [cap, 0.4]])
-    e.within([from, 72, 1, 1, -PI / 2], () =>
-      e.fill(
-        `M-90 -3H90V${to - from + 3}H-90Z`,
-        { stops: [[0, 0.1], [0.24, bright - 0.06], [0.7, bright + 0.1], [1, bright]], y0: 0, y1: to - from },
-      ),
-    );
-  worn(e, 7);
-  // The cap over the toes stands out from beneath a last band, its polished top bright against the sides.
-  const toes = cap[0] + 0.46 * (cap[1] - cap[0]);
-  e.fill(`M${toes} -6H252V150H${toes}Z`, 0.36, 'base');
-  e.soft(`M${toes + 18} 40V104`, 1, { width: 10, blur: 16, alpha: 0.4 });
-  e.soft(`M${toes + 6} -6V150`, 0, { width: 6, blur: 10, alpha: 0.9 });
-  e.soft(`M${band[0] + 14} 20V124M${shoe[0] + 12} 24V120M${cap[0] + 16} 30V114`, 1, {
-    width: 8, blur: 14, alpha: 0.26,
-  });
-  e.stain('M-6 -6H246V24H-6ZM-6 120H246V150H-6Z', 'hide', { blur: 24, alpha: 0.5 });
-  borders(e, [
-    [[[heel[0] + 5, 156], [heel[0] + 5, -12]], 10],
-    [[[heel[1] - 6, 156], [heel[1] - 6, -12]], 11],
-    [[[shoe[1] - 4, 156], [shoe[1] - 4, -12]], 8],
-    [[[band[1] - 6, 156], [band[1] - 6, -12]], 12],
-    [[[toes, 156], [toes, -12]], 13],
-    [[[toes + 30, 156], [toes + 30, -12]], 9],
-  ]);
-  for (const x of [heel[1] - 6, band[1] - 6, toes]) for (const y of [16, 50, 94, 128]) e.rivet(x, y, 2.8);
-  settle(e);
-  inlay(e, `M${band[1] - 14} -6V150`, 2);
+// Across the cell a boot runs from heel to toe, and down it from one side over the top to the other. All of
+// it is unwrapped from the painted boots: the leather around the heel, two lames and the round cap.
+const boot = { shoe: [0.37, 0.485], band: [0.51, 0.645], cap: [0.66, 1] };
+rich('rune-boot', 272, 160, (e) => {
+  grained(e, 'leather', 'gold', 'bronze');
+  e.wash('base', 0.4);
+  const [shoe, band, cap] = [boot.shoe, boot.band, boot.cap].map(
+    ([a, b]) => [272 * a, 0, 272 * (b - a), 160],
+  );
+  // The painted heel is seen from one side, so both sides wear it.
+  const sides = ([low, half, top]) => [low, half, top, half, low];
+  forged(e, sides([
+    [[1609, 838], [1615, 838], [1622, 838]],
+    [[1609, 824], [1614, 826], [1620, 828]],
+    [[1612, 816], [1616, 818], [1620, 820]],
+  ]), { to: [0, 0, 56, 160], even: 0.3 });
+  forged(e, sides([
+    [[1628, 838], [1638, 838], [1648, 836]],
+    [[1626, 824], [1636, 818], [1648, 812]],
+    [[1632, 808], [1644, 797], [1660, 784]],
+  ]), { to: [54, 0, 47, 160], even: 0.3 });
+  forged(e, [
+    [[1420, 801], [1424, 805]], [[1432, 790], [1436, 795]], [[1447, 782], [1450, 789]],
+    [[1463, 780], [1463, 789]], [[1480, 787], [1476, 794]], [[1493, 800], [1488, 805]],
+    [[1501, 815], [1496, 819]],
+  ], { to: shoe, gain: 0.92 });
+  forged(e, [
+    [[1396, 836], [1399, 842], [1404, 846]], [[1403, 817], [1404, 826], [1409, 832]],
+    [[1420, 802], [1420, 812], [1422, 817]], [[1440, 795], [1440, 805], [1441, 810]],
+    [[1460, 793], [1460, 804], [1460, 809]], [[1480, 796], [1480, 808], [1477, 814]],
+    [[1498, 808], [1493, 820], [1489, 825]], [[1508, 827], [1502, 840], [1497, 842]],
+  ], { to: band, us: [0, 0.62, 1] });
+  forged(e, [
+    [[1405, 844], [1409, 846], [1414, 847], [1420, 847]],
+    [[1411, 830], [1416, 836], [1421, 842], [1427, 847]],
+    [[1426, 816], [1430, 826], [1433, 837], [1437, 846]],
+    [[1449, 812], [1449, 823], [1449, 835], [1449, 845]],
+    [[1470, 816], [1467, 826], [1464, 837], [1462, 846]],
+    [[1486, 829], [1482, 836], [1477, 842], [1472, 847]],
+    [[1494, 845], [1489, 846], [1484, 847], [1479, 847]],
+  ], { to: cap, even: 0.1 });
+  deepen(e, 0.4, 1.15);
+  // The crown of the cap catches the light above a ridge, and falls into shade in front of it.
+  const front = 'M281 -9H262Q232 26 224 80Q232 134 262 169H281Z',
+    ridge = 'M262 -9Q232 26 224 80Q232 134 262 169';
+  e.soft(front, 0, { blur: 16, alpha: 0.2 });
+  e.soft('M240 34Q224 58 224 80Q224 102 240 126', 1, { width: 8, blur: 12, alpha: 0.4 });
+  e.line(ridge, 0.94, 1.6, 0.3);
+  // What each lame stands over lies in its shade, and a seam closes the leather around the heel.
+  for (const x of [shoe[0] - 2, band[0] - 2, cap[0]])
+    e.soft(`M${x} -9V169`, 0, { width: 7, blur: 8, alpha: 0.85 });
+  e.line('M50 -6V166', 0.05, 2.4, 0.8);
+  e.stitches('M45 -6V166', 0.8);
+  e.stitches('M56 -6V166', 0.8);
+  e.line('M4 -6V166', 0.94, 2, 0.4);
+  settle(e, { polish: 0.12 });
 });
 // A heavy sole of iron-bound leather, with a lit edge above.
 rich('rune-sole', 224, 32, (e) => {
@@ -716,13 +763,32 @@ rich('rune-sole', 224, 32, (e) => {
   borders(e, [[[[-6, 5], [230, 5]], 10]], { drop: 0 });
   e.soft('M-6 13H230', 0, { width: 5, blur: 8, alpha: 0.8 });
   // Dark leather beneath, worn at the edge.
-  e.fill('M-9 21H233V41H-9Z', { stops: [[0, 0.24], [0.5, 0.36], [1, 0.4]], y0: 21, y1: 32 });
+  e.fill('M-9 21H233V41H-9Z', { stops: [[0, 0.4], [0.5, 0.75], [1, 0.8]], y0: 21, y1: 32 });
+  // Seams between the block of the toes, the waist and the heel.
+  for (const x of [102, 128, 171]) {
+    e.line(`M${x} -6V38`, 0.04, 3, 0.9);
+    e.line(`M${x + 2.6} 2V38`, 0.95, 1.4, 0.6);
+  }
   settle(e, { polish: 0 });
+});
+// What a boot shows when its wearer runs or falls: iron on the heel, bars and hobnails beneath the toes.
+rich('rune-tread', 96, 160, (e) => {
+  grained(e, 'leather', 'bronze');
+  e.wash('base', 0.4);
+  worn(e, 23);
+  e.creases([[48, 66, 70, 6, 14], [48, 78, 60, -5, 12]]);
+  borders(e, [
+    [[[22, -8], [22, 26], [36, 42], [60, 42], [74, 26], [74, -8]].reverse(), 13, 'bronze'],
+    ...[94, 114, 134].map((y) => [[[-8, y], [104, y]], 9, 'bronze']),
+  ]);
+  for (const x of [22, 48, 74]) for (const y of [104, 124]) e.rivet(x, y, 3);
+  for (const [x, y] of [[22, 12], [74, 12], [48, 42], [48, 145]]) e.rivet(x, y, 3);
+  settle(e, { polish: 0.2 });
 });
 rich('rune-hose', 112, 160, (e) => {
   grained(e, 'hide');
-  e.wash('base', 0.72, 0.62, 0.56, 0.5);
-  for (let y = 14; y < 160; y += 26) e.creases([[(y * 7) % 30, y, 80, 10, 12], [60, y + 13, 70, -9, 12]]);
+  e.wash('base', 0.62, 0.56, 0.52, 0.48);
+  wrinkles(e, 112, 160, 9, 12);
   e.stitches('M56 -6V166', 0.7);
 });
 rich('rune-hand', 224, 144, (e) => {
@@ -730,6 +796,9 @@ rich('rune-hand', 224, 144, (e) => {
   e.wash('base', 0.6);
   // Drawn 240 by 160.
   drawnAt(e, 240, 160, () => {
+    // Sinews run from the wrist to each finger.
+    for (const x of [30, 58, 86, 114]) e.soft(`M${x} 64V101`, 1, { width: 5, blur: 9, alpha: 0.45 });
+    for (const x of [16, 44, 72, 100, 128]) e.soft(`M${x} 78V101`, 0, { width: 4, blur: 7, alpha: 0.6 });
     // Dark bindings around the palm leave the knuckles bare.
     e.fill('M-9 -9H249V66H-9Z', { stops: [[0, 0.42], [1, 0.56]], y0: 0, y1: 66 }, 'accent');
     for (const y of [12, 30, 48, 64]) {
@@ -742,23 +811,53 @@ rich('rune-hand', 224, 144, (e) => {
         `M${x} 101H${x + 48}V166H${x}Z`,
         { stops: [[0, 0.56], [0.4, 0.68], [1, 0.5]], y0: 101, y1: 160 },
       );
-      for (const y of [104, 126]) e.soft(`M${x + 8} ${y}H${x + 40}`, 0.1, { width: 2, blur: 4, alpha: 0.6 });
-      e.soft(`M${x + 16} 115H${x + 32}`, 1, { width: 5, blur: 8, alpha: 0.5 });
+      // Creases over both joints, light upon the bones, and shade between one finger and the next.
+      for (const y of [104, 126, 143]) {
+        e.soft(`M${x + 8} ${y}H${x + 40}`, 0.05, { width: 2.6, blur: 4, alpha: 0.9 });
+        e.line(`M${x + 12} ${y + 2.6}H${x + 36}`, 0.9, 1.2, 0.35);
+      }
+      for (const y of [115, 135]) e.soft(`M${x + 16} ${y}H${x + 32}`, 1, { width: 6, blur: 8, alpha: 0.6 });
+      e.soft(`M${x} 100V166`, 0, { width: 5, blur: 7, alpha: 0.7 });
+      // A broad nail.
+      e.within([x + 24, 153], () => {
+        e.line('M-7 -5Q0 -8 7 -5V7H-7Z', 0.12, 2.4, 0.8);
+        e.fill('M-7 -5Q0 -8 7 -5V7H-7Z', 0.74);
+      });
     }
   });
 });
 // Hair the colour of copper, and the parts of a beard that takes an hour to braid.
-rich('rune-hair', 112, 192, (e) => {
-  e.lay([[[1562, 264], [1610, 264]], [[1564, 298], [1612, 298]]], { dye: 'rust', trim: 0, even: 0.7 });
-  const at = scatter(1);
-  for (let i = 0; i < 26; i++) {
-    const x = 112 * at(i) - 4,
-      sway = 9 * (at(i + 60) - 0.5),
-      y = 120 * at(i + 90) - 40;
-    e.soft(`M${x} ${y}q${sway} 50 0 90t${sway} 90`, i % 2 ? 0.05 : 0.9, {
-      width: 2 + 2 * at(i + 9), blur: 3, alpha: 0.3,
-    });
-  }
+const coppers = ['64,22,8', '112,42,14', '160,72,30', '204,108,52', '236,156,88', '255,204,140'];
+// Long hair, combed down the cell: furrows between the tresses, and on each of them single hairs in the
+// light.
+rich('rune-hair', 160, 224, (e) => {
+  e.lay([[[1562, 262], [1586, 260], [1612, 264]], [[1566, 298], [1592, 300], [1616, 298]]], {
+    dye: 'rust', trim: 0, even: 0.6,
+  });
+  brushed(e, stuff.rust, (c) => {
+    const at = scatter(1),
+      hair = (x, wide, color, alpha, seed) => {
+        const sway = 10 * (at(seed) - 0.5),
+          y0 = 250 * at(seed + 200) - 70,
+          long = 90 + 130 * at(seed + 400);
+        c.beginPath();
+        c.moveTo(x, y0);
+        c.bezierCurveTo(
+          x + sway, y0 + long * 0.3, x + sway * 0.4 + wide, y0 + long * 0.7, x + sway * 0.6, y0 + long,
+        );
+        c.bezierCurveTo(
+          x + sway * 0.4 - wide, y0 + long * 0.7, x + sway - wide * 1.5, y0 + long * 0.3, x, y0,
+        );
+        c.fillStyle = `rgba(${color},${alpha})`;
+        c.fill();
+      };
+    for (let i = 0; i < 26; i++) hair(172 * at(i) - 6, 3 + 5 * at(i + 60), coppers[i % 2], 0.42, i + 90);
+    for (let i = 0; i < 110; i++) {
+      const color = coppers[2 + floor(3.99 * at(i + 300))];
+      hair(172 * at(i + 130) - 6, 0.8 + 1.5 * at(i + 260), color, 0.5, i + 500);
+    }
+    for (let i = 0; i < 40; i++) hair(172 * at(i + 700) - 6, 1.1, coppers[0], 0.55, i + 900);
+  });
 });
 const strands = { dye: 'rust', trim: 0, even: 0.2 };
 rich('rune-beard', 128, 184, (e) =>
@@ -795,19 +894,34 @@ rich('rune-tassel', 96, 112, (e) =>
     strands,
   ),
 );
-// Half a moustache, root to tip.
-rich('rune-tache', 48, 152, (e) =>
+// Half a moustache, root to tip, with its hairs drawn once more.
+rich('rune-tache', 64, 176, (e) => {
   e.lay(
     [
-      [[1580, 237], [1580, 243], [1580, 249]],
-      [[1566, 236], [1568, 244], [1570, 252]],
-      [[1552, 242], [1556, 250], [1559, 259]],
-      [[1540, 251], [1543, 257], [1545, 263]],
-      [[1526, 256], [1529, 259], [1532, 262]],
+      [[1584, 234], [1583, 241], [1582, 248]],
+      [[1598, 234], [1596, 244], [1592, 254]],
+      [[1612, 241], [1608, 252], [1604, 261]],
+      [[1625, 250], [1622, 259], [1619, 267]],
+      [[1637, 254], [1634, 259], [1631, 264]],
     ],
     strands,
-  ),
-);
+  );
+  brushed(e, stuff.rust, (c) => {
+    const at = scatter(6);
+    c.fillStyle = `rgba(${coppers[3]},0.36)`;
+    c.fillRect(-9, -9, 90, 200);
+    for (let i = 0; i < 34; i++) {
+      const [x, y] = [66 * at(i) - 1, 150 * at(i + 50) - 30],
+        bend = 14 * (at(i + 80) - 0.4);
+      c.strokeStyle = `rgba(${coppers[i % 3 ? 3 + floor(2.9 * at(i + 20)) : 0]},0.5)`;
+      c.lineWidth = i % 3 ? 1.2 : 1.8;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + bend, y + 30, x + bend * 0.7, y + 60 + 40 * at(i + 110));
+      c.stroke();
+    }
+  });
+});
 const golden = { trim: () => 1, dye: 'gold', even: 0.1 };
 rich('rune-ring', 112, 72, (e) =>
   e.lay(
@@ -843,55 +957,21 @@ rich('rune-circlet', 240, 36, (e) => {
 rich('rune-crest', 72, 88, (e) =>
   e.lay([[[1564, 175], [1596, 175]], [[1564, 206], [1596, 206]]], { ...golden, even: 0 }),
 );
-// Put one painted piece on another. Its upper left corner lies at `from`, `along` is the way its rows run and
-// its first rows fade in.
-const graft = (e, piece, [x0, y0], [dx, dy], soft) => {
-  const [art, paint] = [e.flush(), piece.flush()],
-    [W, w] = [e, piece].map((p) => p.light.canvas.width),
-    fits = (v, size) => v >= -3 && v < size + 3;
-  for (let y = 0; y < piece.h + 3; y++)
-    for (let x = -3; x < piece.w + 3; x++) {
-      const [X, Y] = [x0 + dx * x - dy * y, y0 + dy * x + dx * y];
-      if (!fits(X, e.w) || !fits(Y, e.h)) continue;
-      const k = ((y + 3) * w + x + 3) * 4,
-        to = ((Y + 3) * W + X + 3) * 4,
-        cover = ease(0, soft, y);
-      for (let n = 0; n < 4; n++) art[to + n] += (paint[k + n] - art[to + n]) * cover;
-    }
-};
 // The cloak: a broad hide that keeps its fur along both sides and the hem, with a band of knots.
 rich('rune-cloak', 384, 288, (e) => {
   grained(e, 'leather', 'gold');
   e.wash('base', 0.72, 0.64, 0.58, 0.5);
-  e.folds([
-    [70, 10, 288, -12, 30],
-    [126, 0, 288, -8, 34, 0.9],
-    [192, 0, 288, 0, 30, 0.8],
-    [250, 0, 288, 6, 32, 0.9],
-    [314, 0, 288, 12, 34, 0.9],
-  ]);
+  pleats(e, 384, 9, [-6, 170], 23);
+  pleats(e, 384, 9, [224, 294], 23, 0.8);
   const band = [176, 226];
   e.soft(`M-6 ${band[0] - 6}H390`, 0, { width: 6, blur: 10, alpha: 0.8 });
   e.fill(`M-9 ${band[0]}H393V${band[1]}H-9Z`, { stops: [[0, 0.44], [1, 0.3]], y0: band[0], y1: band[1] });
-  interlace(e, [0, band[0] + 4, 384, 42], 11, 0.17);
+  plait(e, [0, band[0] + 4, 384, 42]);
   borders(e, [[[[390, band[0]], [-6, band[0]]], 11], [[[-6, band[1]], [390, band[1]]], 11]]);
-  // Fur from the edge inward, its ends in the light.
-  e.soft('M50 -6V240M334 -6V240M40 244H344', 0, { width: 10, blur: 16, alpha: 0.7 });
-  const sewnOn = { second: 'fur', other: () => 1, pure: 0.4 };
-  const strip = new Anvil(256, 54);
-  sew(strip, [[3, 0, 0, 120, 54], [4, 70, 0, 120, 54], [3, 140, 0, 116, 54, true]], sewnOn);
-  // On both sides the hair runs outward.
-  tufted(strip, 22, 38);
-  graft(e, strip, [53, 0], [0, 1], 12);
-  graft(e, strip, [330, 255], [0, -1], 12);
-  const hem = new Anvil(384, 58);
-  sew(hem, [
-    [3, 0, 0, 120, 58], [4, 72, 0, 120, 58], [3, 144, 0, 120, 58, true], [4, 210, 0, 110, 58, true],
-    [3, 274, 0, 110, 58],
-  ], sewnOn);
-  tufted(hem, 22, 40);
-  graft(e, hem, [0, 230], [1, 0], 12);
-  settle(e, { rest: hoar, cloth: true });
+  // Fur hides its edges, and shades them.
+  e.soft('M50 -6V240M334 -6V240M40 246H344', 0, { width: 14, blur: 18, alpha: 0.6 });
+  e.fill('M-9 246H393V297H-9Z', 0.46);
+  settle(e, { cloth: true });
   inlay(e, `M60 ${band[0] - 12}H324`, 2.6);
 });
 // The round shield: planks, two rings, four bands of knots and an amber in the middle.
@@ -911,7 +991,7 @@ rich('rune-shield', 200, 200, (e) => {
       });
     for (let i = 0; i < 4; i++) {
       e.within([c, c, 1, 1, (i * PI) / 2 + PI / 4], () => {
-        e.within([0, -60, 1, 1, -PI / 2], () => interlace(e, [0, -15, 56, 30]));
+        for (const y of [-104, -86, -68]) gilded(e, `M-12 ${y - 6}L0 ${y + 6}L12 ${y - 6}`, 6);
         gilded(e, 'M-19 -58V-116', 6);
         gilded(e, 'M19 -58V-116', 6);
       });
@@ -931,7 +1011,7 @@ rich('rune-axe', 136, 192, (e) => {
   worn(e, 13);
   // Drawn 160 by 224.
   drawnAt(e, 160, 224, () => {
-    e.within([88, 44, 1, 1, PI / 2], () => interlace(e, [0, -34, 120, 68], 3, 0.15));
+    e.within([88, 44, 1, 1, PI / 2], () => plait(e, [0, -34, 120, 68]));
     gilded(e, 'M-6 66L56 52L122 12Q146 60 150 112T120 208L62 172L-6 158', 13);
     settle(e);
     inlay(e, 'M-6 80L60 65L114 32Q133 70 137 112T113 187L66 159L-6 145', 3);
@@ -972,7 +1052,7 @@ rich('rune-edge', 64, 192, (e) => {
   settle(e);
 });
 // ——— Leather, robes and vestments of the same people ———
-swatches.weave = ['base', 'hide', [1476, 335, 9, 38], { force: 0.3 }];
+swatches.weave = ['base', 'hide', [1476, 335, 9, 38], { force: 0.08 }];
 swatches.tan = ['base', 'leather', [1555, 705, 26, 40], { force: 0.25 }];
 // Everything these people wear is hemmed with the same gold.
 const sewn = { rest: 0x7d4a20, cloth: true };
@@ -1051,16 +1131,19 @@ rich('rune-coat', 512, 200, (e) => {
       for (const y of [146, 176]) e.line(`M118 ${y}H262`, 0.9, 2, 0.6);
       gilded(e, 'M138 140V182M168 140V182', 7);
     });
-    for (const s of [-1, 1])
-      e.within([256 + s * 72, 28, 1, 1, PI / 2], () => interlace(e, [0, -19, 130, 38]));
+    e.halves(256, () => {
+      e.within([73, -6, 1, 1, PI / 2], () => plait(e, [0, -19, 238, 38]));
+      gilded(e, 'M50 -6V230M96 -6V230', 6);
+    });
     e.back(() => {
       e.slab('M-9 14H86L108 60L96 176L-9 200Z', lit(0.6, 0.48, 0.38, 14, 200));
       gilded(e, 'M-6 16H86L107 60L95 174L-6 197', 9);
       e.stitches('M-6 30H78L94 64L84 160L-6 182', 0.8);
     });
-    for (const x of [0, 512]) e.within([x, 40, 1, 1, PI / 2], () => interlace(e, [0, -38, 126, 76], 4));
+    for (const x of [0, 512]) e.within([x, 32, 1, 1, PI / 2], () => plait(e, [0, -40, 146, 80]));
+    e.back(() => gilded(e, 'M46 24V186', 6));
     settle(e, tanned);
-    e.halves(256, () => inlay(e, 'M100 -6Q112 60 92 128T84 230', 2.4));
+    e.halves(256, () => inlay(e, 'M42 -6V230', 2.4));
   });
 });
 rich('rune-flap', 192, 144, (e) => {
@@ -1068,7 +1151,7 @@ rich('rune-flap', 192, 144, (e) => {
   e.wash('base', 0.36, 0.6, 0.54, 0.46);
   e.creases([[60, 30, 90, 8, 12], [90, 84, 80, -8, 12]]);
   e.stitches('M42 -6V98H198', 0.8);
-  interlace(e, [56, 24, 136, 56], 3, 0.17);
+  plait(e, [56, 24, 136, 56]);
   borders(e, [[[[15, -14], [15, 126], [206, 126]], 28]]);
   for (const [x, y] of [[15, 127], [72, 127], [132, 127], [15, 66]]) e.rivet(x, y, 3.8);
   settle(e, tanned);
@@ -1081,7 +1164,7 @@ rich('rune-apron', 128, 288, (e) => {
     e.folds([[24, 0, 320, 6, 20, 0.6], [112, 0, 320, -6, 20, 0.6]]);
     e.stitches('M22 -6V262L72 300L122 262V-6', 0.8);
     gilded(e, 'M8 -6V270L72 314L136 270V-6', 12);
-    e.within([72, 0, 1, 1, PI / 2], () => interlace(e, [0, -30, 232, 60]));
+    e.within([72, 0, 1, 1, PI / 2], () => plait(e, [0, -30, 232, 60]));
     gilded(e, 'M36 240H108', 8);
     lozenge(e, 72, 266, 15);
     settle(e, tanned);
@@ -1097,7 +1180,7 @@ rich('rune-wrap', 288, 144, (e) => {
       e.line(`M-6 ${y - 8}H326`, 0.86, 2, 0.6);
     }
     e.slab('M104 22H216V154H104Z', lit(0.66, 0.54, 0.42, 22, 154));
-    e.within([160, 26, 1, 1, PI / 2], () => interlace(e, [0, -30, 124, 60], 4));
+    e.within([160, 26, 1, 1, PI / 2], () => plait(e, [0, -30, 124, 60]));
     gilded(e, 'M112 24V152M208 24V152', 9);
     gilded(e, 'M-6 10H326M-6 166H326', 13);
     for (const x of [60, 260]) for (const y of [54, 90, 124]) e.rivet(x, y, 4.5);
@@ -1105,14 +1188,20 @@ rich('rune-wrap', 288, 144, (e) => {
     inlay(e, 'M-6 22H326M-6 154H326', 2.4);
   });
 });
-// A whole pelt, worn as a cloak: long hair down the middle and a fringe in the light all around it.
-rich('rune-hide', 224, 200, (e) => {
-  sew(e, [[2, 0, 0, 224, 200], [0, 0, 0, 130, 200], [0, 94, 0, 130, 200, true]], { pure: 0.45, even: 0.8 });
-  tufted(e, 24, 54, 0.8);
-  // Dark along the spine and pale around the edge.
-  e.soft('M112 -6V170', 0, { width: 26, blur: 44, alpha: 0.5 });
-  e.soft('M-6 -6V206H230V-6', 1, { width: 14, blur: 30, alpha: 0.3 });
-});
+// A whole pelt, worn as a cloak: dark along the spine and pale around its edge.
+rich('rune-hide', 256, 224, (e) =>
+  brushed(e, hoar, (c) => {
+    c.fillStyle = tint('shade', 1);
+    c.fillRect(-9, -9, 280, 250);
+    coat(c, 256, 224, 640, 46, 5.5, (x) => (x - 128) * 0.12, (t, dice) =>
+      among(t > 0.86 ? ['cream', 'warm', 'gold'] : ['shade', 'grey', 'grey', 'cream', 'warm'])(t, dice));
+    const g = c.createRadialGradient(128, 60, 10, 128, 60, 130);
+    g.addColorStop(0, tint('deep', 0.5));
+    g.addColorStop(1, tint('deep', 0));
+    c.fillStyle = g;
+    c.fillRect(-9, -9, 280, 250);
+  }),
+);
 // Robes: the cloth and its lining take their colours from the calling, the gold and the knots are the same.
 const broidered = (e) => {
   grained(e, 'weave', 'gold');
@@ -1122,18 +1211,15 @@ rich('rune-robe', 448, 200, (e) => {
   broidered(e);
   // Drawn 448 by 224.
   drawnAt(e, 448, 224, () => {
-    e.folds([
-      [100, 60, 224, 14, 16, 0.7],
-      [140, 70, 224, 10, 14, 0.7],
-      [310, 70, 224, -10, 14, 0.7],
-      [350, 60, 224, -14, 16, 0.7],
-    ]);
+    pleats(e, 448, 14, [40, 230], 5, 0.8);
     e.halves(224, () => {
       // A broad stole over both shoulders, crossed before the chest.
-      e.slab('M150 -9L30 224H-9V120L70 -9Z', lit(0.72, 0.56, 0.42, 0, 224), 'accent');
+      e.slab('M150 -9L30 224H-9V112L62 -9Z', lit(0.72, 0.56, 0.42, 0, 224), 'accent');
       gilded(e, 'M150 -6L36 224', 10);
-      gilded(e, 'M74 -6L-6 122', 9);
-      e.within([112, -6, 1, 1, PI - 1.112], () => interlace(e, [0, -17, 250, 34]));
+      gilded(e, 'M66 -6L-6 114', 9);
+      e.within([107, -8, 1, 1, PI - 1.105], () => plait(e, [0, -18, 172, 36]));
+      gilded(e, 'M10 139L47 158', 8);
+      lozenge(e, 0, 160, 12);
     });
     e.back(() => {
       e.slab('M-9 -9H92L70 70L-9 150Z', lit(0.72, 0.56, 0.42, 0, 150), 'accent');
@@ -1150,19 +1236,21 @@ rich('rune-gown', 512, 288, (e) => {
   // Drawn 512 by 320.
   drawnAt(e, 512, 320, () => {
     const at = scatter(4);
-    for (let i = 0; i < 14; i++) {
-      const x = (512 * (i + 0.3)) / 14;
-      e.folds([[x, -6, 330, 10 * (at(i) - 0.5), 26 + 10 * at(i + 9), 0.95]]);
-    }
+    pleats(e, 512, 15, [-6, 236], 7);
     e.soft('M-6 -2H518', 0, { width: 20, blur: 24, alpha: 0.6 });
     // Small stitched stars thicken toward the hem.
-    for (let i = 0; i < 26; i++) {
-      const [x, y] = [512 * at(i + 30), 40 + 170 * at(i + 60) ** 0.6];
-      e.within([x, y], () => e.fill(starry(4, 5 + 5 * at(i + 80), 0.3), 0.8, 'trim'));
+    for (let i = 0; i < 16; i++) {
+      const [x, y] = [32 * (i + 0.2 + 0.6 * at(i + 30)), 60 + 150 * at(i + 60) ** 0.6],
+        star = starry(4, 8 + 6 * at(i + 80), 0.32);
+      e.within([x, y], () => {
+        e.line(star, 0.16, 3, 0.7);
+        e.fill(star, 0.7, 'trim');
+        e.line('M0 -6V6M-6 0H6', 0.98, 1.2, 0.8);
+      });
     }
     e.fill('M-9 236H521V329H-9Z', { stops: [[0, 0.6], [1, 0.36]], y0: 236, y1: 320 }, 'accent');
-    interlace(e, [0, 246, 512, 46], 18, 0.17);
-    borders(e, [[[[518, 238], [-6, 238]], 11], [[[-6, 302], [518, 302]], 13]]);
+    plait(e, [0, 246, 512, 50]);
+    borders(e, [[[[518, 238], [-6, 238]], 11], [[[-6, 309], [518, 309]], 20]]);
     settle(e, sewn);
     inlay(e, 'M-6 226H518', 2.8);
   });
@@ -1171,15 +1259,9 @@ rich('rune-bell', 240, 112, (e) => {
   broidered(e);
   // Drawn 256 by 160.
   drawnAt(e, 256, 160, () => {
-    e.folds([
-      [30, 0, 160, 6, 16, 0.8],
-      [80, 0, 160, -6, 16, 0.8],
-      [130, 0, 160, 6, 16, 0.8],
-      [180, 0, 160, -6, 16, 0.8],
-      [230, 0, 160, 5, 16, 0.8],
-    ]);
+    pleats(e, 256, 8, [-6, 100], 21);
     e.fill('M-9 98H265V169H-9Z', { stops: [[0, 0.6], [1, 0.4]], y0: 98, y1: 160 }, 'accent');
-    interlace(e, [0, 106, 256, 38], 10, 0.17);
+    plait(e, [0, 106, 256, 38]);
     borders(e, [[[[262, 98], [-6, 98]], 11], [[[-6, 151], [262, 151]], 13]]);
     settle(e, sewn);
     inlay(e, 'M-6 86H262', 2.8);
@@ -1194,7 +1276,7 @@ for (const [name, motif] of Object.entries(emblems)) {
     drawnAt(e, 144, 384, () => {
       e.folds([[30, 0, 384, 6, 18, 0.6], [114, 0, 384, -6, 18, 0.6]]);
       motif(e, 72, 74, 46);
-      e.within([72, 132, 1, 1, PI / 2], () => interlace(e, [0, -29, 140, 58]));
+      e.within([72, 132, 1, 1, PI / 2], () => plait(e, [0, -29, 140, 58]));
       gilded(e, 'M10 132H134M10 272H134', 8);
       e.within([72, 312], () => folded(e, name === 'sun' ? 12 : 4, 28, name === 'sun' ? 0.6 : 0.3));
       for (const x of [30, 114]) lozenge(e, x, 100, 7);
@@ -1211,9 +1293,8 @@ for (const [name, motif] of Object.entries(emblems)) {
     if (metal) worn(e, 41);
     // Drawn 192 by 160.
     drawnAt(e, 192, 160, () => {
-      e.clip('M26 -9H201V136H26Z', () => {
-        e.within([24, 112, 1, 1, 0], () => interlace(e, [0, -44, 100, 52]));
-      });
+      plait(e, [36, 66, 80, 46]);
+      gilded(e, 'M36 63H119V115H36', 5);
       motif(e, 192, 70, 62);
       borders(e, [[[[14, -14], [14, 143], [206, 143]], 28]]);
       for (const [x, y] of [[14, 144], [74, 144], [14, 84]]) e.rivet(x, y, 4);
@@ -1223,46 +1304,59 @@ for (const [name, motif] of Object.entries(emblems)) {
   });
 }
 
-// ——— Shapes ———
-// Where the fur is painted: from its roots (0) to the tips at 1, over the length of a hide. `span` is how
-// much of the picture it shows. The rest is for the hair that hangs past its edges.
-const furred = ([from, to] = [0, 1], [left, right] = [0, 1]) => {
+// ——— Shapes ——— Where fur is painted. Its picture lies `n` times side by side, each a reflection of the one
+// before, so a hide needs a column wherever two of them meet.
+const furred = (n, [from, to] = [0, 1]) => {
   const r = cell('rune-fur');
-  return (v, u) => within(r, lerp(left, right, 0.06 + 0.88 * u), lerp(from, to, v));
+  return (v, u) => within(r, 1 - abs(1 - ((abs(u) * n) % 2)), lerp(from, to, v));
 };
-// The soft ends of a pelt. Each is one small triangle that grows out of the hide with the same paint and the
-// same light, so nothing shows where it begins. `at(v, u)` places the hide, v running the way the hair lies
-// and u from its left to its right as seen from outside. `rows` lists [where they grow, how many, how long,
-// [from, to] across].
-function tips(at, paint, rows, { long, rise = 0.25, sway = 0.5, hang = () => 0, tone = () => 1 }) {
+// Shaggy fur. Every lock lies on the hide with the paint of the hide itself, dark at its root and bright at
+// both of its points, so that one row shades the next. `at(v, u)` places the hide, v running the way the hair
+// lies and u from its left to its right as seen from outside. `rows` lists [where they grow, how many, how
+// long, [from, to] across]. `hue` is where the hide is painted and `reach` how far down it a lock is as long
+// as `long`.
+function shag(at, rows, { long, hue, reach = 0.3, rise = 0.12, sway = 0.4, hang = () => 0, tone = () => 1 }) {
   const list = [],
-    step = 0.05,
-    inside = (u) => min(1, max(0, u));
-  rows.forEach(([v, n, size = 1, [from, to] = [0, 1]], j) => {
+    inside = (u) => min(1, max(0, u)),
+    step = 0.05;
+  rows.forEach(([v0, n, size = 1, [from, to] = [0, 1]], j) => {
     for (let i = 0; i < n; i++) {
-      const [w, x, y] = [3, 7, 5].map((k) => wave(i * k + j * 17 + k)),
+      const [w, x, y, z] = [3, 7, 5, 11].map((k) => wave(i * k + j * 17 + k)),
         gap = (to - from) / n,
         u = from + (i + 0.5 + 0.3 * x) * gap,
-        half = gap * (0.85 + 0.35 * w),
-        [a, b] = [inside(u - half), inside(u + half)],
-        root = at(v, u),
-        [left, right, before] = [at(v, a), at(v, b), at(v - step, u)];
-      const down = unit(add(root, before, -1)),
+        half = gap * (0.82 + 0.24 * w),
+        v = v0 + 0.05 * z;
+      const [root, left, right] = [at(v, u), at(v, inside(u - half)), at(v, inside(u + half))],
+        down = unit(add(root, at(v - step, u), -1)),
         across = unit(add(right, left, -1)),
         out = unit(cross(down, across)),
-        length = long * size * (0.85 + 0.45 * y),
-        way = unit(add(add(add(down, across, sway * w), out, rise), [0, -1, 0], hang(v))),
-        // How much further down the paint a tip lies.
-        run = (length * step) / hypot(...add(root, before, -1)),
+        broad = hypot(...add(right, left, -1)) / 2,
+        grown = size * (0.9 + 0.35 * y),
+        way = unit(add(add(add(down, across, sway * w), out, rise), [0, -1, 0], hang(v)));
+      // Down the lock, to its right and off the hide, in shares of its length and of half its breadth.
+      const side = z < 0 ? -1 : 1,
         light = tone(v);
-      const n0 = out,
-        n1 = unit(add(out, way, 0.3));
-      list.push({
-        p: [left, add(root, way, length), right],
-        t: [paint(v, a), paint(v + run, inside(u + 0.4 * sway * w * gap)), paint(v, b)],
-        s: [light, light * 1.12, light],
-        n: [n0, n1, n0],
-      });
+      const knot = (d, r, o, s, tilt = 0) => [
+        add(add(add(root, way, long * grown * d), across, broad * r * side), out, long * grown * o),
+        hue(min(1, v + reach * grown * d), u + half * r * side),
+        unit(add(add(out, across, 0.3 * r * side), way, tilt)),
+        s * light,
+      ];
+      const knots = {
+        a: knot(0, -0.9, 0, 0.5),
+        b: knot(0, 0.9, 0, 0.5),
+        l: knot(0.42, -1, 0.02, 0.74),
+        r: knot(0.36, 1, 0.02, 0.72),
+        m: knot(0.55, 0.12, 0.1, 0.94),
+        tip: knot(1, -0.25 + 0.35 * w, 0.02, 1.08, 0.3),
+        end: knot(0.84, 0.78, 0.02, 1.04, 0.3),
+      };
+      for (const names of ['a l m', 'a m b', 'b m r', 'l tip m', 'm end r']) {
+        const corners = names.split(' ').map((name) => knots[name]);
+        if (side < 0) corners.reverse();
+        const [p, t, normal, light] = [0, 1, 2, 3].map((k) => corners.map((corner) => corner[k]));
+        list.push({ p, t, n: normal, s: light });
+      }
     }
   });
   return facets(list);
@@ -1316,158 +1410,295 @@ const crest = (w, h, steps = grand) =>
   facet(w, h, steps.map(([k, z, t]) => [k, (z * w) / 0.134, t]), cell('rune-buckle'));
 const amber = (w, h, deep) => facet(w, h, [[0, deep], [0.42, deep * 0.94], [1, 0]], cell('rune-gem'));
 
-// ——— Shoulder guards ———
+// ——— Shoulders ———
 const half = (u) => 1 - abs(2 * u - 1);
-// The curve of a guard over the shoulder. Looks past either end stay on the end.
-function vault(rows, s, arch = 0.6) {
-  const at = saddle(scaled(rows, s), { arch });
-  return (v, u) => at(v, min(1, max(0, u)));
+const bowed = (n, power) => sign(n) * abs(n) ** power;
+// How broad a pair of shoulders is. `k` is the size of whatever lies on them and `w` half their width.
+function breadth(a, rank = 0) {
+  const k = (a.woman ? 0.712 : 1) * (1 + 0.03 * rank),
+    [x, y] = a.joints.arm;
+  return { k, x, y, w: x + 0.47 * k };
 }
-// The menu's mantle: pale fur that lies thick beside the jaw and falls over the arm.
-const mound = [
-  [-0.15, 0.075, -0.13, 0.02, 0.1],
-  [-0.115, 0.135, -0.105, 0.012, 0.142],
-  [-0.045, 0.176, -0.045, 0.006, 0.17],
-  [0.045, 0.176, 0.03, 0.014, 0.184],
-  [0.112, 0.138, 0.07, 0.022, 0.182],
-  [0.156, 0.078, 0.092, 0.014, 0.17],
-];
-const pale = (v) => 0.98 + 0.08 * v;
-function mantle(s, shape = mound, reach = 0.84, rows = [[0.36, 24, 0.8], [0.54, 26, 0.9], [0.74, 28]]) {
-  const at = vault(shape, s, 0.62),
-    paint = furred([0, reach]),
-    // As seen from outside, the front of it lies to the left.
-    flat = (v, u) => at(v, 1 - u);
-  const hull = weave(6, 9, (v, u) => ({ p: flat(v, u), t: paint(v, u), s: pale(v) }));
-  const long = 0.066 * s,
-    sprung = { long, tone: pale };
-  // Both ends hang down before and behind the arm.
-  const ends = [0, 1].map((back) =>
-    tips(
-      (v, u) => flat(back ? 1 - u : u, back ? 0.8 + 0.2 * v : 0.2 - 0.2 * v),
-      (v, u) => paint(back ? 1 - u : u, back ? 0.8 + 0.22 * v : 0.2 - 0.22 * v),
-      [[0.5, 12, 0.9, [0.1, 1]], [0.94, 16, 1.1]],
-      { ...sprung, hang: () => 0.25 },
-    ),
-  );
+// The menu's mantle: one great hide that lies around the neck, over both shoulders and down the back, open
+// before the beard. Each table runs from the neck down: [how far, reach, height above the shoulder]. The
+// reach to the side is a share of its width.
+const hides = {
+  // Low beside the neck, for the beard lies there when somebody looks along a raised arm.
+  side: [
+    [0, 0.13, 0.15], [0.2, 0.41, 0.155], [0.4, 0.65, 0.168],
+    [0.6, 0.84, 0.14], [0.8, 0.95, 0.08], [1, 0.99, 0.02],
+  ],
+  front: [
+    [0, 0.09, 0.03], [0.2, 0.17, 0.045], [0.4, 0.235, 0.035],
+    [0.6, 0.275, 0.01], [0.8, 0.295, -0.04], [1, 0.3, -0.08],
+  ],
+  back: [
+    [0, 0.09, 0.15], [0.2, 0.19, 0.17], [0.4, 0.25, 0.13],
+    [0.6, 0.31, 0.04], [0.8, 0.36, -0.08], [1, 0.38, -0.22],
+  ],
+  // How far it stands out before and behind the arm.
+  arm: [[0, 0.09], [0.2, 0.22], [0.4, 0.32], [0.6, 0.37], [0.8, 0.39], [1, 0.4]],
+};
+function draped(a, { w, k, y: high }, reach = 1) {
+  const [side, front, back, arm] = Object.values(hides).map((rows) => curve(rows, 4));
+  const spot = (v, turn) => {
+    const [s, c] = [sin(turn), cos(turn)],
+      far = v * reach,
+      [[x, ySide], [z, y], [deep]] = [side, c > 0 ? front : back, arm].map((rows) => look(rows, far)),
+      over = ease(0.1, 0.75, abs(s)),
+      behind = max(0, -c) * abs(s);
+    const p = [
+      w * x * bowed(s, lerp(1, 0.68, min(1, 1.6 * far))),
+      high + k * (lerp(y, ySide, over) - 0.13 * far * far * behind),
+      0.01 + k * lerp(z, deep, ease(0.15, 0.6, abs(s))) * bowed(c, lerp(1, 0.42, min(1, 1.6 * far))),
+    ];
+    // It lies on the body and never sinks into it.
+    for (let i = 0; i < 3; i++) {
+      const air = 0.035 * k + 0.01 - min(a.torso.depth(...p), a.arm.depth(...p));
+      if (air > 0 && far > 0.15) [p[0], p[2]] = [p[0] * (1 + air), p[2] + air * sign(c)];
+    }
+    return p;
+  };
+  // The gap before the beard, as an angle.
+  const open = (v) => {
+    const far = v * reach,
+      [x] = look(side, far);
+    return asin(min(0.9, ((k * lerp(0.13, 0.28, far)) / (w * x)) ** (1 / lerp(1, 0.68, min(1, 1.6 * far)))));
+  };
+  const ring = paced((_, u) => spot(0.7, lerp(open(0.7), 2 * PI - open(0.7), u)), 0, 72);
+  return (v, u) => {
+    const q = min(1, max(0, v)),
+      gap = open(q),
+      p = spot(q, lerp(gap, 2 * PI - gap, ring(u)));
+    // Beyond its edge a hide just hangs.
+    return v > q ? add(p, [0, -0.6 * (v - q), 0]) : p;
+  };
+}
+// The share of the way at which `at(v, u)` has covered the share u of its length, so that paint keeps its
+// proportions around a corner.
+function paced(at, v, n = 40) {
+  const spots = around(n).map((u) => at(v, u)),
+    run = [0];
+  for (let i = 1; i <= n; i++) run.push(run[i - 1] + hypot(...add(spots[i], spots[i - 1], -1)));
+  return (u) => {
+    const to = u * run[n];
+    let i = 0;
+    while (i < n - 1 && run[i + 1] < to) i++;
+    return (i + (to - run[i]) / (run[i + 1] - run[i])) / n;
+  };
+}
+// A surface as those who mount things on it expect: with a lift off it.
+const tubeward = (at) => (v, u, lift = 0) => {
+  const n = normalOf([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => at(v + 0.02 * s, u + 0.02 * t)));
+  return add(at(v, u), n, lift);
+};
+const furry = (v) => 0.8 + 0.2 * ease(0, 0.4, v);
+// `rows` as for shag.
+function mantle(at, size, far, rows) {
+  const hue = furred(8, [0, 1]),
+    long = 0.15 * size.k,
+    grown = { long, hue, reach: 0.3 / far, tone: furry, hang: (v) => 0.5 * v };
   return [
-    hull,
-    tips(flat, paint, rows, { ...sprung, rise: 0.28, hang: (v) => 0.6 * v }),
-    tips(flat, paint, [[0.88, 26, 1.1], [0.97, 30, 1.25]], { ...sprung, hang: () => 0.35 }),
-    ...ends,
+    weave(6, 24, (v, u) => ({ p: at(v, u), t: hue(v, u), s: 0.6 * furry(v) })),
+    shag(at, rows, grown),
+    // Both edges beside the beard.
+    ...[0, 1].map((k) =>
+      shag(
+        (v, u) => (k ? at(1 - u, 0.95 + 0.05 * v) : at(u, 0.05 - 0.05 * v)),
+        [[0.3, 6, 0.6, [0.2, 1]], [0.9, 8, 0.6, [0.12, 1]]],
+        { ...grown, hue: furred(1, [0.2, 0.7]), hang: () => 0.9 },
+      ),
+    ),
   ];
 }
-// The same fur behind the neck, from one shoulder to the other, over the edge of the cloak.
-function ruff(a) {
-  const k = a.joints.arm[0] / 0.375,
-    [, y0, z0] = a.joints.neck,
-    rows = [[0.115, 0.09], [0.16, 0.165], [0.225, 0.17], [0.285, 0.1], [0.315, -0.01]];
+// Beneath the beard both halves of the mantle meet on the chest.
+function bibbed({ trunkAt, woman }, k) {
   const at = (v, u) => {
-    const turn = (u - 0.5) * 1.36 * PI,
-      side = sin(turn) ** 2,
-      [r, y] = look(rows.map((row, i) => [i / (rows.length - 1), ...row]), v);
-    return [
-      -k * r * (1 + 0.12 * side) * sin(turn),
-      y0 + (0.4 + 0.6 * k) * (y + 0.03 * side),
-      z0 - 0.02 - (0.3 + 0.7 * k) * r * cos(turn),
-    ];
-  };
-  const paint = furred([0.3, 0.84]);
+      const low = (woman ? 0.2 : 0.3) - 0.06 * abs(2 * u - 1),
+        lift = 0.03 + 0.03 * k * sin(PI * min(1, v));
+      return trunkAt(lerp(0.04, low, v), 0.5 + 0.15 * (1 - 2 * u), lift);
+    },
+    hue = furred(1, [0.12, 0.72]);
   return [
-    weave(5, 12, (v, u) => ({ p: at(v, u), t: paint(v, u), s: 0.92 * pale(v) })),
-    tips(at, paint, [[0.45, 26, 0.7], [0.7, 30, 0.9], [0.96, 34, 1.1]], {
-      long: 0.09 * (0.4 + 0.6 * k), tone: pale, rise: 0.26, hang: (v) => 0.6 * v,
+    weave(3, 8, (v, u) => ({ p: at(v, u), t: hue(v, u), s: 0.62 })),
+    shag(at, [[0.2, 8], [0.55, 10], [0.95, 12, 1.1]], {
+      long: (woman ? 0.08 : 0.11) * k, hue, reach: 0.5, hang: () => 0.5, tone: () => 1.12,
     }),
   ];
 }
-const plateOver = (rows, s, name, options) => {
-  const at = vault(rows, s);
-  return cast((v, u) => at(v, 1 - u), {
-    rows: [0, 0.5, 1],
-    // One column stands in the middle, where the paint folds.
-    cols: [0, 0.12, 0.26, 0.39, 0.5, 0.61, 0.74, 0.88, 1],
-    lip: 0.012 * s,
-    thick: 0.03 * s,
-    region: cell(name),
-    fold: half,
-    shut: ['top'],
-    ...options,
-  });
-};
-// The plate that looks out from under the fur.
-const brim = [
-  [0.11, 0.1, -0.02, 0.045, 0.155],
-  [0.18, 0.045, -0.015, -0.01, 0.184],
-  [0.225, -0.045, 0.005, -0.085, 0.188],
-];
-function mountain(kit, k, s) {
-  const tier = plateOver(
-    brim,
-    s,
-    'rune-pauldron',
-    { band: [0, 0.045, 0.24, 0.045] },
-  );
-  const lame = plateOver(
-    [
-      [0.17, -0.02, 0.025, -0.06, 0.166],
-      [0.21, -0.1, 0.05, -0.14, 0.172],
-    ],
-    s,
-    'rune-lame',
-    { rows: [0, 1], band: [0, 0.07, 0.36, 0.07] },
-  );
-  return [
-    [tier, 'cast'],
-    [lame, 'cast'],
-    ...mantle(s).map((g) => [g, 'pelt']),
-    ...regalia(kit, s, mound, brim, 0.62),
+// A plate with a wall all around it and a lining, so that it looks finished from below. `core` lists the
+// options of a cast plate.
+function shod(at, { thick = 0.03, lining = 'rune-lining', ...core }) {
+  const { band = [0, 0, 0, 0], lip = 0, region, fold = (u) => u, turned } = core,
+    across = (u) => (turned ? 1 - fold(u) : fold(u)),
+    face = cast(at, { ...core, thick: 0 }),
+    step = 0.01;
+  const inner = (s, u, deep) => {
+    const [s0, s1, u0, u1] = [max(0, s - step), min(1, s + step), max(0, u - step), min(1, u + step)],
+      n = normalOf([at(s0, u0), at(s1, u0), at(s1, u1), at(s0, u1)]);
+    return add(at(s, u), n, deep);
+  };
+  // Up the front edge, along the rim and up the back.
+  const ring = [
+    ...[0, 0.35, 0.7].map((s) => [s, 0]),
+    ...around(12).map((u) => [1, u]),
+    ...[0.7, 0.35, 0].map((s) => [s, 1]),
   ];
+  const wall = weave(1, ring.length - 1, (v, _, r, c) => {
+    const [s, u] = ring[c],
+      beside = s < 1 ? (u ? 1 - band[1] * 0.4 : band[3] * 0.4) : u;
+    return {
+      p: inner(s, u, v ? -thick : lip),
+      t: within(region, across(beside), min(s, 1 - band[2] * 0.45)),
+      s: v ? 0.55 : 0.78,
+    };
+  }, { hard: false });
+  const under = weave(2, 8, (v, u) => ({
+    p: inner(v, 1 - u, -thick),
+    t: within(cell(lining), u, v),
+    s: 0.5 + 0.4 * v,
+  }));
+  return { face: [face, wall], under };
 }
-
-// Hunters wear the same fur over tooled leather.
-const trapper = (kit, k, s) => [
-  [
-    plateOver(
-      brim,
-      s,
-      'rune-flap',
-      { band: [0, 0.065, 0.24, 0.065] },
-    ),
-    'cast',
-  ],
-  ...mantle(s).map((g) => [g, 'pelt']),
-  ...regalia(kit, s, mound, brim, 0.62),
-];
-// Mages and clerics carry two broad guards, one above the other, over a collar of fur.
-const canopy = (name, role) => (kit, k, s) => {
-  const region = 'rune-guard-' + name;
-  const upper = [
-    [-0.05, 0.19, -0.06, 0.09, 0.13],
-    [0.07, 0.2, 0.01, 0.06, 0.175],
-    [0.2, 0.13, 0.05, 0, 0.18],
-  ];
-  const lower = [
-    [0.05, 0.165, 0, 0.045, 0.168],
-    [0.19, 0.04, 0.02, -0.03, 0.182],
-    [0.24, -0.06, 0.045, -0.09, 0.17],
-  ];
-  const collar = [
-    [-0.15, 0.075, -0.13, 0.05, 0.1],
-    [-0.115, 0.165, -0.105, 0.06, 0.142],
-    [-0.055, 0.2, -0.05, 0.065, 0.16],
-    [0.01, 0.198, -0.01, 0.06, 0.168],
-  ];
-  return [
-    [plateOver(lower, s, region, { band: [0, 0.08, 0.13, 0.08] }), role],
-    [plateOver(upper, s, region, { band: [0, 0.08, 0.13, 0.08] }), role],
-    ...mantle(s, collar, 0.6, [[0.3, 18, 0.8], [0.64, 24]]).map((g) => [g, 'pelt']),
-    ...regalia(kit, s, upper, upper, 0.9),
-  ];
+// The inside of a tube seen at one of its ends: its thickness and then its lining. `at(s, u)` places the
+// tube, and `end` is 0 or 1.
+function mouth(at, end, { thick = 0.03, deep = 0.3, cols = 12, region = cell('rune-lining') }) {
+  const step = 0.01;
+  const inner = (s, u, by) => {
+    const near = ([v, h]) => at(abs(end - step * (end ? 1 - v : v)), u + step * h);
+    return add(at(s, u), normalOf([[0, -1], [1, -1], [1, 1], [0, 1]].map(near)), by);
+  };
+  const rows = [[0, 0, 0.95], [0, -thick, 0.7], [deep, -thick, 0.42]];
+  return weave(2, cols, (_, u, r) => {
+    const [far, by, light] = rows[end ? r : 2 - r];
+    return { p: inner(abs(end - far), u, by), t: within(region, u, far * 0.6), s: light };
+  });
+}
+// A plate around the upper arm. Rows run down it: [how far, height, reach outward, reach forward], and `span`
+// is half the way around. The rim rises over the arm, and both of its corners are cut. The one behind stays
+// under the fur.
+function armlet({ x, y, k }, rows, span, rise = 0.03) {
+  const at = (s, u) => {
+    const turn = span * (2 * u - 1) * (u > 0.5 ? 0.82 : 1),
+      [h, out, front] = look(rows, s),
+      from = abs(2 * u - 1),
+      ahead = front - (u > 0.5 ? 0.05 * ease(0.2, 0.8, from) : 0);
+    return [
+      x + k * (0.095 + out * bowed(cos(turn), 0.8)),
+      y + k * (h + s * s * (rise * (1 - ease(0, 0.7, from)) + 1.6 * rise * ease(0.84, 1, from))),
+      -k * ahead * bowed(sin(turn), 0.8),
+    ];
+  };
+  const pace = paced(at, 1);
+  return (s, u) => at(s, pace(u));
+}
+const plates = {
+  tier: [[0, 0.1, 0.28, 0.26], [0.45, -0.02, 0.375, 0.325], [1, -0.185, 0.405, 0.345]],
+  tall: [[0, 0.12, 0.2, 0.18], [0.4, 0.05, 0.35, 0.31], [0.75, -0.07, 0.4, 0.34], [1, -0.185, 0.415, 0.35]],
+  lame: [[0, -0.1, 0.33, 0.285], [1, -0.27, 0.355, 0.3]],
 };
-const guards = { 0: mountain, 1: trapper, 2: canopy('star', 'silk'), 3: canopy('sun', 'cast') };
-// Nobody is broader than a dwarf, so his guards stand wide of the neck and high.
-const towering = (kit, k, s) =>
-  guards[kit.job](kit, k, 1.22 * s).map(([g, role]) => [g.translate(0.045 * s, 0.006 * s, 0), role]);
+const guarded = {
+  cols: [0, 0.12, 0.26, 0.39, 0.5, 0.61, 0.74, 0.88, 1],
+  fold: half,
+  shut: ['top'],
+};
+// Rows of locks, for a mantle that covers the plates and for one that shows an emblem on them.
+const layers = {
+  long: [[0.08, 22, 0.75], [0.22, 30, 0.85], [0.37, 38, 0.95], [0.53, 44], [0.7, 50], [0.93, 58, 1.05]],
+  short: [[0.1, 24, 0.75], [0.3, 34, 0.9], [0.5, 42], [0.72, 48], [0.95, 52, 1.1]],
+};
+// What each calling wears: [cells of the upper and the lower plate, its shape, how far down the fur reaches,
+// its locks].
+const shoulders = [
+  ['rune-pauldron', 'rune-lame', 'tier', 0.84, layers.long],
+  ['rune-flap', 'rune-lame', 'tier', 0.92, layers.long],
+  ['rune-guard-star', 'rune-lame', 'tall', 0.66, layers.short],
+  ['rune-guard-sun', 'rune-lame', 'tall', 0.66, layers.short],
+];
+// Finer guards bear a stone on the outside, and later a row of peaks that stand out of the fur, taller with
+// every grade.
+function regalia(plate, hide, k, rank, job) {
+  const height = job > 1 ? 0.46 : 0.8,
+    [setting, stone] = rank
+      ? treasure((0.05 + 0.007 * rank) * k).map((g) => mount(g, tubeward(plate), height, 0.5, 0.012 * k))
+      : [];
+  // Where the hide reaches furthest to the side.
+  const mid = around(60).reduce((best, u) => (hide(1, u / 2)[0] > hide(1, best)[0] ? u / 2 : best), 0),
+    count = rank < 2 ? 0 : rank + 1;
+  const horns = Array.from({ length: count }, (_, i) => {
+    const aside = (i + 0.5) / count - 0.5,
+      root = hide(job > 1 ? 0.72 : 0.5, mid - 0.17 * aside),
+      tall = (0.1 + 0.03 * rank) * k * (1 - 0.7 * abs(aside)),
+      up = unit([0.5, 1, 0.9 * aside]);
+    // Square peaks, cut like the mountains they come from.
+    const wide = (t) => look([[0, 0.04, 0.026], [0.62, 0.032, 0.02], [1, 0.002, 0.001]], t).map((r) => r * k);
+    return cord(
+      [-0.03 * k, tall * 0.62, tall].map((rise) => add(root, up, rise)),
+      wide,
+      { sides: 4, region: cell('rune-ring') },
+    );
+  });
+  return { setting, stone, horns };
+}
+function shoulderguards(fit) {
+  const { p, kit, a, job, weights, grade, piece, put, pair, rich } = fit;
+  if (!kit.hero) return outfit.shoulderguards(fit);
+  const rank = min(4, grade[5] ?? 0),
+    size = breadth(a, rank),
+    [upper, lower, shape, reach, locks] = shoulders[job];
+  const { tier, lame, fur, bib, finery } = piece(['rune-shoulders', job, rank].join(), () => {
+    const over = armlet(size, plates[shape], 1.92),
+      hide = draped(a, size, reach);
+    return {
+      finery: regalia(over, hide, size.k, rank, job),
+      tier: shod(over, {
+        ...guarded,
+        rows: [0, 0.4, 0.7, 1],
+        lip: 0.014 * size.k,
+        thick: 0.035 * size.k,
+        band: [0, 0.055, 0.2, 0.055],
+        region: cell(upper),
+      }),
+      lame: shod(armlet(size, plates.lame, 1.5, 0.02), {
+        ...guarded,
+        rows: [0, 1],
+        lip: 0.01 * size.k,
+        thick: 0.03 * size.k,
+        band: [0, 0.08, 0.36, 0.08],
+        region: cell(lower),
+      }),
+      fur: mantle(hide, size, reach, locks),
+      bib: bibbed(fit, size.k),
+    };
+  });
+  // More than a third of the arm's own turn would lift them before the face.
+  const [shrug, swing, still] = [0.68, 0.26, 0.06],
+    borne = [0, 1].map((k) => [bones.clavicle[k], shrug, bones.arm[k], swing, bones.chest, still]);
+  p.accent(inlaid(rich(5)));
+  const cloth = job === 2 ? kit.cloth : stuff.gold;
+  pair([...lame.face, ...tier.face], cloth, gilt, borne);
+  pair([lame.under, tier.under], stuff.gold, gilt, borne);
+  if (rank) {
+    pair(finery.setting, stuff.gold, gilt, borne);
+    pair(finery.stone, kit.stone, paint('gem'), borne);
+    if (finery.horns.length) pair(finery.horns, stuff.gold, rich(5), borne);
+  }
+  // The fur bends with the back and rides on the collarbones. In front it gives way a little further out, or
+  // a raised arm would push it over the beard.
+  p.pin((x, y, z) => {
+    const near = z > 0 ? 0.32 : 0.2,
+      share = ease(near * size.w, 0.72 * size.w, abs(x)),
+      k = x < 0 ? 0 : 1,
+      own = weights.trunk(x, y, z),
+      list = Array.from({ length: own.length / 2 }, (_, i) => [own[2 * i], own[2 * i + 1] * (1 - share)]);
+    return bind([...list, [bones.clavicle[k], (1 - swing) * share], [bones.arm[k], swing * share]]);
+  });
+  for (const part of fur) put(part, pelts(job), gilt);
+  p.pin(weights.trunk);
+  for (const part of bib) put(part, pelts(job), gilt);
+  // The arms come next.
+  p.accent(inlaid(rich(4)));
+}
 
 // ——— Headgear and treasure ———
 // A gem in its setting, in the space of whatever it is mounted on: [gold, gem].
@@ -1488,7 +1719,7 @@ function studs({ p, kit, piece, pair, rich }, name, slot, pin, list) {
   pair(settings, stuff.gold, gilt, pin);
   pair(gems, kit.stone, paint('gem'), pin);
 }
-// In the space of the head. Hair stays on beneath all of it, and so does the circlet. `gold` is the same on
+// In the space of the head. `gold` is the same on
 // gear of any quality, and `peaks` take its colour.
 const hats = {
   // A helm of engraved plates with a comb of gold, and horns of gold on the later ones.
@@ -1552,11 +1783,11 @@ const hats = {
     };
   },
   // The head of a beast, drawn up over the hunter's own.
-  hood(rank) {
+  hood(rank, job, woman) {
     const rows = [
-      [0.222, 0.01, 0.2],
-      [0.206, 0.1, 0.3],
-      [0.142, 0.152, 0.6],
+      [0.222, 0.01, 0.02],
+      [0.206, 0.1, 0.05],
+      [0.142, 0.152, 0.22],
       [0.03, 0.162, 0.86],
       [-0.08, 0.158, 0.94],
       [-0.17, 0.174, 0.98],
@@ -1573,13 +1804,11 @@ const hats = {
       side ? 0.9 + 0.1 * v : 0.1 - 0.1 * v,
     ]];
     const rim = (side) =>
-      tips(
-        (v, u) => cowl(...brink(side)(v, u)),
-        (v, u) => within(hide, ...brink(side)(v, u).reverse()),
-        [[0.3, 14, 0.8], [0.95, 18]],
-        { long: 0.05, rise: 0.4 },
-      );
+      shag((v, u) => cowl(...brink(side)(v, u)), [[0.3, 14, 0.8], [0.95, 18]], {
+        long: 0.075, rise: 0.4, hue: furred(2, [0.3, 0.9]),
+      });
     return {
+      cast: band(woman),
       pelt: [
         weave(
           8,
@@ -1592,16 +1821,17 @@ const hats = {
         ...both(
           cord(
             [
-              [0.075, 0.16, -0.01],
-              [0.1, 0.2, -0.02],
-              [0.112, 0.255, -0.026],
+              [0.078, 0.15, -0.02],
+              [0.096, 0.182, -0.02],
+              [0.11, 0.214, -0.02],
+              [0.116, 0.232, -0.02],
             ],
-            (t) => [0.034 * (1 - 0.95 * t), 0.016],
-            { sides: 5, up: [0.3, 0, 1], region: hide },
+            (t) => look([[0, 0.036, 0.022], [0.4, 0.043, 0.022], [0.8, 0.032, 0.016], [1, 0.008, 0.006]], t),
+            { sides: 6, up: [0.3, 0, 1], region: hide },
           ),
         ),
       ],
-      brow: [0.146, 0.128, rank > 1 ? 0.044 : 0.03],
+      brow: [0.176, 0.122, rank > 1 ? 0.04 : 0.028],
     };
   },
   // Points of gold rise from the circlet.
@@ -1621,15 +1851,33 @@ const hats = {
     return { peaks: rays, brow: [0.112, 0.128, 0.04] };
   },
 };
+// Beards and plaits are long, so they follow a turning head a little less with every inch, down to the chest.
+const hung = (a, weigh) => {
+  const [, chin, axis] = a.joints.head,
+    // Hers come to rest above the bust.
+    rest = chin - (a.woman ? 0.27 : 0.42);
+  return (x, y, z) => {
+    const loose = ease(0.1, 0.15, hypot(x, z - axis)) * (1 - ease(chin - 0.06, chin, y)),
+      own = weigh(x, y, z),
+      nod = ease(rest, chin + 0.02, y),
+      share = new Map([[bones.head, loose * nod], [bones.chest, loose * (1 - nod)]]);
+    for (let i = 0; i < own.length; i += 2)
+      share.set(own[i], (share.get(own[i]) ?? 0) + own[i + 1] * (1 - loose));
+    return bind([...share]);
+  };
+};
 function head(fit) {
   const { p, kit, a, job, grade, piece, rich } = fit;
-  if (!kit.hero || !kit.hat) return outfit.head(fit);
-  outfit.head({ ...fit, kit: { ...kit, hat: '' } });
+  const worn = { ...fit, weights: { ...fit.weights, head: hung(a, fit.weights.head) } };
+  if (!kit.hero || !kit.hat) return outfit.head(worn);
+  // Whatever hair a helm or a hood would hide is left out, and a crown stands on the circlet.
+  const bare = kit.hat === 'crown' ? '' : kit.hat;
+  outfit.head({ ...worn, kit: { ...kit, hat: bare, house: { ...kit.house, headgear: { [bare]() {} } } } });
   const rank = min(3, grade[3] ?? 0),
     { at, size } = seat(a);
   const name = ['rune-hat', kit.hat, rank, job].join();
   const { cast = [], gold = [], peaks = [], pelt = [], jewel } = piece(name, () => {
-    const { brow, ...parts } = hats[kit.hat](rank, job),
+    const { brow, ...parts } = hats[kit.hat](rank, job, a.woman),
       [y, z, w] = brow;
     return { ...parts, jewel: treasure(w).map((g) => g.translate(0, y, z)) };
   });
@@ -1640,125 +1888,10 @@ function head(fit) {
   place(pelt, pelts(job), gilt);
   place([jewel[1]], kit.stone, paint('gem'));
 }
-// Later shoulder guards bear a gem before the arm and a row of golden horns above, taller with every grade.
-function regalia(kit, s, ridge, plate, v) {
-  const rank = kit.grade[5] ?? 0;
-  if (!rank) return [];
-  const [top, face] = [ridge, plate].map((rows) => vault(rows, s));
-  const over = (v, u, lift) => {
-    const step = 0.02,
-      [down, along] = [
-        add(face(v + step, 1 - u), face(v - step, 1 - u), -1),
-        add(face(v, 0.52), face(v, 0.48), -1),
-      ];
-    return add(face(v, 1 - u), unit(cross(along, down)), lift);
-  };
-  const [setting, stone] = treasure((0.042 + 0.006 * rank) * s).map((g) => mount(g, over, v, 0.5, 0.004 * s));
-  const horns = Array.from({ length: rank < 2 ? 0 : rank + 1 }, (_, i) => {
-    const k = (i + 0.5) / (rank + 1) - 0.5,
-      root = top(0.44, 0.5 - 0.66 * k),
-      tall = (0.075 + 0.025 * rank) * s * (1 - 0.6 * abs(k)),
-      up = unit([0.35, 1, -1.4 * k]);
-    // Square peaks, cut like the mountains they come from.
-    const size = (t) => look([[0, 0.046, 0.03], [0.6, 0.036, 0.023], [1, 0.002, 0.001]], t).map((r) => r * s);
-    return cord(
-      [-0.04 * s, tall * 0.55, tall].map((rise) => add(root, up, rise)),
-      size,
-      { sides: 4, region: cell('rune-ring') },
-    );
-  });
-  return [[setting, 'cast'], [stone, 'amber'], ...horns.map((g) => [g, 'peak'])];
-}
-// Dwarven plate: square tiers with heavy borders, stub spikes at the corner and a mantle of fur over all.
-function guard(kit, k, s) {
-  const rank = kit.grade[5],
-    light = kit.style === 'leather';
-  const tier = slate(
-    saddle(
-      scaled(
-        [
-          [-0.02, 0.2, -0.06, -0.06, 0.19],
-          [0.12, 0.19, 0.07, -0.09, 0.225],
-          [0.255, 0.13, 0.15, -0.1, 0.215],
-          [0.3, 0.035, 0.18, -0.15, 0.19],
-        ],
-        s,
-      ),
-      { arch: 0.55, outer: (u) => 0.86 + 0.14 * (abs(2 * u - 1) > 0.5 ? 1 : 0) },
-    ),
-    {
-      rows: [0, 0.6, 1],
-      cols: arched,
-      wide: 0.055 * s,
-      high: 0.026,
-      region: cell(light ? 'hide' : 'slate'),
-      tucked: true,
-    },
-  );
-  const low = slate(
-    saddle(
-      scaled(
-        [
-          [0.17, 0.05, 0.08, -0.12, 0.17],
-          [0.275, -0.04, 0.17, -0.17, 0.18],
-          [0.285, -0.13, 0.18, -0.22, 0.16],
-        ],
-        s,
-      ),
-      { arch: 0.55 },
-    ),
-    {
-      rows: [0, 1],
-      cols: arched,
-      wide: 0.044 * s,
-      high: 0.022,
-      region: cell(light ? 'hide' : 'slate'),
-      tucked: true,
-    },
-  );
-  // Squared spikes with four faces.
-  const spikes = [
-    [0.23, 0.115, 0.055, 0.17, 0.05],
-    [0.27, 0.035, 0.0, 0.17, -0.012],
-    [0.2, 0.04, 0.14, 0.09, 0.0],
-  ].map(([x, y, z, out, up]) =>
-    cord(
-      scaled(
-        [
-          [x - out * 0.2, y - up * 0.2, z],
-          [x + out * 0.15, y + up * 0.15, z],
-          [x + out * 0.9, y + up * 1.1, z],
-        ],
-        s,
-      ),
-      (t) => [[0.058, 0.058], [0.058, 0.058], [0.001, 0.001]][Math.round(t * 2)].map((n) => n * s),
-      { sides: 4, up: [0, 0.2, 1], caps: false },
-    ),
-  );
-  const mantle = pelt(
-    [
-      [-0.15, 0.1, -0.15, -0.05, 0.16],
-      [-0.12, 0.165, -0.115, -0.06, 0.205],
-      [-0.02, 0.215, -0.04, -0.085, 0.24],
-      [0.07, 0.205, 0.035, -0.1, 0.245],
-    ],
-    s,
-    { locks: 9, tiers: [0.45, 1], long: 0.105, arch: 0.6 },
-  );
-  return [
-    ...lames(low),
-    ...lames(tier),
-    ...spikes.slice(0, light ? 0 : 3).map((g) => [g, 'gild']),
-    ...mantle.map((g) => [g, 'fur']),
-    ...(rank > 1 ? stone([0.2 * s, 0.045 * s, 0.21 * s], 0.04 * s) : []),
-  ];
-}
-
-
 // ——— Hair ———
 // In the space of the head: eyes at height 0, the face toward +z. One link after another, each a pair of
 // plaits folded over the last, down to a ring and a brush of loose ends.
-const braid = (path, [w, d], links, [ringAt, ring], tail) => {
+const braid = (path, [w, d], links, [ringAt, ring], tail, up = [0, 0, 1]) => {
   const line = curve(path, 8),
     n = line.length - 1,
     spot = (t) => {
@@ -1771,7 +1904,7 @@ const braid = (path, [w, d], links, [ringAt, ring], tail) => {
     strand([0, 0.28, 0.62, 1].map((k) => spot(step * (i + k * 1.12))), (t) => {
       const [k] = look(swell, t);
       return [w * k * (1 - 0.12 * (i / links)), d * k];
-    }, cell('rune-link'), { sides: 7, tone: (t) => 1.08 - 0.3 * t }),
+    }, cell('rune-link'), { sides: 7, up, tone: (t) => 1.08 - 0.3 * t }),
   );
   const [from, to] = [ringAt - ring / 2, ringAt + ring / 2],
     end = spot(to),
@@ -1779,12 +1912,12 @@ const braid = (path, [w, d], links, [ringAt, ring], tail) => {
   const band = strand([from, from + ring * 0.12, to - ring * 0.12, to].map(spot), (t) => {
     const k = t === 0 || t === 1 ? 0.94 : 0.88;
     return [w * k, d * k * 1.06];
-  }, cell('rune-ring'), { sides: 8 });
+  }, cell('rune-ring'), { sides: 8, up });
   const brush = strand(
     [0, 0.3, 0.7, 1].map((k) => add(end, drop, tail * k - 0.01)),
     (t) => [w, d].map((r) => r * look([[0, 0.72], [0.36, 1.02], [0.7, 0.62], [1, 0.04]], t)[0]),
     cell('rune-tassel'),
-    { sides: 7 },
+    { sides: 7, up },
   );
   return [...knots, band, brush];
 };
@@ -1825,20 +1958,65 @@ function chin() {
   );
   return [bulbs, ringed, brush];
 }
-// The circlet of the menu: a broad band over the brow that rises to a lozenge with an amber in it.
-const headband = ([rx, rz], rise) => {
+// Hair combed back over the skull to a tie behind the crown: one tress beside the next, each a lit ridge
+// between two furrows. `axis` points from the middle of the head to the tie, and `ends(turn)` tells how far
+// from it hair reaches, from the brow at 0 to the nape at half a turn.
+const mid = [0, 0.045, -0.03];
+function swept(volumes, axis, tresses, ends) {
+  const hair = new Flesh(volumes),
+    region = cell('rune-hair'),
+    side = [1, 0, 0],
+    over = cross(axis, side),
+    rows = [0, 0.1, 0.26, 0.45, 0.64, 0.83, 1];
+  return weave(rows.length - 1, tresses * 2, (_, u, r, c) => {
+    const turn = 2 * PI * (u - 0.5),
+      tilt = rows[r] * ends(abs(turn)),
+      ridge = c % 2,
+      back = add(axis.map((n) => n * cos(tilt)), over, -sin(tilt) * cos(turn)),
+      way = add(back, side, sin(tilt) * sin(turn)),
+      lift = (ridge ? 0.006 : -0.004) * min(1, 3 * rows[r]);
+    const p = add(mid, way, hair.leave(mid, way, lift));
+    return {
+      p,
+      n: hair.facing(...p, 0.012),
+      t: within(region, 1 - abs(1 - ((u * 6) % 2)), 0.05 + 0.9 * rows[r]),
+      s: ridge ? 1.06 : 0.62,
+    };
+  });
+}
+// Hair that falls to the neck from under the band, from one ear around to the other, in tresses with a furrow
+// between each two. `fall` lists [radius, height].
+function nape(from, fall, tresses) {
+  const region = cell('rune-hair'),
+    last = fall.length - 1;
+  return weave(last, tresses * 2, (v, u, r, c) => {
+    const turn = lerp(from, 2 * PI - from, u),
+      ridge = c % 2,
+      out = fall[r][0] + (ridge ? 0.007 : -0.007);
+    return {
+      p: [out * sin(turn), fall[r][1] - (ridge && r === last ? 0.035 : 0), out * cos(turn) - 0.03],
+      t: within(region, 1 - abs(1 - ((u * 4) % 2)), lerp(0.12, 1, v)),
+      s: (ridge ? 1.04 : 0.58) * lerp(0.8, 1, min(1, 3 * v)),
+    };
+  });
+}
+// The circlet of the menu: a broad band over the brow that rises to a lozenge with an amber in it. Behind it
+// lies on the hair, a little lower.
+const headband = ([rx, rz], rise, volumes) => {
+  const hair = new Flesh(volumes);
   const at = (s, u, lift = 0) => {
     const turn = (0.5 - u) * 2 * PI,
-      front = max(0, cos(turn)) ** 3;
-    return [
-      -(rx + lift) * sin(turn),
-      rise + 0.03 * front - 0.05 * s * (1 + 0.12 * front),
-      -0.014 + (rz + lift + 0.006 * s) * cos(turn),
-    ];
+      front = max(0, cos(turn)) ** 3,
+      back = ease(0.2, 1, -cos(turn)),
+      y = rise + 0.03 * front - 0.036 * back - 0.05 * s * (1 + 0.12 * front),
+      way = [-sin(turn), 0, cos(turn)],
+      brow = 1 / hypot(sin(turn) / rx, cos(turn) / rz);
+    return add([0, y, -0.014], way, max(brow + 0.006 * s, hair.leave([0, y, -0.014], way, 0.008)) + lift);
   };
   return [
     cast(at, {
-      rows: [0, 1], cols: around(18), thick: 0.016, region: cell('rune-circlet'), shut: ['left', 'right'],
+      rows: [0, 1], cols: around(20), thick: 0.016, region: cell('rune-circlet'), shut: ['left', 'right'],
+      fold: (u) => (u < 0.25 ? 0.25 + u : u > 0.75 ? u - 0.25 : u),
     }),
     // The setting, and a cut stone that takes its glow from the hair around it.
     ...[
@@ -1852,69 +2030,101 @@ const headband = ([rx, rz], rise) => {
     ].map((g) => g.rotateX(-0.1).translate(0, rise + 0.008, rz - 0.013)),
   ];
 };
-const comb = 'rune-hair';
-// Dwarf: a mane held by a circlet, a moustache like the horns of a bull, and a beard in plaits bound with
-// gold.
-const his = (a) => {
-  const bulk = [
+// Where the hair is tied behind the crown a ring of gold holds it, and a plait hangs from there to the fur.
+const tail = (points, [w, d]) => [
+  strand(
+    [-0.4, -0.3, 0.3, 0.4].map((k) => mix(points[0], points[1], 0.4 + k)),
+    (t) => [w, d].map((r) => r * (t === 0 || t === 1 ? 0.86 : 0.98)),
+    cell('rune-ring'),
+    { sides: 8, up: [0, 0, -1] },
+  ),
+  ...braid(points, [w, d], 4, [0.88, 0.1], 0.07, [0, 0, -1]),
+];
+// What the hair of a man and of a woman is wrapped around, and the circlet that lies upon it.
+const crowns = [
+  [
     ball('', 0, 0.056, -0.046, 0.108, 0.114, 0.122),
-    ball('', 0.07, -0.05, -0.036, 0.046, 0.1, 0.08, { k: 0.05 }),
-  ];
+    ball('', 0.055, -0.05, -0.066, 0.05, 0.09, 0.07, { k: 0.05 }),
+  ],
+  [
+    ball('', 0, 0.052, -0.027, 0.106, 0.114, 0.121),
+    ball('', 0.05, 0.096, 0.022, 0.05, 0.042, 0.062, { k: 0.03 }),
+    ball('', 0.066, -0.04, -0.044, 0.046, 0.08, 0.066, { k: 0.05 }),
+  ],
+];
+const band = (woman) =>
+  woman ? headband([0.114, 0.118], 0.098, crowns[1]) : headband([0.12, 0.122], 0.1, crowns[0]);
+// A loose tress on the side of the head, from its root to its point.
+const tress = (points, wide, thick) =>
+  strand(
+    curve(points, 2),
+    (t) => [wide, thick].map((r) => r * look([[0, 0.7], [0.3, 1], [0.7, 0.8], [1, 0.12]], t)[0]),
+    cell('rune-hair'),
+    { sides: 6, up: [1, 0, 0.2], tone: (t) => 0.86 + 0.2 * sin(PI * t) },
+  );
+const tied = unit([0, 0.5, -0.86]);
+const hairline = (turn) => lerp(2.2, 1.62, 0.5 - 0.5 * cos(turn));
+// Dwarf: a mane held by a circlet and bound behind, a moustache like the horns of a bull, and a beard in
+// plaits bound with gold.
+const his = () => {
   const plaits = braid(
     [[0.1, -0.06, 0.066], [0.122, -0.13, 0.112], [0.136, -0.21, 0.138], [0.134, -0.31, 0.152]],
     [0.037, 0.034], 3, [0.86, 0.15], 0.115,
   );
-  const curl = [
-    [0.004, -0.056, 0.128],
-    [0.036, -0.062, 0.134],
-    [0.07, -0.086, 0.128],
-    [0.104, -0.112, 0.118],
-    [0.138, -0.108, 0.112],
+  // It parts under the nose, sweeps out over both plaits and curls up at its end. A second tress hangs below.
+  const whisker = (points, wide, thick, sides) =>
+    strand(
+      curve(points, 2),
+      (t) => {
+        const [r] = look([[0, 0.56], [0.25, 1], [0.6, 0.86], [0.85, 0.42], [1, 0.05]], t);
+        return [wide * r, thick * r];
+      },
+      cell('rune-tache'),
+      { sides, up: [0, 0.25, 1] },
+    );
+  const tache = [
+    whisker([
+      [0.003, -0.05, 0.132], [0.03, -0.056, 0.139], [0.062, -0.078, 0.135], [0.096, -0.108, 0.124],
+      [0.13, -0.116, 0.114], [0.155, -0.1, 0.106],
+    ], 0.03, 0.021, 7),
+    whisker(
+      [[0.03, -0.07, 0.132], [0.066, -0.102, 0.13], [0.1, -0.136, 0.124], [0.134, -0.146, 0.118]],
+      0.02, 0.014, 5,
+    ),
   ];
-  const tache = strand(curve(curl, 3), (t) => {
-    const [w, d] = look([[0, 0.016, 0.014], [0.3, 0.027, 0.019], [0.65, 0.022, 0.016], [1, 0.002, 0.002]], t);
-    return [w, d];
-  }, cell('rune-tache'), { sides: 7, up: [0, 0.25, 1] });
   const brow = strand(
     curve([[0.012, 0.016, 0.118], [0.038, 0.026, 0.122], [0.068, 0.024, 0.106], [0.092, 0.004, 0.074]], 2),
     (t) => look([[0, 0.009, 0.007], [0.3, 0.014, 0.01], [0.7, 0.012, 0.009], [1, 0.002, 0.002]], t),
     cell('rune-tache'),
     { sides: 5, up: [0, 0.2, 1] },
   );
-  // Out from the parting and down the neck.
-  const fall = [[0.06, 0.14], [0.126, 0.08], [0.138, -0.02], [0.146, -0.13], [0.17, -0.25]];
-  const strands = { strands: comb, sides: 5, steps: 2 };
+  // From under the band before and behind the ear, down into the plaits.
+  const sides = [
+    tress(
+      [[0.09, 0.085, 0.056], [0.099, 0.03, 0.05], [0.103, -0.03, 0.054], [0.1, -0.085, 0.07]],
+      0.03, 0.013,
+    ),
+    tress(
+      [[0.102, 0.08, -0.05], [0.12, 0.01, -0.06], [0.126, -0.06, -0.03], [0.12, -0.13, 0.03]],
+      0.05, 0.02,
+    ),
+  ];
+  const back = tail(
+    [[0, 0.112, -0.146], [0, 0.092, -0.176], [0, 0.04, -0.186], [0, -0.04, -0.19], [0, -0.11, -0.214]],
+    [0.036, 0.028],
+  );
   return {
-    hair: [
-      ...headband([0.12, 0.122], 0.1),
-      cap(a, bulk, { strands: comb }),
-      ...both(
-        lock(
-          [[0.088, 0.09, 0.056], [0.104, 0.04, 0.06], [0.11, -0.02, 0.06], [0.1, -0.078, 0.068]],
-          0.022,
-          0.014,
-          strands,
-        ),
-      ),
-      ...both(
-        lock(
-          [[0.112, 0.06, -0.02], [0.132, -0.02, -0.02], [0.142, -0.12, 0], [0.15, -0.21, 0.03]],
-          0.046,
-          0.026,
-          { ...strands, span: [0.3, 0.7] },
-        ),
-      ),
-      ...fan(7, 1.9, 2 * PI - 1.9, fall, 0.05, 0.026, { strands: comb, sway: 0.16 }),
+    hair: [...band(false), swept(crowns[0], tied, 15, hairline), ...back],
+    beard: [
+      ...sides.flatMap(both), ...chin(), ...plaits.flatMap(both), ...tache.flatMap(both), ...both(brow),
+      nape(1.8, [[0.104, 0.07], [0.124, 0.02], [0.13, -0.07], [0.146, -0.16]], 10),
     ],
-    beard: [...chin(), ...plaits.flatMap(both), ...both(tache), ...both(brow)],
     gold: [],
     rich: stuff.rust,
   };
 };
 // Her hair is parted under the circlet and falls before the shoulders in two great plaits.
-const hers = (a) => {
-  const fall = [[0.06, 0.14], [0.122, 0.08], [0.132, -0.02], [0.138, -0.13], [0.15, -0.23]];
-  const strands = { strands: comb, sides: 5, steps: 2 };
+const hers = () => {
   const plaits = braid(
     [
       [0.104, -0.05, 0.03],
@@ -1925,26 +2135,26 @@ const hers = (a) => {
     ],
     [0.044, 0.04], 5, [0.84, 0.11], 0.13,
   );
+  const sides = [
+    tress(
+      [[0.03, 0.118, 0.082], [0.066, 0.092, 0.084], [0.094, 0.03, 0.058], [0.102, -0.03, 0.036]],
+      0.03, 0.015,
+    ),
+    tress(
+      [[0.1, 0.08, -0.034], [0.116, 0.01, -0.044], [0.12, -0.05, -0.02], [0.116, -0.11, 0.04]],
+      0.046, 0.02,
+    ),
+  ];
+  const back = tail(
+    [[0, 0.11, -0.132], [0, 0.09, -0.16], [0, 0.04, -0.17], [0, -0.04, -0.172], [0, -0.12, -0.186]],
+    [0.034, 0.027],
+  );
   return {
-    hair: [
-      ...headband([0.114, 0.118], 0.098),
-      cap(
-        a,
-        [
-          ball('', 0, 0.052, -0.027, 0.106, 0.114, 0.121),
-          ball('', 0.05, 0.096, 0.022, 0.05, 0.042, 0.062, { k: 0.03 }),
-          ball('', 0.076, -0.04, -0.024, 0.04, 0.07, 0.06, { k: 0.05 }),
-        ],
-        { strands: comb },
-      ),
-      ...both(
-        lock(
-          [[0.03, 0.118, 0.082], [0.066, 0.092, 0.084], [0.096, 0.03, 0.062], [0.108, -0.03, 0.04]],
-          0.03, 0.017, strands,
-        ),
-      ),
-      ...fan(5, 2.1, 2 * PI - 2.1, fall, 0.056, 0.026, { strands: comb, sway: 0.16 }),
+    hair: [...band(true), swept(crowns[1], tied, 15, hairline), ...back],
+    beard: [
+      ...sides.flatMap(both),
       ...plaits.flatMap(both),
+      nape(1.8, [[0.1, 0.07], [0.118, 0.02], [0.124, -0.07], [0.138, -0.16]], 10),
     ],
     gold: [],
     rich: stuff.rust,
@@ -1953,8 +2163,9 @@ const hers = (a) => {
 
 // ——— The warrior ———
 const px = 0.003; // One pixel of the painted skirt on ours.
-// Hunters go in darker fur than the others.
-const pelts = (job) => (job === 1 ? 0xb08d68 : hoar);
+// Fur is a little browner in the game's own sun. Hunters go in the darkest, and the short capes of mages and
+// clerics, which are mostly bright ends, are toned down.
+const pelts = (job) => [0xb3967b, 0x9c7e64, 0xa08268, 0xa08268][job] ?? 0xb3967b;
 // How far skirts follow the thighs.
 const follow = (share) => [0, 1].map((k) => [bones.hips, 1 - share, bones.leg[k], share]);
 // The belt sits high, over the belly, as in the menu.
@@ -1962,7 +2173,7 @@ const girdle = 0.575;
 // The bell of a skirt from the belt down. `share` runs to the knee.
 function bell({ j, g, trunkAt }) {
   const [, high] = trunkAt(girdle + 0.055, 0.5, 0),
-    deep = high - j.shin[1] - 0.07,
+    deep = high - j.shin[1] - 0.06,
     [wide] = trunkAt(0.7, 0.75, 0.03),
     [, , ahead] = trunkAt(girdle + 0.05, 0.5, 0.02);
   const widest = j.leg[0] + g.thigh * 1.98;
@@ -1980,49 +2191,92 @@ function bell({ j, g, trunkAt }) {
     front: (share) => size(share, 0)[1],
   };
 }
-// A boot from heel to toe: a plate over the instep, a golden band and a great round cap. Every row is
-// [share of the foot from the ankle, half width, height, place in the paint].
+// A boot from heel to toe: leather around the heel, two lames over the instep and a great round cap. Every
+// row is [share of the foot from the ankle, half width, height, place in the paint].
 const last = [
   [-0.315, 0, 0.4, 0],
-  [-0.31, 0.64, 0.6, 0.02],
-  [-0.27, 0.88, 1.3, 0.1],
-  [-0.12, 0.92, 1.8, 0.22],
-  [-0.02, 0.9, 2, 0.3],
-  [-0.05, 1.04, 2.35, boot.shoe[0]],
-  [0.1, 1.12, 2.16, boot.shoe[1]],
-  [0.07, 1.26, 2, boot.band[0]],
-  [0.33, 1.42, 1.66, boot.band[1]],
-  [0.3, 1.24, 1.22, boot.cap[0]],
-  [0.42, 1.32, 1.16, 0.74],
-  [0.53, 1.3, 0.96, 0.83],
-  [0.64, 1.14, 0.7, 0.92],
-  [0.73, 0.86, 0.42, 1],
+  [-0.31, 0.62, 0.62, 0.02],
+  [-0.27, 0.88, 1, 0.09],
+  [-0.14, 0.94, 1.24, 0.19],
+  [0.06, 0.98, 1.44, 0.29],
+  [0.2, 1.04, 1.56, 0.36],
+  [0.13, 1.14, 1.72, boot.shoe[0]],
+  [0.31, 1.26, 1.48, boot.shoe[1]],
+  [0.27, 1.3, 1.56, boot.band[0]],
+  [0.41, 1.45, 1.3, 0.59],
+  [0.45, 1.46, 1.18, boot.band[1]],
+  // The cap reaches back beneath the last lame, for toes bend.
+  [0.33, 1.2, 1.1, boot.cap[0]],
+  [0.44, 1.32, 1.12, 0.71],
+  [0.54, 1.37, 1.05, 0.78],
+  [0.63, 1.3, 0.9, 0.85],
+  [0.71, 1.1, 0.68, 0.92],
+  [0.755, 0.82, 0.48, 0.97],
+  [0.77, 0.6, 0.38, 1],
 ];
-function plated(a) {
-  const [ax, ay, az] = a.joints.foot,
+// Where a boot stands on the ground: `s` runs forward from the ankle and `w` to its outer side, both in
+// shares of the foot.
+const footing = (a, robed) => {
+  const [ax, , az] = a.joints.foot,
     [half, long] = a.girth.foot,
-    toe = 0.2,
-    region = cell('rune-boot');
-  const ring = Array.from({ length: 11 }, (_, i) => {
-    const turn = PI * (1 - i / 10);
-    return [cos(turn) * (1 + 0.04 * sin(2 * abs(turn - PI / 2))), sin(turn) ** 0.8];
-  });
-  const place = ([s, w, h], [x, y]) => {
-    const [out, ahead] = [x * w * half * 1.12, s * long];
-    return [
-      ax + ahead * sin(toe) + out * cos(toe),
-      lerp(0.045, h * 0.9 * ay, y),
-      az + ahead * cos(toe) - out * sin(toe),
-    ];
+    toe = 0.2;
+  return (s, w, y) => {
+    const [out, ahead] = [w * half * 0.86, s * long * (robed ? 0.8 : 0.94)];
+    return [ax + ahead * sin(toe) + out * cos(toe), y, az + ahead * cos(toe) - out * sin(toe)];
   };
-  const steps = last.map(([s], i) => s <= last[i - 1]?.[0] || s >= last[i + 1]?.[0]);
-  return loft(last.map((row) => ring.map((spot) => place(row, spot))), {
-    closed: false,
-    sharp: (r) => steps[r],
-    t: (r, c) => within(region, last[r][3], c / 10),
-    // The rim of each band is lit, and what it stands over lies in its shade.
-    s: (r) => (last[r][0] >= last[r + 1]?.[0] ? 1.16 : last[r][0] <= last[r - 1]?.[0] ? 0.42 : 1),
+};
+// Under the hem of a robe only the toes are to be seen, so all of it is low.
+function plated(a, robed = false) {
+  const region = cell('rune-boot'),
+    stand = footing(a, robed),
+    ankle = a.joints.foot[1];
+  const ring = Array.from({ length: 13 }, (_, i) => {
+    const turn = PI * (1 - i / 12);
+    return [cos(turn) * (1 + 0.05 * sin(2 * abs(turn - PI / 2))), sin(turn) ** 0.8];
   });
+  const steps = last.map(([s], i) => s <= last[i - 1]?.[0] || s >= last[i + 1]?.[0]);
+  return loft(
+    last.map(([s, w, high]) =>
+      ring.map(([x, y]) => stand(s, x * w, lerp(0.045, (robed ? min(high, 0.72) : high) * 0.9 * ankle, y))),
+    ),
+    {
+      closed: false,
+      sharp: (r) => steps[r],
+      t: (r, c) => within(region, last[r][3], c / 12),
+      // The rim of each lame is lit, and what it stands over lies in its shade.
+      s: (r) => (last[r][0] >= last[r + 1]?.[0] ? 1.16 : last[r][0] <= last[r - 1]?.[0] ? 0.74 : 1),
+    },
+  );
+}
+// The sole beneath it has an edge all the way around and a tread, and its waist is clear of the ground. Each
+// of its rows, from heel to toe, is [share of the foot, half width, how far from the ground].
+const tread = [
+  [-0.33, 0, 0], [-0.325, 0.62, 0], [-0.27, 0.96, 0], [-0.09, 0.99, 0],
+  [-0.07, 0.9, 0.026], [0.09, 0.98, 0.026], [0.12, 1.12, 0], [0.36, 1.36, 0], [0.56, 1.42, 0],
+  [0.7, 1.16, 0], [0.77, 0.7, 0], [0.785, 0, 0],
+];
+function soled(a, robed = false) {
+  const stand = footing(a, robed),
+    round = [...tread.map(([s, w, y]) => [s, -w, y]), ...tread.slice(0, -1).reverse()],
+    along = (s) => 1 - (s + 0.33) / 1.115,
+    // [how wide, height, place in the paint, light]
+    rows = [[0.75, 0.056, 0.3, 0.9], [1, 0.056, 0.3, 1.1], [1.03, 0.038, 0.42, 1.2], [1, 0.004, 0.68, 1.4]];
+  const edge = loft(
+    rows.map(([k, y], r) =>
+      round.map(([s, w, up]) => stand(0.22 + (s - 0.22) * k, w * k, y + (r > 2 ? up : 0))),
+    ),
+    {
+      t: (r, c) => within(cell('rune-sole'), along(round[c][0]), rows[r][2]),
+      s: (r) => rows[r][3],
+    },
+  );
+  const under = weave(tread.length - 1, 1, (v, u, r) => {
+    const [s, w, up] = tread[r],
+      out = w * (1 - 2 * u),
+      t = within(cell('rune-tread'), 0.5 + out / 2.9, 1 - along(s));
+    return { p: stand(s, out, 0.004 + up), t, s: up ? 0.7 : 1.2 };
+  });
+  return [edge, under];
 }
 // The shape of a garment around the trunk. The breast stands out over the belt. With `tucked` it ends inside
 // the skirt of a robe, or its edge would show below the belt.
@@ -2040,7 +2294,7 @@ function hose({ p, a, piece, pair, dress }, dye) {
   const legs = piece('rune-hose', () =>
     legging(
       a,
-      [-0.12, 0.04, 0.24, 0.5, 0.78, 1, 1.2].map((v) => ({ v, lift: 0.012 })),
+      [-0.12, 0.15, 0.45, 0.75, 1, 1.2].map((v) => ({ v, lift: 0.012 })),
       12,
       cell('rune-hose'),
     ),
@@ -2048,13 +2302,14 @@ function hose({ p, a, piece, pair, dress }, dye) {
   p.accent(stuff.hide);
   pair(legs, dye, dress(7), 'leg');
 }
-function undersleeves({ p, a, piece, pair, dress }, dye) {
-  const arm = piece('rune-sleeves', () =>
+function undersleeves({ p, a, job, piece, pair, dress }, dye) {
+  // The shoulder of it stays well below the fur. Those of a mage reach down to the wrist inside the wide
+  // ones.
+  const rows = [-0.15, 0.12, 0.45, 0.8, 1, 1.25, ...(job === 2 ? [1.6, 1.98] : [])];
+  const arm = piece('rune-sleeves' + (job === 2), () =>
     sleeve(
       a,
-      [-0.7, -0.2, 0.1, 0.4, 0.7, 0.94, 1.15, 1.4].map(
-        (v) => ({ v, lift: v < -0.5 ? -0.03 : v < -0.1 ? 0 : 0.014 }),
-      ),
+      rows.map((v) => ({ v, lift: v < 0 ? -0.05 : v < 0.6 ? -0.016 : 0.014 })),
       10,
       cell('rune-hose'),
     ),
@@ -2154,32 +2409,33 @@ function mantled({ p, kit, a, j, job, weights, hip, piece, put, rich }, name, dy
     // Whoever can spare the triangles has closer rows, for a staff or a bow lies better against them.
     const cut = job ? around(13) : [0, 0.1, 0.24, 0.42, 0.6, 0.78, 0.9, 1],
       region = cell(name);
-    // Hair stands out from the hem and from both sides, in the paint of the cloak itself.
+    // Hair stands out from the hem and from both sides.
+    const hair = furred(2, [0.4, 0.95]);
     const rims = [
-      [(v, u) => [2 * u - 1, lerp(0.92, 1, v)], [[0.2, 34, 0.9], [0.95, 44, 1.1]]],
+      [(v, u) => [2 * u - 1, lerp(0.84, 1, v)], [[0.04, 22, 0.8], [0.45, 24], [0.95, 28, 1.1]]],
       ...[-1, 1].map((s) => [
-        (v, u) => [s * lerp(0.9, 1, v), s < 0 ? lerp(0.1, 0.98, u) : lerp(0.98, 0.1, u)],
-        [[0.2, 26, 0.7], [0.95, 40, 0.8]],
+        (v, u) => [s * lerp(0.86, 1, v), s < 0 ? lerp(0.1, 0.98, u) : lerp(0.98, 0.1, u)],
+        [[0.1, 14, 0.8], [0.5, 16, 0.8], [0.95, 20, 0.9]],
       ]),
     ];
-    return [
-      panel(cut.length - 1, 14, region, (u, _, r) => [
+    return {
+      sheet: panel(cut.length - 1, 14, region, (u, _, r) => [
         ...place(u, cut[r]),
         0.86 + 0.16 * cos(u * PI * 2.6 + 0.4) * ease(0, 0.4, cut[r]),
       ]),
-      ...rims.map(([spot, rows]) =>
-        tips(
-          (v, u) => add(place(...spot(v, u)), [0, 0, -0.004]),
-          (v, u) => [spot(v, u)].map(([x, y]) => within(region, 0.5 + 0.5 * x, y))[0],
-          rows,
-          { long: 0.075, sway: 0.8, hang: () => 0.5 },
-        ),
-      ),
-    ];
+      rims: rims.flatMap(([spot, rows]) => {
+        const at = (v, u) => add(place(...spot(v, u)), [0, 0, -0.012]);
+        return [
+          weave(1, 14, (v, u) => ({ p: at(0.1 + 0.9 * v, u), t: hair(v, u), s: 0.5 })),
+          shag(at, rows, { long: 0.13, sway: 0.7, hang: () => 0.5, hue: hair }),
+        ];
+      }),
+    };
   });
   p.pin(weights.cape);
   p.accent(inlaid(rich(9)));
-  for (const part of cape) put(part, dye, gilt);
+  put(cape.sheet, dye, gilt);
+  for (const rim of cape.rims) put(rim, pelts(job), gilt);
 }
 const champion = {
   trunk({ p, a, weights, piece, put, rich }) {
@@ -2190,18 +2446,16 @@ const champion = {
   collar(fit) {
     const { p, weights, piece, put, trunkAt } = fit;
     outfit.lining(fit);
-    const { gorget, fur } = piece('rune-ruff', () => ({
-      gorget: cast((s, u) => trunkAt(lerp(-0.03, 0.07, s), 0.5 + 0.42 * (2 * u - 1), 0.034 + 0.012 * s), {
+    const gorget = piece('rune-gorget', () =>
+      cast((s, u) => trunkAt(lerp(-0.03, 0.07, s), 0.5 + 0.42 * (2 * u - 1), 0.034 + 0.012 * s), {
         rows: [0, 1],
         cols: around(12),
         thick: 0.016,
         region: cell('rune-circlet'),
       }),
-      fur: ruff(fit.a),
-    }));
+    );
     p.pin(weights.trunk);
     put(gorget, stuff.gold, gilt);
-    for (const part of fur) put(part, pelts(fit.job), gilt);
   },
   trousers: (fit) => hose(fit, stuff.hide),
   boots(fit) {
@@ -2211,100 +2465,122 @@ const champion = {
         p: legAt(lerp(1, 1.98, v), lerp(0.42, 1.08, k), 0.034),
         t: within(cell('rune-shaft'), abs(2 * k - 1), v),
       }));
-      const shin = cast(
+      const shin = shod(
         (s, u) =>
-          legAt(lerp(0.9, 1.54, s), lerp(0.02, 0.48, u), 0.046 + 0.022 * half(u) + 0.014 * ease(0.7, 1, s)),
-        { rows: [0, 0.5, 1], cols: [0, 0.18, 0.34, 0.5, 0.66, 0.82, 1], lip: 0.007, band: [0, 0.14, 0, 0.14],
-          region: cell('rune-greave') },
+          legAt(lerp(0.88, 1.54, s), lerp(0.02, 0.48, u), 0.046 + 0.022 * half(u) + 0.014 * ease(0.7, 1, s)),
+        {
+          rows: [0, 0.5, 1],
+          cols: [0, 0.18, 0.34, 0.5, 0.66, 0.82, 1],
+          lip: 0.007,
+          band: [0, 0.14, 0, 0.14],
+          thick: 0.022,
+          region: cell('rune-greave'),
+        },
       );
       // An upright kite in the middle of the knot.
       const kite = [crest(0.05, 0.078, small), amber(0.024, 0.042, 0.02).translate(0, 0, 0.012)].map((g) =>
-        mount(g, legAt, 1.21, 0.25, 0.07),
+        mount(g, legAt, 1.16, 0.25, 0.07),
       );
-      const ankle = cast(
+      const ankle = shod(
         (s, u) => {
           const k = (2 * u - 1) ** 2;
           return add(
-            legAt(lerp(1.44, 1.64, s) + 0.14 * k, lerp(-0.12, 0.62, u), 0.084 + 0.016 * s),
+            legAt(lerp(1.4, 1.62, s) + 0.14 * k, lerp(-0.12, 0.62, u), 0.08 - 0.036 * k + 0.016 * s),
             [0, -0.055 * k, 0],
           );
         },
-        { rows: [0, 1], cols: around(8), thick: 0.03, region: cell('rune-ankle'), turned: true },
+        { rows: [0, 1], cols: around(8), thick: 0.026, region: cell('rune-ankle'), turned: true },
       );
-      const upper = plated(a),
-        { sole } = footwear(a, 'plate', { bulk: 1.12, tread: 'rune-sole', sole: 0.05 });
+      // Leather over the instep closes the space between the ankle and the boot.
+      const instep = weave(3, 12, (v, u) => ({
+        p: add(legAt(lerp(1.42, 1.96, v), u, 0.05 + 0.012 * v), [0, 0, 0.035 * v * max(0, sin(u * 2 * PI))]),
+        t: within(cell('rune-lining'), u, v),
+        s: lerp(0.62, 0.95, v),
+      }));
       // A thick cuff of fur below the knee.
       const roll = (v, u) => {
-        const [lift] = look([[0, 0.01], [0.25, 0.056], [0.65, 0.076], [1, 0.062]], v),
-          [x, y, z] = legAt(lerp(0.62, 0.97, v), u - 0.25, lift);
+        const [lift] = look([[0, 0.01], [0.3, 0.044], [0.7, 0.066], [1, 0.056]], v),
+          [x, y, z] = legAt(lerp(0.6, 0.84, v), u - 0.25, lift);
         // Where the thighs touch, a point may land on the other leg.
         return [max(0.03, x), y, z];
       };
-      const fur = furred([0.4, 0.84]);
+      const fur = furred(2, [0.25, 0.85]);
       const cuff = [
-        weave(4, 12, (v, u) => ({ p: roll(v, u), t: fur(v, u), s: pale(v) })),
-        tips(roll, fur, [[0.3, 16, 0.8], [0.62, 20], [0.95, 26, 1.1]], {
-          long: 0.06, tone: pale, rise: 0.4, hang: () => 0.4,
+        weave(4, 12, (v, u) => ({ p: roll(v, u), t: fur(v, u), s: 0.9 })),
+        shag(roll, [[0.2, 14], [0.52, 18, 1.1], [0.88, 22, 1.1]], {
+          long: 0.075, hue: fur, reach: 0.4, hang: () => 0.5,
         }),
       ];
-      return { shaft, shin, kite, ankle, upper, sole, cuff };
+      return { shaft, shin, kite, ankle, foot: [instep, plated(a), ...soled(a)], cuff };
     });
     const knees = bones.shin.map((b) => [b, 1]);
     p.accent(inlaid(rich(1)));
     pair(parts.shaft, stuff.gold, gilt, 'leg');
-    pair([parts.shin, parts.kite[0]], stuff.gold, gilt, knees);
+    pair([...parts.shin.face, parts.shin.under, parts.kite[0]], stuff.gold, gilt, knees);
     pair(parts.kite[1], kit.stone, paint('gem'), knees);
-    pair([parts.ankle, parts.upper, parts.sole], stuff.gold, gilt, 'leg');
+    pair([...parts.ankle.face, parts.ankle.under, ...parts.foot], stuff.gold, gilt, 'leg');
     pair(parts.cuff, pelts(job), gilt, 'leg');
   },
   sleeves: (fit) => undersleeves(fit, stuff.hide),
   bracers(fit) {
-    const { p, kit, weights, piece, pair, rich, armAt } = fit;
-    const outer = (u) => max(0, -cos(u * 2 * PI));
-    const { shell, cuff } = piece('rune-bracers', () => ({
-      shell: cast(
-        (s, u) =>
-          armAt(
-            lerp(1.06 - 0.2 * outer(u) ** 1.4, 1.7 + 0.03 * outer(u), s),
-            u,
-            look([[0, 0.088], [0.18, 0.07], [0.5, 0.05], [0.8, 0.046], [1, 0.06]], s)[0] +
-              0.035 * outer(u) ** 4 * ease(1, 0, s),
-          ),
-        {
+    const { p, kit, a, piece, pair, rich, armAt } = fit;
+    const parts = piece('rune-bracers', () => {
+      const outer = (u) => max(0, -cos(u * 2 * PI)),
+        big = a.woman ? 0.8 : 1;
+      // Broad at the elbow, where it rises to a peak, and flared again over the wrist.
+      const tube = (s, u) => {
+        const [lift] = look([[0, 0.05], [0.16, 0.042], [0.5, 0.036], [0.82, 0.05], [1, 0.062]], s),
+          ridge = outer(u) ** 5;
+        return armAt(
+          lerp(1.08 - 0.24 * outer(u) ** 1.3, 1.88 + 0.07 * outer(u), s),
+          u,
+          big * (lift + ridge * (0.02 + 0.045 * (1 - s) ** 2)),
+        );
+      };
+      const { at, k } = handFrame(a);
+      // A plate over the back of the hand, its corners cut.
+      const guard = (s, u) => {
+        const turn = 1.45 * (2 * u - 1),
+          corner = ease(0.62, 1, abs(2 * u - 1));
+        return at([
+          (0.052 + 0.014 * s) * cos(turn) + 0.006,
+          lerp(-0.03, 0.098 - 0.045 * corner, s),
+          -(0.062 + 0.008 * s) * bowed(sin(turn), 0.8),
+        ]);
+      };
+      return {
+        shell: cast(tube, {
           rows: [0, 0.3, 0.55, 0.8, 1],
           cols: around(12),
           lip: 0.009,
-          band: [0.14, 0, 0.18, 0],
-          thick: 0.034,
+          band: [0.16, 0, 0.18, 0],
+          thick: 0,
           region: cell('rune-bracer'),
-          shut: ['left', 'right'],
-        },
-      ),
-      cuff: cast(
-        (s, u) => add(
-          armAt(lerp(1.68, 1.98, s), lerp(0.2, 0.8, u), 0.034 + 0.02 * s),
-          [0, -0.03 * s * half(u), 0],
-        ),
-        {
-          rows: [0, 0.6, 1],
-          cols: around(6),
-          lip: 0.007,
-          band: [0, 0.11, 0.28, 0.11],
-          region: cell('rune-cuff'),
           fold: half,
-          shut: ['top'],
-        },
-      ),
-    }));
+        }),
+        ends: [0, 1].map((end) => mouth(tube, end, { thick: 0.024 * big, deep: 0.35 })),
+        back: shod(guard, {
+          rows: [0, 1], cols: around(6), lip: 0.004, band: [0, 0.12, 0.28, 0.12], thick: 0.007 * k,
+          region: cell('rune-cuff'), fold: half,
+        }),
+        spike: [crest(0.05, 0.07, small), amber(0.022, 0.034, 0.02).translate(0, 0, 0.012)].map((g) =>
+          mount(g, tubeward(tube), 0.36, 0.5, 0.006),
+        ),
+      };
+    });
+    const rigid = (list) => list.map((b) => [b, 1]);
     p.accent(inlaid(rich(6)));
-    pair([shell, cuff], stuff.gold, gilt, 'arm');
-    studs(fit, 'arm', 6, weights.arm, () => [[armAt, 1.28, 0.5, 0.074, 0.05]]);
+    pair([parts.shell, ...parts.ends, parts.spike[0]], stuff.gold, gilt, rigid(bones.fore));
+    pair(parts.spike[1], kit.stone, paint('gem'), rigid(bones.fore));
+    pair([...parts.back.face, parts.back.under], stuff.gold, gilt, rigid(bones.hand));
+    const over = tubeward((s, u) => armAt(lerp(1.06, 1.9, s), u, 0.07));
+    studs(fit, 'arm', 6, rigid(bones.fore), () => [[over, 0.36, 0.5, 0.02, 0.06]]);
   },
   hands({ p, kit, a, piece, put, dress }) {
     // The same as on the face, where the painting is less red than its dye.
     const skin = new T.Color(kit.skin).multiply(new T.Color(0.98, 1.34, 1.55));
     const fists = piece('rune-fists', () =>
-      [1, 0.34].map((curl) => hand(a, curl, cell('rune-hand'), { bulk: 1.1 })),
+      [1, 0.34].map((curl) => hand(a, curl, cell('rune-hand'), { bulk: 1.24, knuckles: true })),
     );
     p.accent(stuff.hide);
     for (const k of [0, 1]) {
@@ -2334,29 +2610,28 @@ const champion = {
   },
   hips(fit) {
     const { p, kit, piece, pair, rich } = fit;
-    const { tiers, laps } = piece('rune-hips', () => {
+    const { tiers, laps, backing } = piece('rune-hips', () => {
       const { at, turn } = bell(fit);
       // Front edges, in pixels from the middle of the painted hero, above and below.
-      const tier = ([from, to], [a, b], lift, name) =>
-        cast(
-          (s, u) => {
-            const share = lerp(from, to, s) - 0.035 * s * (1 - half(u)) ** 3;
-            return at(share, lerp(turn(share, lerp(a, b, s)), 2.72, u), lift + 0.014 * s);
-          },
-          {
-            rows: [0, 0.4, 0.75, 1],
-            cols: [0, 0.1, 0.24, 0.38, 0.52, 0.66, 0.8, 1],
-            lip: 0.009,
-            band: [0, 0.08, 0.24, 0.08],
-            thick: 0.026,
-            region: cell(name),
-            fold: half,
-            shut: ['top'],
-          },
-        );
+      const tier = ([from, to], [a, b], lift, name) => {
+        const plate = (s, u) => {
+          const share = lerp(from, to, s) - 0.035 * s * (1 - half(u)) ** 3;
+          return at(share, lerp(turn(share, lerp(a, b, s)), 2.72, u), lift + 0.014 * s);
+        };
+        const pace = paced(plate, 0.7);
+        return shod((s, u) => plate(s, pace(u)), {
+          rows: [0, 0.4, 0.75, 1],
+          cols: [0, 0.14, 0.32, 0.5, 0.68, 0.86, 1],
+          lip: 0.009,
+          band: [0, 0.08, 0.24, 0.08],
+          thick: 0.024,
+          region: cell(name),
+          fold: half,
+        });
+      };
       // Straps hang between them and the middle, cut at a slant.
       const lap = (from, [near, far], [nearer, farther], [a, b], lift, name) =>
-        cast(
+        shod(
           (s, u) => {
             const share = from + s * lerp(a, b, u);
             return at(
@@ -2370,13 +2645,19 @@ const champion = {
             cols: [0, 0.5, 1],
             lip: 0.006,
             band: [0, 0, 0.2, 0.3],
-            thick: 0.02,
+            thick: 0.018,
             region: cell(name),
             turned: true,
-            shut: ['top'],
           },
         );
+      // Dark leather fills the gaps between all of them, however far the legs part.
+      const backing = weave(3, 10, (v, u) => ({
+        p: at(0.96 * v, turn(v, lerp(-84, 84, u)), -0.034),
+        t: within(cell('rune-lining'), u, v),
+        s: 1.2,
+      }));
       return {
+        backing,
         tiers: [
           tier([0, 0.5], [58, 80], 0.028, 'rune-tier-0'),
           tier([0.42, 1], [76, 90], 0, 'rune-tier-1'),
@@ -2388,8 +2669,15 @@ const champion = {
       };
     });
     p.accent(inlaid(rich(7)));
+    p.pin((x) => {
+      const aside = 0.55 * ease(0, 0.16, abs(x));
+      return bind([[bones.hips, 1 - aside], [bones.leg[x < 0 ? 0 : 1], aside]]);
+    });
+    fit.put(backing, 0x80603c, gilt);
     for (const list of [tiers, laps])
-      list.forEach((part, i) => pair(part, stuff.gold, gilt, follow(i ? 0.7 : 0.4)));
+      list.forEach(({ face, under }, i) =>
+        pair([...face, under], stuff.gold, gilt, follow(i ? 0.7 : 0.4)),
+      );
   },
   belt: (fit) => cinch(fit, 1),
   cloak: (fit) => mantled(fit, 'rune-cloak', stuff.leather),
@@ -2569,7 +2857,7 @@ const arms = {
 };
 
 // ——— The hunter ———
-const moss = 0x737c48;
+const moss = 0x5c5a38;
 // The parts of a champion again, in other materials.
 const hunter = {
   ...champion,
@@ -2578,30 +2866,30 @@ const hunter = {
     p.accent(inlaid(rich(0)));
     put(piece('rune-coat', () => shell(a, 'rune-coat')), stuff.gold, gilt);
   },
-  trousers: (fit) => hose(fit, moss),
+  trousers: (fit) => hose(fit, stuff.hide),
   sleeves: (fit) => undersleeves(fit, moss),
   bracers(fit) {
     const { p, weights, piece, pair, rich, armAt } = fit;
     const outer = (u) => max(0, -cos(u * 2 * PI));
-    const wrap = piece('rune-wrap', () =>
-      cast(
-        (s, u) =>
-          armAt(
-            lerp(1.1 - 0.1 * outer(u) ** 2, 1.78, s),
-            u,
-            look([[0, 0.06], [0.2, 0.048], [0.8, 0.038], [1, 0.046]], s)[0],
-          ),
-        {
+    const wrap = piece('rune-wrap', () => {
+      const tube = (s, u) =>
+        armAt(
+          lerp(1.1 - 0.16 * outer(u) ** 2, 1.84, s),
+          u,
+          look([[0, 0.062], [0.2, 0.048], [0.8, 0.042], [1, 0.054]], s)[0],
+        );
+      return [
+        cast(tube, {
           rows: [0, 0.3, 0.6, 1],
           cols: around(12),
           lip: 0.008,
           band: [0.1, 0, 0.1, 0],
-          thick: 0.026,
+          thick: 0,
           region: cell('rune-wrap'),
-          shut: ['left', 'right'],
-        },
-      ),
-    );
+        }),
+        ...[0, 1].map((end) => mouth(tube, end, { thick: 0.02 })),
+      ];
+    });
     p.accent(inlaid(rich(6)));
     pair(wrap, stuff.gold, gilt, 'arm');
     studs(fit, 'wrap', 6, weights.arm, () => [[armAt, 1.42, 0.5, 0.05, 0.042]]);
@@ -2616,23 +2904,23 @@ const hunter = {
         return at(share, lerp(turn(share, lerp(a, b, s)), 2.72, u), lift + 0.014 * s);
       };
       const [over, under] = [flap([0, 0.46], [52, 74], 0.028), flap([0.38, 0.86], [60, 76], 0.002)];
-      const options = {
-        cols: [0, 0.1, 0.24, 0.38, 0.52, 0.66, 0.8, 1],
-        lip: 0.008,
-        thick: 0.022,
-        region: cell('rune-flap'),
-        fold: half,
-        shut: ['top'],
-      };
+      const plates = [over, under].map((shape) => {
+        const pace = paced(shape, 0.7);
+        return shod((s, u) => shape(s, pace(u)), {
+          rows: [0, 0.45, 1],
+          cols: [0, 0.14, 0.32, 0.5, 0.68, 0.86, 1],
+          lip: 0.008,
+          band: [0, 0.08, 0.24, 0.08],
+          thick: 0.022,
+          region: cell('rune-flap'),
+          fold: half,
+        });
+      });
       return {
-        tiers: [over, under].map(
-          (shape) => cast(shape, { rows: [0, 0.4, 0.75, 1], band: [0, 0.08, 0.24, 0.08], ...options }),
-        ),
+        tiers: plates.map(({ face, under }) => [...face, under]),
         // The lower tier ends in fur.
-        hem: tips((v, u) => under(0.84 + 0.16 * v, u), furred([0.5, 0.84]), [
-          [0.3, 24, 0.9], [0.95, 28, 1.2],
-        ], {
-          long: 0.075, rise: 0.3, tone: pale,
+        hem: shag((v, u) => under(0.84 + 0.16 * v, u), [[0.3, 14, 0.9], [0.95, 18, 1.2]], {
+          long: 0.12, hue: furred(2, [0.3, 0.9]),
         }),
       };
     });
@@ -2694,27 +2982,40 @@ const scholar = {
     if (job === 3) return champion.bracers(fit);
     // Wide sleeves fall open and stop short of the wrist, so a reaching hand is never lost in them.
     const drop = (u) => 0.72 + 0.5 * max(0, -cos((u - 0.05) * 2 * PI + 1.2));
-    const wide = piece('rune-bells', () =>
-      cast(
-        (s, u) => armAt(lerp(0.86, 1.76, s), u, look([[0, 0.034], [0.4, 0.06], [1, 0.115]], s)[0] * drop(u)),
-        {
+    const wide = piece('rune-bells', () => {
+      const tube = (s, u) =>
+        armAt(lerp(0.86, 1.76, s), u, look([[0, 0.034], [0.4, 0.06], [1, 0.115]], s)[0] * drop(u));
+      return [
+        cast(tube, {
           rows: [0, 0.35, 0.65, 1],
           cols: around(14),
           lip: 0.008,
           band: [0, 0, 0.09, 0],
-          thick: 0.02,
+          thick: 0,
           region: cell('rune-bell'),
-          shut: ['left', 'right', 'top'],
-        },
-      ),
-    );
+        }),
+        // Its lining closes on the forearm, so that nobody looks through it to the elbow.
+        weave(4, 14, (_, u, r) => {
+          const [s, share, light] = [
+            [1, 1, 0.95], [1, 0.88, 0.8], [0.92, 0.72, 0.56], [0.84, 0.36, 0.38], [0.8, 0, 0.26],
+          ][r];
+          const [x, y, z] = tube(s, u),
+            core = armAt(lerp(0.86, 1.76, s), u, 0.004);
+          return {
+            p: mix(core, [x, y, z], share),
+            t: within(cell('rune-hose'), u, 0.1 + 0.2 * r),
+            s: light,
+          };
+        }),
+      ];
+    });
     p.accent(inlaid(rich(6)));
     pair(wide, kit.cloth, gilt, 'arm');
   },
   robe(fit) {
     const { p, kit, a, j, g, job, woman, piece, put, rich, hw, hd, hz } = fit;
     const { high } = bell(fit),
-      low = 0.09;
+      low = 0.115;
     // Wide enough for the legs inside at every height, and no wider than the feet at the hem.
     const cut = (t) => {
       const [wide] = look(
@@ -2738,10 +3039,12 @@ const scholar = {
     );
     // Long panels before and behind carry the emblem, for they never stretch.
     const share = 0.92,
-      across = (t) => hw * lerp(0.5, 0.64, t);
+      across = (t) => hw * lerp(0.42, 0.54, t);
     const falls = [1, -1].map((s) => (t) => {
       const [y, , d, z] = cut(t * share);
-      return [y, z + s * (d * (s < 0 ? 1 + 0.08 * t : 1) + 0.022)];
+      // The one before stands clear of a rising knee.
+      const lift = s < 0 ? 0.08 * d * t : 0.052 * sin(PI * min(0.76, 1.5 * t));
+      return [y, z + s * (d + 0.022 + lift)];
     });
     const stoles = piece('rune-stole' + job, () =>
       falls.map((fall, back) =>
@@ -2751,7 +3054,7 @@ const scholar = {
           return [
             s * u * across(v),
             y - 0.06 * (1 - abs(u)) * ease(0.7, 1, v),
-            z - s * 0.03 * u * u,
+            back ? z + 0.03 * u * u : z,
             1.06 - 0.1 * v,
           ];
         }),
@@ -2775,15 +3078,14 @@ const scholar = {
   cloak: (fit) => mantled(fit, 'rune-cloak', fit.job === 3 ? fit.kit.lining : fit.kit.cloth),
   // Only the shoes are ever seen.
   boots({ p, kit, a, piece, pair, rich, dress, legAt }) {
-    const { upper, sole, shaft } = piece('rune-shoes', () => ({
-      upper: plated(a),
-      sole: footwear(a, 'plate', { bulk: 1.12, tread: 'rune-sole', sole: 0.05 }).sole,
+    const { foot, shaft } = piece('rune-shoes', () => ({
+      foot: [plated(a, true), ...soled(a, true)],
       shaft: legging(a, [1.4, 1.7, 2].map((v) => ({ v, lift: 0.03 })), 9, cell('rune-hose')),
     }));
     p.accent(stuff.hide);
     pair(shaft, stuff.hide, dress(1), 'leg');
     p.accent(inlaid(rich(1)));
-    pair([upper, sole], stuff.gold, gilt, 'leg');
+    pair(foot, stuff.gold, gilt, 'leg');
   },
 };
 
@@ -2806,16 +3108,6 @@ const wear = Object.fromEntries(
   ]),
 );
 
-// Their guards are dyed as well as forged.
-const shoulderguards = (fit) => {
-  const { p, kit, rich } = fit;
-  if (!kit.hero) return outfit.shoulderguards(fit);
-  // Robes would bring guards of their own.
-  outfit.shoulderguards({ ...fit, kit: { ...kit, style: 'plate', lining: inlaid(rich(5)) } });
-  // The arms come next.
-  p.accent(inlaid(rich(4)));
-};
-
 export const dwarf = {
   name: 'dwarf',
   // Their bronze is dark with smoke.
@@ -2825,7 +3117,6 @@ export const dwarf = {
   head,
   shoulderguards,
   roles,
-  guard: (kit, k, s) => (kit.hero ? towering(kit, k, s) : guard(kit, k, s)),
   hair: [his, hers],
   // Where the painted breastplate ends, as a height on the trunk, from the front (0) to the spine (1).
   breast: [
