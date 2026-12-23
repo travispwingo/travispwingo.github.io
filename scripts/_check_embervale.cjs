@@ -652,6 +652,26 @@ const sections = {
       await sign.waitFor();
       assert.match(await sign.textContent(), /^\?\d+ m$/);
       await shot(options.hasTouch ? 'guide-phone' : 'guide');
+      // Whichever way the hero looks, the sign stays on the page and off everything that is written there.
+      if (!options.hasTouch) await page.locator('#view').click({ position: { x: 640, y: 300 }, button: 'right' });
+      await page.keyboard.down('a');
+      for (let n = 0; n < 18; n++) {
+        await page.waitForTimeout(220);
+        const lost = await page.evaluate(() => {
+          const el = document.querySelector('.waymark');
+          if (el.hidden) return 'nothing: it is gone';
+          const r = el.getBoundingClientRect(),
+            over = ['#tracker', '#mapButton', '#mapTrack', '#mapIn', '#unit', '#chat', '#stick', '#interact', '#jump'].filter((sel) => {
+              const b = document.querySelector(sel).getBoundingClientRect();
+              return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+            });
+          const { right, bottom } = document.querySelector('.waymark small').getBoundingClientRect();
+          if (right > innerWidth || bottom > innerHeight) return 'the page';
+          return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ? 'the page' : over.join();
+        });
+        assert.equal(lost, '', 'The sign lies over ' + lost);
+      }
+      await page.keyboard.up('a');
       if (options.hasTouch) {
         // Held sideways, and on an upright tablet, the map keeps its shape and its numbers can be pressed.
         for (const [width, height, least] of [[667, 375, 330], [768, 1024, 480]]) {
@@ -679,24 +699,6 @@ const sections = {
       await sign.waitFor({ state: 'hidden' });
       await key('y');
       await sign.waitFor();
-      // Whichever way the hero looks, the sign stays on the page and off everything that is written there.
-      await page.locator('#view').click({ position: { x: 640, y: 300 }, button: 'right' });
-      await page.keyboard.down('a');
-      for (let n = 0; n < 14; n++) {
-        await page.waitForTimeout(220);
-        const lost = await page.evaluate(() => {
-          const el = document.querySelector('.waymark');
-          if (el.hidden) return '';
-          const r = el.getBoundingClientRect(),
-            over = ['#tracker', '#surroundings', '#unit', '#dock', '#chat'].filter((sel) => {
-              const b = document.querySelector(sel).getBoundingClientRect();
-              return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
-            });
-          return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ? 'the page' : over.join();
-        });
-        assert.equal(lost, '', 'The sign lies over ' + lost);
-      }
-      await page.keyboard.up('a');
       // Home, and paid: the way goes on to the next quest.
       await page.locator('#tracker .goal.led .name').click();
       // He speaks to them as soon as he is there.
