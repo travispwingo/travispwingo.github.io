@@ -282,6 +282,8 @@ export class Realm {
     this.moving = false;
     if (this.flight) return this.soar();
     this.travel(dt, input);
+    if (!this.moving) this.stood = t;
+    else if (this.flown > 2) this.bolted = t;
     if (this.casting) this.updateCast();
     this.serveQueue();
     if (this.fishing && t >= this.fishing.bite && t - dt < this.fishing.bite) this.sound('splash');

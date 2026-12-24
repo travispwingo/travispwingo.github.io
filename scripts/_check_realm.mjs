@@ -524,7 +524,8 @@ for (const bad of [
   console.log('Pushed back casts, steady shots and room for the bow passed');
 }
 {
-  // Bodies: a creature stops where fronts meet, several spread out, a runner is caught, a heavy one falls behind.
+  // Bodies: a creature stops where fronts meet, several spread out, a heavy one falls behind.
+  // Whoever turns his back to a wolf is bitten, but a runner gets away from it, and with a head start unhurt.
   const { g, p, tick, meet, of } = simulate(0, 10, 11, true);
   const wolves = g.entities.filter((e) => e.species === 'snapjaw' && e.rank === 'normal').slice(0, 3);
   meet(wolves, 8);
@@ -540,8 +541,8 @@ for (const bad of [
     assert(d > species.snapjaw.long + 0.2 && d < species.snapjaw.long + 1.6, 'A snapjaw stands ' + d.toFixed(2) + ' m away');
     for (const m of wolves) if (m !== e) assert(dist(m, e) > 1.1, 'Two snapjaws share one place: ' + dist(m, e).toFixed(2));
   }
-  const run = (key, seconds) => {
-    const e = meet([of(key)], 7);
+  const run = (key, seconds, start = 7) => {
+    const e = meet([of(key)], start);
     p.hp = 1e6;
     g.auras.length = 0;
     e.hp = e.max = 1e6;
@@ -554,9 +555,15 @@ for (const bad of [
       g.tick(0.05, { forward: 1, side: 0 });
       if (g.wounded !== last) struck++;
     }
+    assert(!e.engaged, 'Nobody gets away from a ' + key);
     return struck;
   };
-  assert(run('wolf', 12) >= 2, 'A wolf brings down a runner');
+  let bites = 0;
+  for (let i = 0; i < 10; i++) {
+    bites += run('wolf', 12, 2.5);
+    assert.equal(run('wolf', 12), 0, 'Seven metres ahead of a wolf, and it catches him');
+  }
+  assert(bites >= 10 && bites <= 45, 'A wolf at his heels bites a runner ' + bites / 10 + ' times');
   assert.equal(run('giant', 12), 0, 'An ice giant is too heavy to catch anybody');
   console.log('Standing room and the chase passed');
 }
@@ -765,6 +772,9 @@ for (const bad of [
     assert(!p.corpse && first.every((e) => !g.live(e)), d.name + ' stopped the party at the door');
     share = gaps.filter((n) => n < 0.9).length / gaps.length;
     assert(share < 0.05, d.name + ': two friends stood in one place for ' + Math.round(share * 100) + '% of a fight');
+    // In a fight a healer may stand far behind. Three seconds later all have gathered round the hero.
+    for (let n = 0; n < 60; n++) g.tick(0.05, idle);
+    for (const m of g.party) assert(dist(m, p) < 8, m.name + ' does not come back after a fight');
     // Down the first hall, along the passage and back again.
     gaps.length = 0;
     for (const { x, z } of [0, 1, 2, 1, 0].map((n) => ({ x: d.x + d.rooms[n][0], z: d.z + d.rooms[n][1] }))) {

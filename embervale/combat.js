@@ -113,6 +113,8 @@ export const combat = {
     }
     const gap = e.level - this.p.level,
       { type, shield } = species[e.species];
+    // His own will to fight is what keeps a chase going (enemies.js).
+    if (by === this.p && !(plain && this.runsFrom(e))) this.dared = this.time;
     const helpless = this.held(e, 'stun') || this.held(e, 'hex') || e.asleep;
     const odds = magic
       ? spellOdds({ gap, crit })
@@ -235,9 +237,14 @@ export const combat = {
     }
     const crit = outcome === 'crit';
     this.wound(u, amount * (crit && magic ? spellCrit : share[outcome]), { from: e, school, crit, outcome, ...rest });
-    // Turning your back on an enemy and running may cost you your footing.
-    if (me && back && !magic && this.moving && !this.p.corpse && Math.random() < 0.35) {
-      this.affix(this.p, { id: 'dazed', name: 'Stumbling', time: 4, slow: true, mods: { speed: 0.5 }, school: 'steel', by: e });
+    // Turning your back on an enemy and running may cost you your footing, but only once on the way: else every
+    // stumble would bring the next blow, and nobody would ever get away.
+    const runs = me && back && !magic && this.moving && !this.p.corpse;
+    if (runs && this.time > (this.sure ?? 0) && Math.random() < 0.35) {
+      this.sure = this.time + 12;
+      this.affix(this.p, {
+        id: 'dazed', name: 'Stumbling', time: 2, slow: true, mods: { speed: 0.6 }, school: 'steel', by: e,
+      });
       this.effect(u, 'Stumbling', 0xffb27a, null, { kind: 'text' });
     }
     return true;

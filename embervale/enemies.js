@@ -1,6 +1,7 @@
 // What creatures do. Notice, call their friends, close in, stand where bodies meet and spread around their prey, use
 // their moves, lose heart, run for help, and give up a chase that leads nowhere. How they pass a quiet hour is in idling.js.
 import { zones, dist, clamp } from './realm.js';
+import { graveyards } from './plots.js';
 import { schools } from './abilities.js';
 import { species, health, blow } from './bestiary.js';
 import { onFloor, dungeonAt } from './dungeons.js';
@@ -14,6 +15,10 @@ export const chase = (s) => (s.speed < 3.5 ? s.speed * 1.5 : 6.2 + s.speed * 0.1
 // Seconds that a boss puts up with a fight.
 const patience = 200;
 const caster = (s) => s.reach > 10 && s.job !== 1;
+// How far a creature follows somebody who only runs, how far behind it loses him, and for how many seconds.
+const leash = 36,
+  lost = 32,
+  breath = 12;
 export const enemies = {
   // Metres from the middle of a creature to where it meets somebody else.
   front(e) {
@@ -124,7 +129,8 @@ export const enemies = {
       if (!shielded && this.notices(e, units)) return;
       return this.pass(e, dt);
     }
-    if (!units.length || this.weary(e)) return this.retreat(e);
+    if (!units.length) return this.retreat(e);
+    if (this.weary(e)) return this.giveUp(e);
     const target = this.quarry(e, units);
     e.target = target;
     if (e.mana !== undefined) e.mana = Math.min(100, e.mana + dt * 2);
@@ -157,8 +163,8 @@ export const enemies = {
     const p = this.p,
       s = species[e.species],
       above = p.level - e.level;
-    // Villages deter unprovoked attacks.
-    if (!this.dungeon && dist(p, zones[e.zone] || p) < 21) return false;
+    // Nobody is attacked where people live.
+    if (this.haven) return false;
     if (s.meek || (above >= 5 && s.type === 'beast' && e.rank === 'normal')) return false;
     let wary = Math.max(3, 7.5 - clamp(above, -5, 5) + (e.rank === 'normal' ? 0 : 1.5)) + this.girth(e);
     if (e.asleep) wary = Math.min(wary, 2 + this.front(e));
@@ -168,15 +174,60 @@ export const enemies = {
     this.engage(e, near);
     return true;
   },
-  // A chase ends at the gates of a town, when the ground runs out, or far from home with no blow traded for a while.
-  // Every blow draws it further.
+  // Where a chase ends and none begins: the towns and the shrines of the dead. The place the hero stands
+  // in, or null. Asked anew four times a second.
+  get haven() {
+    if (!(this.havenUntil > this.time)) {
+      this.havenUntil = this.time + 0.25;
+      this.refuge = this.dungeon ? null : this.refugeAt(this.p);
+    }
+    return this.refuge;
+  },
+  refugeAt({ x, z }) {
+    const near = (at, r) => (Math.hypot(at.x - x, at.z - z) < r ? { x: at.x, z: at.z, r } : null);
+    for (const zone of zones) {
+      const yard = graveyards[zone.id],
+        found = near(zone, 24) || (yard && near({ x: zone.x + yard.x, z: zone.z + yard.z }, 9));
+      if (found) return found;
+    }
+    return null;
+  },
+  // Does the hero turn his back on it and run? A swing over the shoulder is no fight.
+  runsFrom(e) {
+    const { p } = this;
+    return this.moving && Math.cos(Math.atan2(e.x - p.x, e.z - p.z) - this.playerYaw) < 0.3;
+  },
+  // Seconds that the hero has done nothing but run. Only his own blows count, never those he takes: else whoever
+  // is bitten on the way would never get rid of the wolf.
+  get flown() {
+    return this.time - Math.max(this.stood ?? 0, this.dared ?? 0);
+  },
+  // Has he turned to flight, and not struck since? An archer who steps back while his wolf holds the enemy has not.
+  flees(e) {
+    return (this.bolted ?? 0) > Math.max(this.dared ?? 0, e.chasedAt + 2);
+  },
+  // From 0 to 1: how much of its breath a pursuer has lost. After three seconds a running hero draws away from it.
+  winded(e) {
+    return this.dungeon ? 0 : clamp((Math.min(this.flown, this.time - e.chasedAt) - 1) / 2, 0, 1);
+  },
+  // A chase ends where people live, when the ground runs out, or when the hero only runs: far enough from where it
+  // began, far enough ahead, or for long enough. Every blow of his draws it further.
   weary(e) {
     const far = dist(e, e.post || e.home),
-      calm = this.time - Math.max(e.chasedAt, e.hurt || 0, e.struck || 0);
+      gap = dist(this.p, e),
+      flees = this.flees(e),
+      quiet = this.time - Math.max(e.chasedAt, this.dared ?? 0),
+      calm = flees ? quiet : Math.min(quiet, this.time - (e.hurt || 0));
     if (this.dungeon) return far > 70;
     if (e.rank === 'world') return dist(e, e.home) > 34;
-    if (calm > 3 && dist(this.p, zones[e.zone]) < 19 && dist(e, zones[e.zone]) < 25) return true;
-    return far > 85 || (far > 38 && calm > 3.5) || dist(this.p, e) > 60;
+    if (this.haven && (flees || quiet > 5)) return true;
+    return far > 85 || gap > 60 || (calm > 3 && (far > leash || gap > lost)) || Math.min(quiet, this.flown) > breath;
+  },
+  // It lets go of him, walks home and heals. One line for the whole pack.
+  giveUp(e) {
+    if (this.shaken !== this.time) this.log(e.name + ' gives up the chase.');
+    this.shaken = this.time;
+    this.retreat(e);
   },
   retreat(e) {
     this.disengage(e);
@@ -198,7 +249,9 @@ export const enemies = {
     return top > (e.threat?.get(was) || 0) * margin ? best : was;
   },
   pace(e) {
-    return chase(species[e.species]) * this.mod(e, 'speed') * (this.held(e, 'rage') ? 1.12 : 1);
+    const pace = chase(species[e.species]) * this.mod(e, 'speed') * (this.held(e, 'rage') ? 1.12 : 1);
+    // Whoever only runs draws away from everything in the end.
+    return pace - Math.max(0, pace - 5) * this.winded(e);
   },
   // Frightened people run for the nearest friend and come back with him. A slow, a snare or a last blow stops them.
   panics(e, target) {
@@ -262,7 +315,8 @@ export const enemies = {
       e.hop = { until: t + 1.7, lean: Math.random() - 0.5 };
       return;
     }
-    if (seen && this.tries(e, target, range, girth, dry)) return;
+    // Out of breath it has no more tricks for somebody who runs.
+    if (seen && this.winded(e) < 1 && this.tries(e, target, range, girth, dry)) return;
     const shoots = s.reach > 10 && !dry && (range > 4.5 || wise);
     const reach = shoots ? s.reach + girth : stand;
     // Closing in, with a little allowance for somebody who is running away.
