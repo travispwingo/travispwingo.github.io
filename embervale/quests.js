@@ -1,9 +1,10 @@
 // Quests and growth: offers, objectives, rewards, levels, talents and feats.
 import { zones, stats, xpFor, gear, dist } from './realm.js';
 import { money } from './items.js';
-import { talentPoints, spent, canLearn, talents } from './abilities.js';
+import { talentPoints, spent, canLearn, talents, rankAt, risesBy, roman } from './abilities.js';
 import { species } from './bestiary.js';
 import { feats } from './crafts.js';
+import { LAST } from './tables/climb.js';
 
 export const quests = {
   get active() {
@@ -53,24 +54,27 @@ export const quests = {
     if (this.progress(q) >= q.need) return q.receiver;
     if (q.kind === 'kill' || q.kind === 'drop') {
       if (q.dungeon && this.zone.id !== q.dungeon)
-        return this.entities.find((e) => e.kind === 'portal' && e.to === q.dungeon);
-      const prey = (e) => q.targets.includes(e.species);
-      return this.nearest(prey) || this.entities.find(prey)?.home;
+        return this.residents('portal').find((e) => e.to === q.dungeon);
+      const prey = q.targets.flatMap((species) => this.residents(species));
+      return this.nearest(() => true, Infinity, this.p, prey) || prey[0]?.home;
     }
     if (q.kind === 'visit') return q.receiver;
     if (q.kind === 'goods') {
-      if (q.goods === 'fish') return this.nearest((e) => e.zone === q.zone && e.role === 'Fishing trainer');
-      if (q.goods.startsWith('ore')) return this.nearest((e) => e.zone === q.zone && e.kind === 'ore');
+      if (q.goods === 'fish') return this.residents('npc', q.zone).find((e) => e.role === 'Fishing trainer');
+      if (q.goods.startsWith('ore')) return this.nearest('ore', Infinity, this.p, this.residents('ore', q.zone));
       const from = { meat: ['beast'], hide: ['beast'], cloth: ['humanoid'], essence: ['undead', 'elemental'] }[q.goods];
-      return this.nearest(
-        (e) => e.zone === q.zone && e.kind === 'enemy' && e.rank === 'normal' && from.includes(species[e.species].type),
-      );
+      const fits = (e) => e.rank === 'normal' && from.includes(species[e.species].type);
+      return this.nearest(fits, Infinity, this.p, this.residents('enemy', q.zone));
     }
-    return this.nearest((e) => e.zone === q.zone && e.kind === q.kind);
+    return this.nearest(q.kind, Infinity, this.p, this.residents(q.kind, q.zone));
   },
   reward(q, i = 0) {
     const gift = q.gift?.[i];
     return gift ? { ...gift, ...(gift.s === 4 ? { w: this.p.job } : { j: this.p.job }) } : null;
+  },
+  // Is there no room in the bag for what this quest gives? The page of the quest says so before anybody presses.
+  crowded(q) {
+    return !!q.gift && this.p.bag.length >= 40;
   },
   quest(q, choice = 0) {
     const p = this.p,
@@ -84,7 +88,7 @@ export const quests = {
       this.say('Quest accepted · ' + q.name);
     } else if (ready) {
       const item = this.reward(q, choice);
-      if (item && p.bag.length >= 40) return this.error('Make room in your bag for the reward first.');
+      if (this.crowded(q)) return this.error('Make room in your bag for the reward first.');
       if (q.kind === 'goods') {
         if (q.goods === 'fish') p.fish -= q.need;
         else p.mats[q.goods] -= q.need;
@@ -123,7 +127,7 @@ export const quests = {
   },
   xp(amount, kill = false) {
     const p = this.p;
-    if (p.level === 20) return 0;
+    if (p.level >= LAST) return 0;
     amount = Math.round(amount);
     if (kill && p.rested > 0) {
       const extra = Math.min(p.rested, amount);
@@ -131,7 +135,7 @@ export const quests = {
       amount += extra;
     }
     p.xp += amount;
-    while (p.level < 20 && p.xp >= xpFor(p.level)) {
+    while (p.level < LAST && p.xp >= xpFor(p.level)) {
       p.xp -= xpFor(p.level);
       p.level++;
       this.sound('level');
@@ -141,11 +145,14 @@ export const quests = {
       this.say('Level ' + p.level + '! You feel stronger.');
       for (const a of this.spells)
         if (a.level === p.level) this.log('New ability · ' + a.name, 'reward');
+      const risen = rankAt(p.job, p.level);
+      if (risen)
+        this.log(risen.ability.name + ' ' + roman(risen.rank) + ' · ' + risesBy(risen.ability) + '.', 'reward');
       if (p.level >= 4) this.log('You have a talent point to spend.', 'reward');
       this.effect(p, 'Level ' + p.level, 0xffc64e, null, { kind: 'level' });
       this.events.level?.(p.level);
     }
-    if (p.level === 20) p.xp = 0;
+    if (p.level >= LAST) p.xp = 0;
     return amount;
   },
   learn(treeIndex, row) {

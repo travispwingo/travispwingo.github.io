@@ -1,11 +1,10 @@
-// What lies beyond the edge of the map: wooded hills, ice, black crags and the southern sea, and on every
-// road that leads out a reason why nobody passes today.
+// What lies beyond the edge of the map when there is no land around it: wooded hills, ice, black crags and the
+// southern sea.
 import * as T from './lib/three.module.min.js';
 import { random, zones, dist, clamp } from './realm.js';
 import { ends, noise, outerRoad } from './relief.js';
 import { ground } from './groundwork.js';
-import { crag, dyeOf, makings, seat } from './crags.js';
-import { closings } from './closings.js';
+import { AFAR, crag, dyeOf, makings, seat } from './crags.js';
 
 const frame = [
   // x, z, width and depth of the sheets that close the map: north, south, west and east.
@@ -24,7 +23,7 @@ const outside = (x, z) => Math.hypot(Math.max(0, -90 - x, x - 450), Math.max(0, 
 const nearest = (x, z) => zones.reduce((a, b) => (dist(a, { x, z }) <= dist(b, { x, z }) ? a : b));
 
 export function* borderland(seed, world) {
-  const { height, soil, addLand, addPiece, place, plant, material, clock, lamps } = world;
+  const { height, soil, addLand, place, plant } = world;
   const rand = random(seed + 4242);
   for (const sheet of frame) {
     const mesh = yield* ground(height, soil, { ...sheet, step: 3, rand });
@@ -41,7 +40,8 @@ export function* borderland(seed, world) {
   };
   const stand = (zone, kind, x, z, scale, yaw) => {
     const [y, lie] = seat(kind, x, z, scale, land);
-    place(crag(kind).mesh, x, z, scale, yaw, y, { max: 190, tint: dyeOf(zone), lie });
+    place(crag(kind).mesh, x, z, scale, yaw, y, { max: AFAR * 2, tint: dyeOf(zone), lie });
+    place(crag(kind, true).mesh, x, z, scale, yaw, y, { min: AFAR * 2, max: 190, tint: dyeOf(zone), lie });
   };
   // Great crags break the line of the hills on both shoulders of a pass.
   for (const end of ends) {
@@ -82,6 +82,4 @@ export function* borderland(seed, world) {
     if (s > 1.15 || drift < 0.34 || roll > 0.92 - e * 0.004) continue;
     plant(zone, x, z, size, yaw, y);
   }
-  yield;
-  closings(height, material, addPiece, clock, lamps);
 }

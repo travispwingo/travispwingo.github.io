@@ -2,7 +2,8 @@
 import { $, make } from './ui.js';
 import { art, itemArt, tile } from './icons.js';
 import { tip, hideTip } from './tooltip.js';
-import { itemTip, goodTip, goodInfo, coins } from './cards.js';
+import { itemTip, goodTip, coins } from './cards.js';
+import { goodInfo } from './crafts.js';
 import { gear } from './items.js';
 import { dist, clamp } from './realm.js';
 import { options, capOf } from './settings.js';

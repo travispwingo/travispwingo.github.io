@@ -21,6 +21,13 @@ export const escort = {
   // Can somebody stand here, and walk straight to the hero?
   vacant(spot) {
     if (this.dungeon) return onFloor(spot.x, spot.z) && this.sees(this.p, spot);
+    // Out in the open land neither over the side of a bridge nor, from dry ground, in deep water.
+    if (this.afield) {
+      const step = Math.abs(this.height(spot.x, spot.z) - this.foot.y),
+        built = this.world.floorAt(this.p.x, this.p.z)?.floor;
+      if (step > (built ? 0.8 : 1.2 + dist(spot, this.p) * 0.6)) return false;
+      if (!this.swimming && this.world.depth(spot.x, spot.z) > 1) return false;
+    }
     return !this.solids.near(spot.x, spot.z).some((s) => dist(s, spot) < s.r + 0.5) && this.sees(this.p, spot);
   },
   // The first free place in the ranks for the friend with this number. Those before him have chosen already.
@@ -50,10 +57,36 @@ export const escort = {
       return;
     }
     // Far behind and out of sight for some seconds: nobody is left alone in the dark.
-    e.astray = dist(e, p) > 14 && !this.sees(e, p) ? (e.astray || 0) + dt : 0;
+    e.astray = dist(e, p) > 14 && !this.walkable(e, p) ? (e.astray || 0) + dt : 0;
     if (e.astray > 4) return this.fallIn(e);
     const pace = min(18, max(p.riding ? 13 : 6.2, dist(e, p) * 0.9));
-    this.walk(e, this.sees(e, place) ? place : this.scent(e, place), dt * pace);
+    this.walk(e, this.walkable(e, place) ? place : this.track(e, place), dt * pace);
+  },
+  // Can a friend go straight there? He must see it, and in the open land no side of a bridge and no deep water may lie
+  // between, unless he is in it already or the hero swims himself.
+  walkable(e, to, wet = this.swimming) {
+    if (!this.sees(e, to)) return false;
+    if (!this.afield) return true;
+    wet ||= this.world.depth(e.x, e.z) > 0.6;
+    const n = Math.ceil(dist(e, to) / 1.2);
+    let was = this.height(e.x, e.z);
+    for (let k = 1; k <= n; k++) {
+      const x = e.x + ((to.x - e.x) * k) / n,
+        z = e.z + ((to.z - e.z) * k) / n,
+        y = this.height(x, z);
+      if (wet ? y - was > 2.4 : Math.abs(y - was) > 1.3 || this.world.depth(x, z) > 1) return false;
+      was = y;
+    }
+    return true;
+  },
+  // Else he takes the hero's own steps, through the water as well if that was the way.
+  track(e, place) {
+    if (!this.afield) return this.scent(e, place);
+    const { trail } = this,
+      swum = trail.some((at) => this.world.depth(at.x, at.z) > 1);
+    for (const wet of swum ? [false, true] : [false])
+      for (let i = trail.length; i--; ) if (this.walkable(e, trail[i], wet)) return trail[i];
+    return trail.length ? trail.reduce((a, b) => (dist(e, b) < dist(e, a) ? b : a)) : place;
   },
   // Whoever is too close to a friend, or stands in the hero's line to `foe`, takes a step aside.
   // The hero never moves.

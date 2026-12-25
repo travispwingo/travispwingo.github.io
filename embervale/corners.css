@@ -223,6 +223,17 @@
 .goal.ready small::before {
   background: #7de35a;
 }
+/* The longer tale that a step belongs to, over the name of the step. */
+.goal small.tale {
+  margin: 0;
+  padding: 0;
+  font: italic 12px Georgia, serif;
+  color: var(--gold);
+  opacity: 0.8;
+}
+.goal small.tale::before {
+  display: none;
+}
 #tracker .hint {
   justify-self: end;
   background: radial-gradient(closest-side, #0a0a1e80, transparent);
@@ -502,7 +513,7 @@
 #context {
   left: 50%;
   transform: translateX(-50%);
-  bottom: 112px;
+  bottom: calc(112px + var(--late, 0px));
   display: flex;
   align-items: center;
   flex-direction: column;
@@ -578,7 +589,17 @@
   gap: 5px;
 }
 #actions {
+  position: relative;
   gap: 14px;
+}
+/* The abilities after the first eight, above the last five of those. */
+#later {
+  position: absolute;
+  bottom: calc(100% + 27px);
+  left: max(150px, calc(var(--key) * 3 + 15px));
+}
+#later[hidden] {
+  display: none;
 }
 #actions button {
   position: relative;
@@ -695,6 +716,11 @@
 /* Orders for a pet, above the left end of the bars. Whatever lies there makes room by --orders. */
 #play:has(#petbar:not([hidden])) {
   --orders: 20px;
+}
+/* A second row of abilities stands there too: everything above the middle of the bars moves up by --late. */
+#play:has(#later:not([hidden])) {
+  --late: calc(var(--key) + 8px);
+  --orders: var(--late);
 }
 #petbar {
   position: absolute;

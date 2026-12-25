@@ -5,24 +5,15 @@ import { make, message, threat } from './ui.js';
 import { narrow, openWindow, closeWindow, windowNamed, arrange } from './desk.js';
 import { art, itemArt, tile } from './icons.js';
 import { tip } from './tooltip.js';
-import { coins, itemTip, goodTip, goodInfo } from './cards.js';
-import { goods, materials, waters } from './crafts.js';
+import { coins, itemTip, goodTip } from './cards.js';
+import { goodInfo, materials, waters } from './crafts.js';
 import { species } from './bestiary.js';
+import { tale } from './guidebook.js';
+import { flights } from './flights.js';
+import { steeds } from './tables/stable.js';
+import { TRADES } from './tables/talk.js';
+import { aim, ripe } from './goals.js';
 
-const greetings = {
-  Warden: 'Every light in the window is someone I promised to keep safe. What news from the road?',
-  Herbalist: 'Mind the drying racks. Half of them cure you, and I have lost track of which half.',
-  Pathfinder: 'You walked all the way out here? Then you are either lost or useful.',
-  Captain: 'My sentries can hold a wall. I need someone who can leave it.',
-  'Flight trainer':
-    'Skywings know the way. You only have to hold on, and not look down until it is worth it.',
-  'Fishing trainer':
-    'Cast, wait for the splash, then reel within three breaths. The rest is patience and socks.',
-  'Stable master': 'They can tell if you are nervous. They can also tell if you have an apple.',
-  Quartermaster: 'If it is on the shelf, it is for sale. If it is on you, I might buy it.',
-  Innkeeper: 'Sit anywhere that is not on fire. The soup is hot and nobody here will ask your business.',
-  Blacksmith: 'Bring me good ore and stand back. The first one is always for practice.',
-};
 const hails = [
   'The path north has teeth. Travel with someone who has your back.',
   'I sold my good boots for a better map. Ask me how that went.',
@@ -43,17 +34,18 @@ export function conversations(g, { studio, map, kit }) {
   }
   const leave = () => closeWindow('npc');
   // One quest on parchment: words, objective and pay. Reward gear becomes a set of choices when `pick` is given.
-  function sheet(page, q, { text, pick, chosen = 0 } = {}) {
+  function sheet(page, q, { text, pick, chosen = 0, over = ripe(g, q) } = {}) {
     const n = Math.max(0, g.progress(q)),
-      live = p.quests[q.id] >= 0;
-    page.append(make('h3', null, q.name, q.elite && make('small.elite', null, 'Bring allies')));
+      live = g.progress(q) >= 0,
+      counted = q.need > 1 && !['visit', 'judge'].includes(q.kind);
+    page.append(make('h3', null, tale(q), q.name, q.elite && make('small.elite', null, 'Bring allies')));
     for (const part of [].concat(text)) page.append(make('p.speech', null, part));
     page.append(
       make('h4', null, 'Objective'),
       make(
-        'p.task' + (live && n >= q.need ? '.done' : ''),
+        'p.task' + (live && over ? '.done' : ''),
         null,
-        q.task + (live && q.kind !== 'visit' ? '  ' + n + '/' + q.need : ''),
+        (live && !over ? aim(g, q) + '.' : q.task) + (live && counted ? '  ' + n + '/' + q.need : ''),
       ),
     );
     page.append(make('h4', null, pick ? 'Choose your reward' : 'Reward'));
@@ -77,18 +69,20 @@ export function conversations(g, { studio, map, kit }) {
       const b = make(
         'div.prize.q1',
         { html: tile(art(q.pack[0])), tabIndex: 0 },
-        make('span', null, (goods[q.pack[0]] || materials[q.pack[0]]).name + ' ×' + q.pack[1]),
+        make('span', null, goodInfo(q.pack[0]).name + ' ×' + q.pack[1]),
       );
       tip(b, () => goodTip(q.pack[0], g.owned(q.pack[0])));
       pay.append(b);
     }
     page.append(pay, make('p.sum', null, coins(q.coin), make('b', null, q.xp + ' experience')));
   }
+  // Somebody of a story wears what he is, without a trade on his plate.
+  const sitter = (e) => (e.garb ? { ...e, role: e.garb } : e);
   // The speaker's portrait beside whatever they have to say.
   function scene(e, words, kind = '') {
     const el = open(e, e.name, kind),
       face = make('i.face');
-    if (e.race !== undefined) studio.hang(face, () => studio.portrait(e));
+    if (e.race !== undefined) studio.hang(face, () => studio.portrait(sitter(e)));
     const head = make(
       'header',
       null,
@@ -115,29 +109,50 @@ export function conversations(g, { studio, map, kit }) {
     if (g.business(e).some((x) => x.state !== 'active')) talk(e);
     else leave();
   };
-  function questPage(e, { q, state }, chosen = 0) {
-    const el = open(e, e.name),
+  // `answer` is the number of what the hero has answered, where he was asked something.
+  function questPage(e, { q, state }, chosen = 0, answer = -1) {
+    const ready = state === 'ready';
+    if (ready && q.answers && answer < 0) return question(e, q);
+    const el = open(e, e.kind === 'spot' ? q.name : e.name),
       page = make('div.parchment');
     el.append(page);
-    const ready = state === 'ready',
-      face = make('i.face');
-    page.append(face);
-    studio.hang(face, () => studio.portrait(e));
+    if (e.race !== undefined) {
+      const face = make('i.face');
+      page.append(face);
+      studio.hang(face, () => studio.portrait(sitter(e)));
+    }
     sheet(page, q, {
-      text: ready ? q.thanks : state === 'offer' ? q.brief : ['How does it go out there?', q.brief],
+      text: ready ? (q.answers?.[answer].end ?? q.thanks) : state === 'active' && !q.land
+        ? ['How does it go out there?', q.brief] : q.brief,
       chosen,
-      pick: ready && q.gift && ((i) => questPage(e, { q, state }, i)),
+      over: ready || ripe(g, q),
+      pick: ready && q.gift && ((i) => questPage(e, { q, state }, i, answer)),
     });
     const foot = make('div.pair');
+    // A full bag is told before anybody presses, with the way to it, and where the eye is. As soon as there is
+    // room the page is written anew.
+    const full = ready && g.crowded(q);
+    if (full) {
+      page.querySelector('h4').before(
+        make('p.task', null, make('b', null, 'Your bag is full. Make room for the reward first.')));
+      button('Open the Bag', () => show('Bag'), true, foot);
+      const w = windowNamed('npc');
+      w.draw = () => questPage(e, { q, state }, chosen, answer);
+      w.watch = () => g.crowded(q);
+      w.seen = true;
+    }
     el.append(foot);
     if (state === 'active') button('Show me the way', () => go(g.objective(q), true), true, foot);
-    else
+    else if (!full)
       button(
         ready ? 'Complete Quest' : 'Accept Quest',
         () => {
-          const before = p.quests[q.id];
-          g.quest(q, chosen);
-          if (p.quests[q.id] !== before) after(e);
+          const before = g.progress(q),
+            next = g.quest(q, chosen, answer);
+          if (g.progress(q) === before) return;
+          // What begins by itself is told at once.
+          if (next?.brief) questPage(e, { q: next, state: 'active' });
+          else after(e);
         },
         true,
         foot,
@@ -149,6 +164,21 @@ export function conversations(g, { studio, map, kit }) {
       foot,
     );
   }
+  // Somebody asks, and the hero decides. Under every answer stands what it will cost, so that nobody chooses blind. It
+  // has a line of its own, also for whoever has the page read to him, and there it is called by its name.
+  function question(e, q) {
+    const el = scene(e, q.ask),
+      list = make('div.options');
+    q.answers.forEach(({ say, cost }, i) =>
+      option(list, '❧', make('span', null, make('b.say', null, say), make('br'), make('small', null, cost)),
+        () => questPage(e, { q, state: 'ready' }, 0, i)).setAttribute('aria-label', `${say} The price: ${cost}`));
+    el.append(list);
+    parting(el, 'I have to think about it');
+  }
+  // A step that ends where the work was: what is found is read on the spot, at his own feet.
+  function found(q) {
+    if (q && !p.corpse) questPage({ kind: 'spot', name: q.name, x: p.x, z: p.z }, { q, state: 'ready' });
+  }
   // The way out of a conversation is its last row, and always in view.
   const parting = (el, words = 'Farewell') =>
     option(el.appendChild(make('div.options.parting')), '‹', words, leave);
@@ -159,7 +189,9 @@ export function conversations(g, { studio, map, kit }) {
     list.append(b);
     return b;
   }
-  function talk(e, stay = false) {
+  function talk(somebody, stay = false) {
+    // The way may have led to where somebody lives. By now he is awake.
+    const e = g.byId(somebody.id) ?? somebody;
     if (e.kind === 'player') return meet(e);
     if (e.kind === 'shrine') return shrine(e);
     const jobs = g.business(e),
@@ -168,11 +200,14 @@ export function conversations(g, { studio, map, kit }) {
     // Someone with a single thing to say gets straight to it.
     if (!stay && !serve && (fresh.length === 1 || jobs.length === 1))
       return questPage(e, fresh[0] || jobs[0]);
-    const el = scene(e, greetings[e.role] || 'Well met.', e.role === 'Flight trainer' ? 'flight' : '');
-    const list = make('div.options');
+    const el = scene(e, g.greeting?.(e) || TRADES[e.role]?.[0] || 'Well met.', e.role === 'Flight trainer' ? 'flight' : '');
+    // What he asks for or waits for comes before what he sells.
+    const asks = make('div.options'),
+      extra = make('div.service'),
+      list = make('div.options');
     for (const job of jobs)
-      option(list, job.state === 'offer' ? '!' : '?', job.q.name, () => questPage(e, job), '.' + job.state);
-    const extra = make('div.service');
+      option(asks, job.state === 'offer' ? '!' : '?', job.q.name, () => questPage(e, job), '.' + job.state);
+    if (jobs.length) el.append(asks);
     el.append(extra, list);
     if (serve) serve(e, extra, list);
     if (!jobs.length && !serve)
@@ -215,13 +250,13 @@ export function conversations(g, { studio, map, kit }) {
       option(list, 'bread', 'A loaf for the road · ' + money(2), () => {
         if (g.buy({ good: 'bread', cost: 2 })) message('Hearth Bread · you have ' + p.goods.bread);
       });
-      if (p.hearth === g.zone.id) list.append(make('p.note', null, 'Your Homeward Lantern is lit for this town.'));
+      if (home()) list.append(make('p.note', null, 'Your Homeward Lantern is lit for this town.'));
       else
         option(
           list,
           'hearth',
           'Make this my home',
-          act(() => bind()),
+          act(() => g.bind()),
         );
       option(list, 'feast', 'Use the kitchen', () => turn('Crafting', 'cooking'));
     },
@@ -244,34 +279,10 @@ export function conversations(g, { studio, map, kit }) {
       const d = dungeons.find((x) => x.zone === g.zone.id);
       if (d)
         option(list, 'seal-arcane', 'Point me to ' + d.name, () =>
-          go(g.entities.find((x) => x.kind === 'portal' && x.to === d.id)),
+          go(g.residents('portal').find((x) => x.to === d.id)),
         );
     },
-    'Flight trainer'(e, el, list) {
-      const chart = make('canvas', { className: 'atlas', width: 1080, height: 720 });
-      const wrap = make('div.flights', null, chart);
-      map(chart, true, true);
-      for (const z of zones) {
-        const here = z === g.zone;
-        const b = make(
-          'button' + (here ? '.here' : ''),
-          {
-            disabled: here,
-            onclick: act(() => g.fly(z.id)),
-            style: 'left:' + ((z.x + 90) / 5.4).toFixed(1) + '%;top:' + ((z.z + 270) / 3.6).toFixed(1) + '%',
-          },
-          make('b', null, z.town),
-          make(
-            'small.' + threat(z.level - p.level),
-            null,
-            here ? 'You are here' : 'Level ' + z.level + '–' + z.high,
-          ),
-        );
-        wrap.append(b);
-      }
-      el.append(wrap);
-      list.append(make('p.note', null, 'Any landing costs ' + money(5) + '. You have ', coins(p.coin)));
-    },
+    'Flight trainer': flights({ g, map, option, act }),
     'Fishing trainer'(e, el, list) {
       if (!p.fishing)
         option(list, 'fish', 'Teach me to fish · ' + money(2), () => {
@@ -291,7 +302,7 @@ export function conversations(g, { studio, map, kit }) {
           act(() => g.use('fish')),
         );
       if (p.fishing) {
-        const { needs, teaches } = waters[e.zone];
+        const { needs, teaches } = waters[zones[e.zone].like];
         el.append(
           make(
             'p.note',
@@ -312,32 +323,30 @@ export function conversations(g, { studio, map, kit }) {
           talk(e, true);
         });
     },
-    'Stable master'(e, el) {
+    'Stable master'(e, el, list) {
+      if (!p.stable.length) option(list, 'mount0', 'Lend me a pony for one trip', act(() => g.borrow()));
       mounts.forEach((name, i) => {
         const owned = p.stable.includes(i),
-          cost = i * 38;
+          { level, price, pace } = steeds[i],
+          young = !owned && p.level < level;
         const line = row(
           el,
           art('mount' + i),
           name,
-          12 + 2 * i + ' m/s' + (p.mount === i ? ' · saddled' : ''),
+          pace + ' m/s' + (young ? ' · from level ' + level + ' on' : owned && p.mount === i ? ' · saddled' : ''),
         );
-        if (!owned) line.append(coins(cost));
-        if (p.mount !== i)
-          line.append(
-            small(owned ? 'Saddle' : 'Buy', () => {
-              if (!owned) {
-                if (p.coin < cost) return message('You need ' + money(cost - p.coin) + ' more.', 'refusal');
-                p.coin -= cost;
-                p.stable.push(i);
-                g.sound('coin');
-              }
-              p.mount = i;
-              g.save();
-              g.say(name + ' is saddled and ready.');
-              talk(e, true);
-            }),
-          );
+        if (!owned) line.append(coins(price));
+        if (young || (owned && p.mount === i)) return;
+        line.append(
+          small(owned ? 'Saddle' : 'Buy', () => {
+            const no = owned ? '' : g.buyMount(i);
+            if (no) return message(no, 'refusal');
+            p.mount = i;
+            g.save();
+            g.say(name + ' is saddled and ready.');
+            talk(e, true);
+          }),
+        );
       });
     },
   };
@@ -456,19 +465,16 @@ export function conversations(g, { studio, map, kit }) {
     el.append(foot);
   }
   const remember = (item) => (sold = [item, ...sold].slice(0, 12));
-  function bind() {
-    p.hearth = g.zone.id;
-    g.sound('bond');
-    g.say('Your Homeward Lantern is lit for ' + g.zone.town);
-  }
+  // Is the lantern lit for the place he is in?
+  const home = () => [`h:${g.zone.id}:inn`, g.zone.id + ':0'].includes(p.bound ?? `h:${p.hearth}:inn`);
   function shrine(e) {
     const el = scene(e, 'Cool light turns slowly inside the crystal. It feels like being remembered.');
     el.querySelector('.face').style.backgroundImage = 'url(' + art('hearth') + ')';
     const list = make('div.options');
     el.append(list);
-    if (p.hearth === g.zone.id)
+    if (home())
       list.append(make('p.note', null, 'Your Homeward Lantern is already lit for ' + g.zone.town + '.'));
-    else option(list, 'hearth', 'Set hearth to ' + g.zone.town, act(bind));
+    else option(list, 'hearth', 'Set hearth to ' + g.zone.town, act(() => g.bind()));
     parting(el, 'Step away');
   }
   // The angel asks a price, so the dead hear it before they agree.
@@ -579,6 +585,7 @@ export function conversations(g, { studio, map, kit }) {
   }
   return {
     talk,
+    found,
     portal,
     spirit,
     sheet,

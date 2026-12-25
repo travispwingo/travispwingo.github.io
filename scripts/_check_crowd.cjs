@@ -58,6 +58,30 @@ module.exports = (tools, now) => {
       );
       return [...outside, ...over];
     });
+  // Words of the world and words of the page that lie over each other, by more than the thickness of a stroke.
+  const crossed = () =>
+    now().page.evaluate(() => {
+      const world = ['.waymark b', '.waymark small', '.fanfare', '#notice p', '#tags > div:not(.damage, .waymark)'],
+        page = ['#unit', '#target', '.member', '#surroundings', '.stud', '#tracker', '.toast', '#chat', '#stick'],
+        pads = ['#interact', '#guidance', '#casting', '#petbar', '#jump', '#more', '#actions button'],
+        seen = (sel) =>
+          [...document.querySelectorAll(sel)]
+            .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.offsetWidth)
+            .map((el) => ({ sel, el, r: el.getBoundingClientRect() })),
+        words = world.flatMap(seen),
+        all = [...words, ...[...page, ...pads].flatMap(seen)];
+      return words.flatMap(({ sel, el, r }, i) => [
+        ...(Math.min(r.left, r.top + 40, innerWidth - r.right, innerHeight - r.bottom) < -1
+          ? [sel + ' leaves the page'] : []),
+        ...all
+          .slice(i + 1)
+          .filter((o) => !(el.closest('.waymark') && o.el.closest('.waymark')))
+          .filter((o) => Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left) > 5)
+          .filter((o) => Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top) > 5)
+          .map((o) => sel + ' and ' + o.sel + ': ' + el.textContent + ' / ' + o.el.textContent.slice(0, 30)
+            + ' at ' + [r, o.r].map((b) => [b.left, b.top, b.right, b.bottom].map(Math.round))),
+      ]);
+    });
   // Buttons that a thumb finds without scrolling: inside the page and not under anything.
   const reachable = async (...names) => {
     const { page } = now(),
@@ -177,6 +201,51 @@ module.exports = (tools, now) => {
       // Nobody is offered a talk that is already going on.
       await now().page.waitForSelector('#interact', { state: 'hidden' });
       console.log('Accept, Enter, Farewell and all six flights lie under a thumb');
+    },
+
+    // The sign that leads the way, the names over the heads, praise, refusals and all that has a frame: whichever way
+    // the hero looks, no writing lies over any other, and nothing is cut off by the edge of the page.
+    async signs() {
+      const sizes = { small: [[390, 844], [667, 375], [768, 1024]], wide: [[1280, 800]] },
+        quests = Object.fromEntries([0, 1, 2, 3].map((id) => [id, 0]));
+      let looks = 0;
+      for (const [kind, list] of Object.entries(sizes)) {
+        const hero = { level: 9, job: 1, race: 1, pets: [1, 0, 0, 0, 0], pet: 0, x: -2, z: 6 };
+        await start(hero, kind === 'small' ? phone : undefined);
+        const { page } = now();
+        await page.evaluate((quests) => {
+          Object.assign(window.realm.p.quests, quests);
+          window.realm.p.follow.quest = 0;
+        }, quests);
+        // What a day in the village may tell, one thing after the other.
+        const told = [
+          (g) => g.error('Another action is in progress.'),
+          (g) => g.events.done({ name: 'A brewer\'s favor for the old mill', xp: 420 }),
+          (g) => g.events.level(10),
+          (g) => g.log('You feel rested.'),
+        ];
+        for (const [width, height] of list) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(1200);
+          for (const tell of told) {
+            await page.evaluate('(' + tell + ')(window.realm)');
+            // Praise springs open wider than it is.
+            await page.waitForTimeout(500);
+            for (let n = 0; n < 12; n++) {
+              await page.evaluate((yaw) => (window.realm.yaw = yaw), (n * Math.PI) / 6);
+              // Names glide to their places: a third of a second, and at least six pictures.
+              await page.evaluate(async () => {
+                const from = performance.now();
+                for (let i = 0; i < 6 || performance.now() - from < 350; i++) await new Promise(requestAnimationFrame);
+              });
+              assert.deepEqual(await crossed(), [], 'At ' + width + 'x' + height + ', view ' + n);
+              looks++;
+            }
+          }
+          await shot('signs-' + width);
+        }
+      }
+      console.log('The sign, the names and the news keep clear of all writing in ' + looks + ' looks at four sizes');
     },
 
     async crowd() {

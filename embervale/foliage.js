@@ -303,14 +303,15 @@ function* paintSheet() {
 // average in black and every distant tree grows a dark outline.
 function* spreadPigment(c) {
   const under = surfaceOf(wide, tall);
+  under.imageSmoothingQuality = 'high';
   for (const n of [8, 32, 128, 256]) {
-    const small = surfaceOf(n * columns, n * rows);
+    const small = surfaceOf(n * columns, n * rows),
+      thick = surfaceOf(n * columns, n * rows);
     small.drawImage(c.canvas, 0, 0, n * columns, n * rows);
-    under.imageSmoothingQuality = 'high';
-    for (let i = 0; i < 6; i++) {
-      under.drawImage(small.canvas, 0, 0, wide, tall);
-      yield;
-    }
+    // Six coats cover. They are laid on while the picture is small.
+    for (let i = 0; i < 6; i++) thick.drawImage(small.canvas, 0, 0);
+    under.drawImage(thick.canvas, 0, 0, wide, tall);
+    yield;
   }
   under.drawImage(c.canvas, 0, 0);
   yield;
@@ -379,9 +380,9 @@ function* mipChain(base) {
   return levels;
 }
 
-const painted = once(function* () {
-  const pixels = yield* spreadPigment(yield* paintSheet()),
-    sheet = new T.DataTexture(pixels, wide, tall);
+function* paint(sheet) {
+  const pixels = yield* spreadPigment(yield* paintSheet());
+  sheet.image = { data: pixels, width: wide, height: tall };
   sheet.mipmaps = yield* mipChain(pixels);
   sheet.colorSpace = T.SRGBColorSpace;
   sheet.flipY = true;
@@ -389,8 +390,19 @@ const painted = once(function* () {
   sheet.minFilter = T.LinearMipmapLinearFilter;
   sheet.magFilter = T.LinearFilter;
   sheet.anisotropy = 4;
+  // Nobody reads it any more once it lies on the card, and it is heavier than all the land in sight. The smaller
+  // sizes stay on a small screen, where the open land makes a sheet of its own out of them.
+  sheet.onUpdate = () => {
+    for (const part of [sheet.image, ...(compact ? sheet.mipmaps.slice(0, 1) : sheet.mipmaps)]) part.data = null;
+  };
   sheet.needsUpdate = true;
   return sheet;
-});
-export const foliageSheet = painted.now;
-export const foliageWork = painted.steps;
+}
+let painted = once(() => paint(new T.DataTexture()));
+export const foliageSheet = () => painted.now();
+// Another journey in the same page has a card of its own. For that one it is painted again, into the same sheet.
+export function* foliageWork() {
+  const sheet = yield* painted.steps();
+  if (!sheet.image.data) painted = once(() => paint(sheet));
+  return yield* painted.steps();
+}

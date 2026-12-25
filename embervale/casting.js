@@ -3,6 +3,7 @@
 import { stats, dist } from './realm.js';
 import { abilities, schools, tuned } from './abilities.js';
 import { goods } from './crafts.js';
+import { species } from './bestiary.js';
 
 export const GCD = 1.5;
 // A press this shortly before the hand is free again is kept, not lost.
@@ -46,7 +47,7 @@ export const casting = {
   prey() {
     const e = this.focus;
     if (e?.kind === 'enemy' && this.live(e)) return e;
-    return this.nearest((x) => x.kind === 'enemy' && dist(x, this.p) < 38 && this.sees(this.p, x), 38);
+    return this.nearest((x) => x.kind === 'enemy' && !species[x.species].prey && dist(x, this.p) < 38 && this.sees(this.p, x), 38);
   },
   // Out of reach: walk there if the player likes to be walked, else say so and keep the weapon ready.
   approach(e, use) {
@@ -165,6 +166,7 @@ export const casting = {
     this.shown = { id: a.id, school: a.school, at: this.time };
     if (p.job >= 2 || a.heal || a.hot || a.shield || a.buff)
       this.sound(a.heal || a.hot ? 'heal' : 'release', true, { school: a.school });
+    if (a.level > 20 && !a.channel) this.sound('tune.' + a.id, true);
     if (a.range === 0 || a.friend)
       this.effect(target === p || !target ? p : target, a.dmg || a.aoe ? '' : a.name, schools[a.school], null, {
         kind: a.aoe ? 'burst' : a.leap ? 'leap' : 'buff',
@@ -190,7 +192,9 @@ export const casting = {
     }
     if (a.shield)
       this.affix(target, { id: 'shield', name: a.name, good: true, time: a.time, school: a.school, by: p, absorb: this.maxOf(target) * a.shield });
-    if (a.heal) this.mend(a.friend ? target : p, a.heal, a.name);
+    if (a.whole) for (const u of [p, ...this.party.filter((m) => !m.down)]) this.mend(u, a.heal, a.name);
+    else if (a.heal) this.mend(a.friend ? target : p, a.heal, a.name);
+    if (a.fuel) p.mana = Math.min(stats(p).mana, p.mana + stats(p).mana * a.fuel);
     if (a.pet && this.petAlive) this.heal(this.pet, a.pet, { name: a.name });
     if (a.hot)
       this.affix(a.friend ? target : p, {
@@ -215,22 +219,28 @@ export const casting = {
     if (!a.dmg && !a.dot && !a.root && !a.hex) return;
     const centre = a.range === 0 ? p : target;
     const foes = a.aoe
-      ? this.entities
+      ? this.around
           .filter((e) => e.kind === 'enemy' && this.live(e) && dist(e, centre) < a.aoe + this.girth(e) && this.sees(centre, e))
           .sort((x, y) => dist(x, centre) - dist(y, centre))
           .slice(0, a.max)
       : [target];
+    // What falls out of the sky is seen where it falls, once for all whom it strikes.
+    if (a.sky && a.aoe && target.kind !== 'spot')
+      this.effect(target, '', schools[a.school], null, { kind: 'burst', school: a.school, radius: a.aoe, name: a.name });
     const { crit } = stats(p),
       magic = p.job > 1 || a.school === 'frost';
     let landed = false;
     for (const e of foes) {
       if (!this.live(e)) continue;
-      const boss = e.rank === 'boss' || e.rank === 'world';
-      const hit = this.assail(e, this.power * (a.dmg || 0) * (0.92 + Math.random() * 0.16), {
-        school: a.school, name: a.name, magic, crit, ranged: p.job > 0, threat: a.threat || 1, idle: !a.dmg,
+      const boss = e.rank === 'boss' || e.rank === 'world',
+        fast = a.brittle && (this.held(e, 'root') || this.held(e, 'stun')),
+        harm = this.power * (a.dmg || 0) * (0.92 + Math.random() * 0.16) * (fast ? a.brittle : 1);
+      const hit = this.assail(e, harm, {
+        school: a.school, name: a.name, magic, crit, ranged: p.job > 0 || a.range > 9, threat: a.threat || 1, idle: !a.dmg,
       });
       if (!hit) continue;
       landed = true;
+      if (a.leech) this.mend(p, (harm * a.leech) / this.maxOf(p), a.name);
       if (!this.live(e)) continue;
       const root = a.root && !boss,
         stun = a.stun && !boss;
@@ -243,6 +253,10 @@ export const casting = {
           id: a.id, name: a.name, time: a.dot.time, school: a.school, by: p,
           tick: { every: a.dot.every, dmg: (this.power * a.dot.coef * a.dot.every) / a.dot.time },
         });
+      if (a.mark) {
+        const { time, ...mods } = a.mark;
+        this.affix(e, { id: a.id, name: a.name, time, mods, school: a.school, by: p });
+      }
       if (root) this.affix(e, { id: 'root', name: a.name, time: a.root, root: true, school: a.school, by: p });
       if (a.hex) {
         if (boss) {
@@ -300,6 +314,7 @@ export const casting = {
         c.waves++;
         const spot = c.target === this.p ? this.p : { x: c.target.x, z: c.target.z, kind: 'spot' };
         this.swing = t;
+        if (a.level > 20) this.sound('tune.' + c.id, true);
         this.effect(spot, '', schools[a.school], null, { kind: 'burst', school: a.school, radius: a.aoe, name: a.name });
         this.strike({ ...a, id: c.id }, spot);
         if (a.mend) for (const u of [this.p, ...this.party]) if (!u.down) this.heal(u, a.mend, { name: a.name });

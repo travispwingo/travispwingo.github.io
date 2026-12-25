@@ -1,6 +1,6 @@
-import { races, classes, zoneAt, xpFor } from './realm.js';
+import { races, classes, xpFor } from './realm.js';
 import { validName, newHero } from './save.js';
-import { heroes as kept, roster, unread, heroOf, landOf, enlist } from './heroes.js';
+import { heroes as kept, roster, unread, heroOf, landOf, regionOf, enlist } from './heroes.js';
 import { hold, save, saveAsAnother, onTrouble } from './heroes.js';
 import { strongbox } from './strongbox.js';
 import { $, icon, face, message, action, closePanel } from './ui.js';
@@ -102,14 +102,18 @@ function gather() {
     import('./gallery.js'),
     import('./wardrobe.js'),
     import('./prewarm.js'),
-  ]).then(async ([{ play }, { openGallery }, { fillWardrobe }, { rehearsal }]) => {
+  ]).then(async ([{ play }, { openGallery }, { fillWardrobe }, { rehearsal, mix }]) => {
     await openGallery();
+    mix();
     return { play, fillWardrobe, rehearsal };
   });
   // Whatever failed can be tried again.
   gathering.catch(() => (gathering = null));
   return gathering;
 }
+// The land takes longest, and it needs no paintings. So a worker begins with it as soon as anybody knows
+// whose land it will be.
+const plough = (p) => import('./view.js').then(({ foresee }) => void foresee(p));
 // While somebody chooses a hero, the paint is mixed and the land around that hero is built, in the gaps
 // between frames. Another choice begins with another land, and whoever enters takes over what there is.
 let rehearsing;
@@ -118,7 +122,9 @@ async function rehearse() {
     wanted = () => rehearsing === p;
   rehearsing = p;
   try {
+    await plough(p);
     const { fillWardrobe, rehearsal } = await gather();
+    if (!wanted()) return;
     await fillWardrobe(6);
     await atLeisure(rehearsal(p), wanted);
   } catch {
@@ -148,11 +154,9 @@ async function enter(p, steal = false) {
   $('#enter').textContent = 'Entering…';
   $('#crossing').classList.toggle('plain', !painted(p));
   // Paintings that are still downloading should not leave the player looking at a button.
-  const patience = game ? 0 : setTimeout(() => lowerCurtain(zoneAt(p.x, p.z), p.race), 250);
+  const patience = game ? 0 : setTimeout(() => lowerCurtain(regionOf(p), p.race), 250);
   try {
-    const { play, fillWardrobe } = await gather();
-    fillCurtain(0.08);
-    await fillWardrobe(30);
+    const [{ play }] = await Promise.all([gather(), plough(p)]);
     fillCurtain(0.18);
     // The same hero again: only the world is built anew around him.
     if (game?.hero !== p) {
@@ -166,7 +170,7 @@ async function enter(p, steal = false) {
     }
     closePanel();
     stage.dismiss();
-    await lowerCurtain(zoneAt(p.x, p.z), p.race);
+    await lowerCurtain(regionOf(p), p.race);
     game?.stop();
     game = null;
     fillCurtain(0.2);
@@ -254,7 +258,7 @@ function heroes() {
   list.replaceChildren();
   for (const p of saved) {
     const title = 'Level ' + p.level + ' · ' + races[p.race][0] + ' ' + classes[p.job][0];
-    const zone = zoneAt(p.x, p.z);
+    const zone = regionOf(p);
     const b = action(
       '',
       () => {

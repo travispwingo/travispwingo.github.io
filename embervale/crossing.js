@@ -1,5 +1,6 @@
 import { $ } from './ui.js';
 import { capOf } from './settings.js';
+import { LAST } from './tables/climb.js';
 
 // A painted curtain hides the work of building the world, and falls again at every dungeon door.
 // Each place crops one of the two panoramas and washes it in its own light:
@@ -34,6 +35,12 @@ const tips = [
   'Talents wait under {Talents}. A few well placed ranks change how a skill feels.',
   'Dungeons are built for a party. Press {Party} to gather one.',
   'Press {mount} to ride between towns.',
+  'No fight has to be finished. Run, and most enemies tire of the chase.',
+  'Nobody follows you into a town, a village or the light of a shrine.',
+  'Beyond the gates of the six regions lies a wide land, with villages and work along every road.',
+  'Signposts at the forks name the next village, how far it is, and in red how dangerous it grows there.',
+  'You can climb to level ' + LAST + '. The lands far from Bellwick are waiting for you.',
+  'A skywing takes you to every village you have walked to.',
 ];
 let turn = Math.floor(Math.random() * tips.length),
   bar,

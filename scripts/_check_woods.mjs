@@ -25,7 +25,7 @@ for (let h = 0; h < 24; h += 0.05) {
   before = now;
 }
 assert.equal(phases(12.5).day, 1);
-assert.equal(phases(17.5).gold, 1);
+assert.equal(phases(18.6).gold, 1);
 assert.equal(phases(23).night, 1);
 
 // The weather: the same for the same second, never sudden, mostly fair, and of a kind that suits the land.

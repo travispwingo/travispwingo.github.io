@@ -7,6 +7,10 @@ import { steeds } from './steeds.js';
 import { flyers } from './skywing.js';
 import { fowl } from './fowl.js';
 import { critters } from './critters.js';
+import { hares } from './beasts/hares.js';
+import { deer } from './beasts/deer.js';
+import { sheep } from './beasts/sheep.js';
+import { birds } from './beasts/birds.js';
 import { frogs } from './frogs.js';
 import { boars } from './boars.js';
 import { snapjaws } from './snapjaws.js';
@@ -25,6 +29,10 @@ export const beasts = {
   ...flyers,
   ...fowl,
   ...critters,
+  ...hares,
+  ...deer,
+  ...sheep,
+  ...birds,
   ...frogs,
   ...boars,
   ...snapjaws,

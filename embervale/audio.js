@@ -292,7 +292,7 @@ export function footstep(ground, strength = 1, at) {
   if (ctx?.state !== 'running') return;
   const own = !at || at === realm?.p,
     level = strength * (own ? 0.72 : 0.5);
-  const name = takes['step.' + ground] ? 'step.' + ground : 'step.dirt';
+  const name = takes['step.' + ground] ? 'step.' + ground : ground === 'ice' ? 'step.stone' : 'step.dirt';
   const riding = own && realm?.p.riding;
   if (strength > 1) play('land', { at: own ? null : at, level: 0.8 });
   const from = { at: own ? null : at, pan: random() * 0.16 - 0.08 };
@@ -303,7 +303,7 @@ export function footstep(ground, strength = 1, at) {
 // Some of the blows of a creature are heard as an effort of its own, and never two of a kind at once.
 const cried = new WeakMap();
 function efforts(g) {
-  for (const e of g.entities) {
+  for (const e of g.around) {
     if (e.kind !== 'enemy' || !(g.time - e.struck < 0.25) || cried.get(e) === e.struck) continue;
     cried.set(e, e.struck);
     const family = voiceOf(e.species)?.family;

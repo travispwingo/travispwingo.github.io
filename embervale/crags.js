@@ -6,13 +6,17 @@ import { built } from './layout.js';
 import { prop } from './models.js';
 import { surface } from './paint.js';
 import { bedrock } from './groundwork.js';
+import { spent } from './leafcraft.js';
 
 const { smoothstep: ease, clamp } = T.MathUtils;
+// Metres from which a rock is drawn from fewer faces, and how many times fewer its stones are divided then.
+export const AFAR = 48;
+let fewer = 0;
 
 // A stone of the given size, cut by random planes. Where two cuts meet the edge is rounded and catches the
 // light. `beds` lays it down in level courses, `lean` tips it, `taper` draws the top in.
 function chisel(seed, [w, h, d], { cuts = 16, detail = 5, beds = 0, lean = 0, taper = 0 } = {}) {
-  const g = new T.IcosahedronGeometry(1, detail),
+  const g = new T.IcosahedronGeometry(1, fewer ? Math.max(2, detail - fewer) : detail),
     v = g.attributes.position,
     rand = random(seed),
     dir = new T.Vector3();
@@ -193,7 +197,16 @@ const kinds = {
   }),
 };
 const cache = {};
-export const crag = (kind) => (cache[kind] ??= kinds[kind]());
+// With `plain` the same rock as one sees it from afar.
+export function crag(kind, plain = false) {
+  const key = kind + (plain ? ' afar' : '');
+  if (!cache[key] || spent(cache[key].mesh)) {
+    fewer = plain ? 2 : 0;
+    cache[key] = kinds[kind]();
+    fewer = 0;
+  }
+  return cache[key];
+}
 // How a rock comes to rest at a place: it sinks until its whole rim is in the ground, so that no slope shows
 // its underside. Broad stones lie down along the hillside, tall ones stay all but upright. Answers [height,
 // the slope it lies on].
@@ -252,7 +265,8 @@ export function outcrops(zone, { place, height, seed, nodes }) {
     const { mesh, r, h } = crag(kind),
       room = (r + 0.6) * scale;
     const [y, lie] = seat(kind, x, z, scale, height.land);
-    place(mesh, x, z, scale, yaw, y, { max: r ? 150 : 60, tint: dyeOf(zone), lie });
+    place(mesh, x, z, scale, yaw, y, { max: AFAR, tint: dyeOf(zone), lie });
+    place(crag(kind, true).mesh, x, z, scale, yaw, y, { min: AFAR, max: r ? 150 : 60, tint: dyeOf(zone), lie });
     taken.push({ x, z, room });
     if (r) stops.push({ x, z, r: r * scale, h: h * scale });
   };

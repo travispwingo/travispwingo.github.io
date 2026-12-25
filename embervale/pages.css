@@ -168,6 +168,9 @@
   display: grid;
   gap: 5px;
 }
+.options + .service {
+  margin-top: 5px;
+}
 .option {
   display: flex;
   align-items: center;
@@ -181,7 +184,7 @@
   border-radius: 4px;
   background: linear-gradient(90deg, #272a58, #12132c);
 }
-.option:hover {
+.option:is(:hover, .lit) {
   border-color: #ffd98c;
   background: linear-gradient(90deg, #4a3a8c, #1c1a40);
 }
@@ -375,6 +378,9 @@
 #desk > [data-kind~='map'] {
   width: min(1280px, 96vw, max(560px, 118vh - 170px) + 272px);
 }
+#desk > [data-kind~='map']:has(.mapbar) {
+  width: min(1280px, 96vw, max(560px, 118vh - 238px) + 272px);
+}
 /* As wide as the map can be without scrolling. */
 #desk > [data-kind~='flight'] {
   width: min(640px, 96vw, (var(--most) - 246px) * 1.5 + 54px);
@@ -431,6 +437,37 @@
 .flights .here {
   background: #1f5a34e8;
   opacity: 1;
+}
+/* Villages out in the land: studs on the parchment, each with a line in the list below. */
+.flights .pin {
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--gold);
+  font-size: 15px;
+  line-height: 1;
+}
+.flights .pin:is(:hover, :focus-visible, .lit) {
+  scale: 1.3;
+  outline: 3px solid var(--gold);
+}
+.landings {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+}
+.landings:empty {
+  display: none;
+}
+.landings small {
+  margin-left: 9px;
+}
+.landings .fare {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--gold);
 }
 
 /* ——— Settings, keys and help ——— */

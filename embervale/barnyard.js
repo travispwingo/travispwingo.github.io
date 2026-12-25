@@ -175,12 +175,30 @@ const plumage = [0xf7efe2, 0xc9793e, 0x8a5636, 0xf7efe2, 0x5a4a4a, 0xd9a35a, 0xc
 const coats = [0x8a8a94, 0xe0863a, 0x5a4a44, 0x3a3440, 0xe8dccb, 0x8a8a94];
 const drakes = [0xf4f2ea, 0xb59a74, 0xf4f2ea, 0x8f7a5c, 0xf4f2ea];
 
-// ——— Where they live, one town at a time ———
-export function barnyard(scene, height, scenery) {
+// ——— Where they live, one place at a time ——— The town around somebody, or null: { key, x, z, hens: [x, z, radius
+// of their run, how many], ducks: the same in a list, cats: [x, z, height over the ground, yaw, coat or its
+// number], circles: [x, z, r] of all they walk round }.
+function town({ x, z }) {
+  const id = townAt(x, z);
+  if (id < 0 || hypot(x - origins[id][0], z - origins[id][1]) >= 58) return null;
+  const [X, Z] = origins[id],
+    { inn, pets } = towns[id],
+    moved = ([a, b, ...rest]) => [a + X, b + Z, ...rest];
+  return {
+    key: id, x: X, z: Z, seed: 91 + id, hens: pets.hens && moved(pets.hens),
+      ducks: (pets.ducks ?? []).map(moved),
+      // On the stone beside the inn door, where it is warm and somebody always drops something.
+    cats: [...pets.cats, [...outOf(inn, 2.05, inn.d / 2 + 0.95), 0.42, inn.yaw, coats[id]]].map(moved),
+    circles: barriers(id).map(moved),
+  };
+}
+// `where` tells whose animals somebody at { x, z } sees.
+export function barnyard(scene, height, scenery, where = town) {
   // The lens looks past them.
   const material = scenery.clone();
   material.userData = {};
   material.onBeforeCompile = scenery.onBeforeCompile;
+  const tint = new T.Color();
   const herd = (draw, room, casts) => {
     const y = new Yard(5);
     draw(y);
@@ -188,7 +206,10 @@ export function barnyard(scene, height, scenery) {
     mesh.castShadow = !!casts;
     mesh.receiveShadow = true;
     mesh.visible = false;
+    mesh.userData.share = 'creatures';
     mesh.boundingSphere = new T.Sphere(new T.Vector3(), 34);
+    // With a coat from the start, or their shader would be built when the first of them comes in sight.
+    for (let k = 0; k < room; k++) mesh.setColorAt(k, tint);
     scene.add(mesh);
     return mesh;
   };
@@ -202,14 +223,13 @@ export function barnyard(scene, height, scenery) {
   const all = [birds, necks, legs, rafts, cats, faces, tails];
   const body = new T.Object3D(),
     limb = new T.Object3D(),
-    whole = new T.Matrix4(),
-    tint = new T.Color();
+    whole = new T.Matrix4();
   body.rotation.order = limb.rotation.order = 'YXZ';
   const put = (mesh, k, from) => {
     limb.updateMatrix();
     mesh.setMatrixAt(k, from ? whole.multiplyMatrices(from, limb.matrix) : limb.matrix);
   };
-  let home = -1,
+  let home = null,
     rand,
     flock = [],
     raft = [],
@@ -228,19 +248,15 @@ export function barnyard(scene, height, scenery) {
     }
     return { x: pen.x, z: pen.z };
   };
-  function settleIn(id) {
-    home = id;
-    rand = random(91 + id);
-    const [X, Z] = origins[id],
-      { inn, pets } = towns[id],
-      { hens, ducks = [], cats: seats } = pets,
-      // On the stone beside the inn door, where it is warm and somebody always drops something.
-      doorstep = [...outOf(inn, 2.05, inn.d / 2 + 0.95), 0.42, inn.yaw, coats[id]];
-    circles = barriers(id).map(([x, z, r]) => [x + X, z + Z, r]);
+  function settleIn(place) {
+    const { key, x: X, z: Z, seed, hens, ducks = [], cats: seats } = place;
+    home = key;
+    rand = random(seed);
+    ({ circles } = place);
     const raise = (list, free) =>
       list.flatMap(([x, z, r, n]) =>
         Array.from({ length: n }, () => {
-          const pen = { x: x + X, z: z + Z, r };
+          const pen = { x, z, r };
           return {
             pen, ...somewhere(pen, free), yaw: rand() * tau, goal: null, rest: rand() * 4, fright: 0,
             step: rand() * 9, size: 0.9 + 0.25 * rand(),
@@ -249,9 +265,7 @@ export function barnyard(scene, height, scenery) {
       );
     flock = raise(hens ? [hens] : [], dry);
     raft = raise(ducks, wet);
-    watch = [...seats, doorstep].map(
-      ([x, z, h, yaw, coat]) => ({ x: x + X, z: z + Z, h, yaw, coat, turn: 0 })
-    );
+    watch = seats.map(([x, z, h, yaw, coat]) => ({ x, z, h, yaw, coat: coats[coat] ?? coat, turn: 0 }));
     const show = (mesh, n, each = 1) => {
       mesh.count = n * each;
       mesh.visible = n > 0;
@@ -266,7 +280,7 @@ export function barnyard(scene, height, scenery) {
     );
     raft.forEach((b, k) => rafts.setColorAt(k, tint.setHex(drakes[k % drakes.length])));
     watch.forEach((c, k) => [cats, faces, tails].forEach((mesh) => mesh.setColorAt(k, tint.setHex(c.coat))));
-    for (const mesh of all) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const mesh of all) mesh.instanceColor.needsUpdate = true;
   }
   const toward = (a, b, share) => a + (((b - a + PI * 3) % tau) - PI) * share;
   function wander(b, dt, player, free, pace, haste) {
@@ -301,15 +315,14 @@ export function barnyard(scene, height, scenery) {
   let last = 0;
   return (player, time) => {
     const dt = min(0.1, max(0, time - last)),
-      id = townAt(player.x, player.z);
+      here = where(player);
     last = time;
-    const here = id >= 0 && hypot(player.x - origins[id][0], player.z - origins[id][1]) < 58;
     if (!here) {
-      if (home >= 0) for (const mesh of all) mesh.visible = false;
-      home = -1;
+      if (home !== null) for (const mesh of all) mesh.visible = false;
+      home = null;
       return;
     }
-    if (id !== home) settleIn(id);
+    if (here.key !== home) settleIn(here);
     flock.forEach((b, k) => {
       wander(b, dt, player, dry, 0.75, 4.2);
       const scared = b.fright > 0,

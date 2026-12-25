@@ -1,6 +1,7 @@
 import * as T from './lib/three.module.min.js';
 import { pelt } from './pelt.js';
 import { Sculpt, hue } from './sculpt.js';
+import { piece } from './moulds.js';
 
 // The sculptor's bench for four-legged beasts. Bodies are carved from splines that follow the bones, so a back, a
 // throat or a hock is drawn as a contour. The skin is one smooth sheet with normals taken from the form itself,
@@ -290,6 +291,33 @@ export class Beast extends Sculpt {
   }
   // One box of skin as a net of quads, drawn tight over the form and mirrored.
   net(volumes, low, high, step, wanted, paint, { layer, grain, soft, legs }, clipped = false) {
+    const woven = piece(this.weave(volumes, low, high, step, wanted, paint, { soft, legs }, clipped));
+    if (!woven) return;
+    const { made, faces } = woven,
+      code = layer + flowing + dyed;
+    for (const s of [1, -1]) {
+      const start = this.position.length / 3;
+      for (const { p, n, mark, tone, tint, down, held } of made) {
+        this.position.push(p.x * s, p.y, p.z);
+        this.normal.push(n.x * s, n.y, n.z);
+        this.color.push(tone * (tint?.r ?? 1), tone * (tint?.g ?? 1), tone * (tint?.b ?? 1));
+        this.uv.push(grain, down, code);
+        this.tone.push(mark[0]);
+        if (mark[3]) this.spots[this.tone.length - 1] = mark[3];
+        const side = s > 0 ? held : p.x === 0 ? held : this.mirrored(held);
+        this.skin.push(...side.skin);
+        this.weight.push(...held.weight);
+      }
+      for (let i = 0; i < faces.length; i += 3)
+        this.faces.push(
+          start + faces[i],
+          start + faces[i + (s > 0 ? 1 : 2)],
+          start + faces[i + (s > 0 ? 2 : 1)],
+        );
+    }
+  }
+  // The corners and faces of such a net, one side only, in steps.
+  *weave(volumes, low, high, step, wanted, paint, { soft, legs }, clipped) {
     const pad = clipped ? 0 : 1.5;
     const whole = low[0] <= 0.001;
     const nx = Math.ceil((high[0] - (whole ? 0 : low[0])) / step + pad) + 1,
@@ -303,7 +331,7 @@ export class Beast extends Sculpt {
     // Look at blocks first: most of the box is empty air or solid meat.
     const span = 4,
       reach = span * step * 1.35;
-    for (let c = 0; c < nz; c += span)
+    for (let c = 0; c < nz; c += span) {
       for (let b = 0; b < ny; b += span)
         for (let a = 0; a < nx; a += span) {
           const mid = this.depth(X(a + 1.5), Y(b + 1.5), Z(c + 1.5), volumes),
@@ -313,6 +341,8 @@ export class Beast extends Sculpt {
               for (let x = a; x < Math.min(nx, a + span); x++)
                 field[x + y * nx + z * plane] = near ? this.depth(X(x), Y(y), Z(z), volumes) : mid;
         }
+      yield;
+    }
     const points = [],
       faces = [],
       lookup = new Int32Array(field.length).fill(-1),
@@ -361,6 +391,7 @@ export class Beast extends Sculpt {
             else faces.push(q[1], q[2], q[3], q[3], q[0], q[1]);
           }
         }
+    yield;
     // Keep only the corners in use.
     const kept = new Map(),
       list = [];
@@ -388,6 +419,7 @@ export class Beast extends Sculpt {
     const normals = list.map((p) => this.slope(p, new T.Vector3(), volumes)),
       mean = new T.Vector3();
     for (let pass = 0; pass < 2; pass++) {
+      yield;
       const next = list.map((p, i) => {
         const middle = p.x === 0;
         if (rim.has(i) && !middle) return p.clone();
@@ -406,54 +438,36 @@ export class Beast extends Sculpt {
         list[i].copy(p);
       });
     }
-    const code = layer + flowing + dyed,
-      made = list.map((p, i) => {
-        const n = normals[i];
-        if (p.x === 0) n.setX(0).normalize();
-        // Hollows darken, edges catch the light: the shading a painter would lay in by hand.
-        let open = 1;
-        for (const [far, part] of [
-          [0.05, 0.3],
-          [0.16, 0.45],
-          [0.34, 0.25],
-        ])
-          open -=
-            part *
-            clamp(1 - this.depth(p.x + n.x * far, p.y + n.y * far, p.z + n.z * far, volumes) / far, 0, 1);
-        const sunk = this.depth(p.x - n.x * 0.05, p.y - n.y * 0.05, p.z - n.z * 0.05, volumes) + 0.05;
-        const mark = [].concat(paint(p.x, p.y, p.z, n)),
-          tone = lerp(0.46, 1.04, smoothstep(open, 0.3, 1)) * (1 + clamp(sunk * 5, 0, 0.16)) * (mark[1] ?? 1);
-        const down = clamp(legs - p.y, -0.12, 0.12) / 0.24 + 0.5;
-        return {
-          p,
-          n,
-          mark,
-          tone,
-          tint: mark[2] ? hue(mark[2]) : null,
-          down,
-          held: this.weigh(p.x, p.y, p.z, volumes, soft),
-        };
+    const made = [];
+    for (const [i, p] of list.entries()) {
+      if (i % 200 === 0) yield;
+      const n = normals[i];
+      if (p.x === 0) n.setX(0).normalize();
+      // Hollows darken, edges catch the light: the shading a painter would lay in by hand.
+      let open = 1;
+      for (const [far, part] of [
+        [0.05, 0.3],
+        [0.16, 0.45],
+        [0.34, 0.25],
+      ])
+        open -=
+          part *
+          clamp(1 - this.depth(p.x + n.x * far, p.y + n.y * far, p.z + n.z * far, volumes) / far, 0, 1);
+      const sunk = this.depth(p.x - n.x * 0.05, p.y - n.y * 0.05, p.z - n.z * 0.05, volumes) + 0.05;
+      const mark = [].concat(paint(p.x, p.y, p.z, n)),
+        tone = lerp(0.46, 1.04, smoothstep(open, 0.3, 1)) * (1 + clamp(sunk * 5, 0, 0.16)) * (mark[1] ?? 1);
+      const down = clamp(legs - p.y, -0.12, 0.12) / 0.24 + 0.5;
+      made.push({
+        p,
+        n,
+        mark,
+        tone,
+        tint: mark[2] ? hue(mark[2]) : null,
+        down,
+        held: this.weigh(p.x, p.y, p.z, volumes, soft),
       });
-    for (const s of [1, -1]) {
-      const start = this.position.length / 3;
-      for (const { p, n, mark, tone, tint, down, held } of made) {
-        this.position.push(p.x * s, p.y, p.z);
-        this.normal.push(n.x * s, n.y, n.z);
-        this.color.push(tone * (tint?.r ?? 1), tone * (tint?.g ?? 1), tone * (tint?.b ?? 1));
-        this.uv.push(grain, down, code);
-        this.tone.push(mark[0]);
-        if (mark[3]) this.spots[this.tone.length - 1] = mark[3];
-        const side = s > 0 ? held : p.x === 0 ? held : this.mirrored(held);
-        this.skin.push(...side.skin);
-        this.weight.push(...held.weight);
-      }
-      for (let i = 0; i < faces.length; i += 3)
-        this.faces.push(
-          start + faces[i],
-          start + faces[i + (s > 0 ? 1 : 2)],
-          start + faces[i + (s > 0 ? 2 : 1)],
-        );
     }
+    return { made, faces };
   }
   mirrored({ skin, weight }) {
     return { skin: skin.map((i) => this.index[other(this.bones[i].name)]), weight };

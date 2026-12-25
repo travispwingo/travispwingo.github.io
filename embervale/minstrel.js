@@ -144,8 +144,8 @@ export function minstrels(stage) {
     if (!g) return { name: 'town', key: 'title' };
     if (g.p.corpse) return { name: 'spirit', key: 'spirit', now: true };
     if (g.dungeon) return { name: depths[g.dungeon.theme], key: 'depth' + g.dungeon.id };
-    const zone = g.zone.id,
-      far = Math.hypot(g.p.x - g.zone.x, g.p.z - g.zone.z);
+    const zone = g.zone.like,
+      far = Math.hypot(g.p.x - g.zone.x, g.p.z - g.zone.z) - (g.zone.number === undefined ? 0 : 20);
     if (g.flight) return { name: lands[zone] + (g.night ? 'Night' : ''), key: 'sky', zone };
     if (stage.indoors(g)) return { name: 'tavern', key: 'tavern' };
     if (far < 27 && !g.night) return { name: 'town', key: 'town' + zone, zone };
@@ -155,7 +155,7 @@ export function minstrels(stage) {
   function duel(g) {
     if (!g || g.p.corpse) return null;
     let found = null;
-    for (const e of g.entities) {
+    for (const e of g.around) {
       if (e.kind !== 'enemy' || !e.engaged || e.hp <= 0) continue;
       if (e.rank === 'boss' || e.rank === 'world') return { name: 'boss', e };
       if (e.rank === 'elite' || e.rank === 'rare') found = { name: 'battle', e };

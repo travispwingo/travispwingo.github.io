@@ -53,7 +53,7 @@ const spell = (name, value) => {
   const far = Math.hypot(...list);
   return [...list.map((n) => n / far), far];
 };
-const pose = (...layers) => {
+export const pose = (...layers) => {
   const flat = new Float64Array(size);
   for (const [name, value] of Object.entries(Object.assign({}, ...layers)))
     flat.set(spell(name, value), at[name]);
@@ -1515,18 +1515,18 @@ export const wielded = new Set([
 ]);
 // The blow or gesture that suits each ability in abilities.js. Anything missing is an ordinary attack.
 const suits = {
-  chop: ['strike'],
+  chop: ['strike', 'sunder'],
   bash: ['charge', 'bash'],
-  sweep: ['rend'],
-  shout: ['wind', 'wall', 'rapid'],
+  sweep: ['rend', 'round'],
+  shout: ['wind', 'wall', 'rapid', 'colours', 'oath', 'whistle', 'quarry'],
   slam: ['thunder'],
   slash: ['execute'],
-  bless: ['mend', 'barrier', 'restore', 'ward', 'renew', 'bless'],
+  bless: ['mend', 'barrier', 'restore', 'ward', 'renew', 'bless', 'surge', 'moonlight', 'choir', 'seconddawn'],
   nova: ['trap', 'nova'],
-  spell: ['firebolt', 'hex', 'sunray', 'word'],
-  hurl: ['blast', 'hammer'],
+  spell: ['firebolt', 'hex', 'sunray', 'word', 'creep'],
+  hurl: ['blast', 'hammer', 'lance', 'answer', 'skysteel'],
   bolt: ['counter'],
-  pulse: ['starfall', 'hallow'],
+  pulse: ['starfall', 'hallow', 'comet', 'noon', 'wings'],
 };
 export const gestures = {};
 for (const [act, skills] of Object.entries(suits)) for (const id of skills) gestures[id] = act;

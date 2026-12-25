@@ -1,14 +1,13 @@
 import * as T from './lib/three.module.min.js';
+import { hash } from './rulers.js';
+import { atOnce } from './steps.js';
+
+export { hash };
 
 // Clay for the bestiary: small geometry makers that all return indexed, smooth-shaded buffers in metres.
 export const clamp01 = (n) => Math.min(1, Math.max(0, n));
 export const ease = (n) => ((n = clamp01(n)), n * n * (3 - 2 * n));
 export const mix = (a, b, k) => a + (b - a) * k;
-// Repeatable noise, so a creature has the same dents and tatters on every visit.
-export const hash = (n) => {
-  const s = Math.sin(n * 127.1 + 11.7) * 43758.5453;
-  return s - Math.floor(s);
-};
 const wobble = (n) => hash(n) * 2 - 1;
 
 function bake(points, uv, faces, normals, tones) {
@@ -391,6 +390,21 @@ export class Carving {
     this.weights = [];
     this.faces = [];
     this.sprites = { points: [], corners: [], sparks: [], colors: [], bones: [], weights: [], faces: [] };
+    this.waiting = null; // parts that are laid on one after the other, for whoever has time
+  }
+  // As `sculpt` and then finish(), in steps.
+  *shaped(sculpt, how) {
+    const parts = (this.waiting = []);
+    sculpt(this);
+    this.waiting = null;
+    yield;
+    for (const [g, how] of parts) {
+      const form = typeof g === 'function' ? g() : g;
+      yield;
+      this.lay(form, how);
+      yield;
+    }
+    return yield* this.finishing(how);
   }
   // How strongly each joint of a chain moves a point: a soft hinge at every joint after the first.
   influence(chain, p, soft, out) {
@@ -424,7 +438,12 @@ export class Carving {
   // tile: a painted material. bone: a joint or chain of joints. side: -1 mirrors a part modelled on the left,
   // swapping joints named with a trailing + for their twins. tri: metres-to-texture scale for unwrapped
   // forms. map: project the paint straight on from local coordinates. dye: alter the colour of single points.
-  add(
+  // `g` may be a function that carves it, so that this too can wait its turn.
+  add(g, how) {
+    if (this.waiting) this.waiting.push([g, how]);
+    else this.lay(typeof g === 'function' ? g() : g, how);
+  }
+  lay(
     g,
     {
       tile,
@@ -530,9 +549,12 @@ export class Carving {
     for (let i = 0; i < g.index.count; i++) s.faces.push(base + g.index.getX(i));
   }
   // Bake contact shadow and a sky-to-ground wash into the colours, then hand over finished buffers.
-  finish({ ground = 0.6, height = 2.4 } = {}) {
+  finish(how) {
+    return atOnce(this.finishing(how));
+  }
+  *finishing({ ground = 0.6, height = 2.4 } = {}) {
     const { points, normals, colors, fire } = this,
-      shade = occlusion(points, normals, this.faces);
+      shade = yield* occlusion(points, normals, this.faces);
     for (let i = 0; i < shade.length; i++) {
       const lit = fire[i * 2] > 0.4 ? 1 : shade[i],
         up = 0.5 + 0.5 * normals[i * 3 + 1],
@@ -590,7 +612,7 @@ function edges(g) {
 }
 
 // Ambient occlusion from a coarse voxel cast of the whole figure.
-function occlusion(points, normals, faces) {
+function* occlusion(points, normals, faces) {
   const low = [Infinity, Infinity, Infinity],
     high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < points.length; i++) {
@@ -610,6 +632,7 @@ function occlusion(points, normals, faces) {
   };
   const at = (i, k) => points[i * 3 + k];
   for (let f = 0; f < faces.length; f += 3) {
+    if (f % 6000 === 5997) yield;
     const [a, b, c] = [faces[f], faces[f + 1], faces[f + 2]];
     const reach = Math.max(
       ...[0, 1, 2].map(
@@ -630,7 +653,10 @@ function occlusion(points, normals, faces) {
       r = Math.sqrt(1 - y * y);
     return [Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r];
   });
-  return Float32Array.from({ length: points.length / 3 }, (_, i) => {
+  yield;
+  const shade = new Float32Array(points.length / 3);
+  for (let i = 0; i < shade.length; i++) {
+    if (i % 1000 === 999) yield;
     const [nx, ny, nz] = [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]];
     let open = 0,
       total = 0;
@@ -652,6 +678,7 @@ function occlusion(points, normals, faces) {
       }
       open += facing * seen;
     }
-    return total ? ease(0.12 + (0.95 * open) / total) : 1;
-  });
+    shade[i] = total ? ease(0.12 + (0.95 * open) / total) : 1;
+  }
+  return shade;
 }

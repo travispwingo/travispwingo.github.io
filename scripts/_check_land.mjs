@@ -14,6 +14,8 @@ import { room } from '../embervale/taproom.js';
 import { facade } from '../embervale/facades.js';
 import { ripples } from '../embervale/waters.js';
 import { closings } from '../embervale/closings.js';
+import { atOnce } from '../embervale/steps.js';
+import { GATES } from '../embervale/world.js';
 
 const { height, entities } = createWorld(333);
 const slope = (x, z) =>
@@ -164,9 +166,31 @@ for (let i = 0; i < data.length; i += 4)
       assert(Math.abs(data[i + k] - data[next + k]) < 190, 'the ripples of the water are torn');
 // The lamps of the closed roads are lamps like all others: the lamplighter tends them, and they hang in the
 // air at the end of a road, not at the middle of the map.
-const lamps = [];
-closings(height, new T.MeshStandardMaterial(), () => {}, { value: 0 }, lamps);
+const footing = () => height.land,
+  drawn = (leadsOn) => {
+    const lamps = [];
+    return { lamps, ...atOnce(
+      closings(footing, new T.MeshStandardMaterial(), () => {}, { value: 0 }, lamps, leadsOn)) };
+  },
+  { lamps } = drawn();
 assert(lamps.length >= 12, 'the closed roads are dark by night');
+// With the land around the heart only the three roads to the sea stay closed (decision 29). Every one of the ten
+// has a light, and those that lead on can be walked, three metres to either side of the middle.
+const leadsOn = (end) => GATES.some((g) => Math.hypot(g.x - end.x, g.z - end.z) < 2),
+  open = drawn(leadsOn);
+assert.equal(ends.filter((e) => !leadsOn(e)).map((e) => e.kind).join(), 'harbour,fallen bridge,causeway');
+for (const end of ends) {
+  const lit = open.lamps.some(([x, , z]) => Math.hypot(end.x - x, end.z - z) < 45) ||
+    open.fires.some((f) => Math.hypot(end.x - f.x, end.z - f.z) < 45);
+  assert(lit, 'the end of a road without a light' + say(end.x, end.z));
+  if (!leadsOn(end)) continue;
+  const near = open.solids.filter((s) => Math.hypot(end.x - s.x, end.z - s.z) < 45);
+  assert(near.length, 'one walks through the threshold' + say(end.x, end.z));
+  for (const s of near) {
+    const across = (s.x - end.x) * Math.cos(end.yaw) - (s.z - end.z) * Math.sin(end.yaw);
+    assert(Math.abs(across) - s.r > 3, 'something stands on the road out' + say(s.x, s.z));
+  }
+}
 for (const [x, y, z] of lamps) {
   const away = Math.min(...ends.map((e) => Math.hypot(e.x - x, e.z - z)));
   assert(away < 45, 'a lamp far from any road' + say(x, z));

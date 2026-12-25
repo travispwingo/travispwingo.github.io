@@ -248,6 +248,82 @@ export function spellsong(K) {
       mouth: [[[430, 700], 3, 1], [[900, 1300], 4, 0.8], [2400, 5, 0.35]],
       shape: [[0, 0.5], [0.3, 1], [1, 0.3]] })],
   };
+  // The later abilities have a voice of their own over that of their school.
+  const HORN = [0, 1, 0.75, 0.5, 0.36, 0.22, 0.12];
+  const horn = (o, t, n, length, gain) => held(o, t, [n, n + 12], length, gain, HORN, 0.09);
+  const bells = (o, t, notes, gap, gain) => { for (const [i, n] of notes.entries()) strike(o, t + i * gap, hz(n), gain, BELL,
+    i + 1); };
+  const tunes = {
+    sunder: [0.9, (o, a) => {
+      for (let i = 0; i < 4; i++) strike(o, 0.12 + i * 0.03, a(700, 1500), 0.4, [[1, 1, 0.3], [2.4, 0.6, 0.2], [4.1, 0.3, 0.1]], i + 1);
+      thud(o, 0.1, 120, 1.1, 0.4);
+    }],
+    round: [1, (o, a) => { for (let i = 0; i < 3; i++) breath(o, i * 0.13, { f: [[0, 500], [0.4, a(1900, 2700)], [1, 400]], q: 0.9,
+      length: 0.42, gain: 1, attack: 0.12, bend: 3, seed: a(1, 99) }); }],
+    colours: [2.2, (o) => {
+      horn(o, 0, 50, 0.5, 0.5);
+      horn(o, 0.42, 57, 1.5, 0.6);
+      thud(o, 0, 90, 1.1, 0.5);
+      thud(o, 0.42, 80, 1.2, 0.6);
+    }],
+    skysteel: [0.9, (o, a) => breath(o, 0, { f: [[0, 400], [0.7, a(1800, 2300)], [1, 900]], q: 1.6, length: 0.5, gain: 0.9,
+      attack: 0.2, bend: 2, rough: 0.7, beat: 19, seed: a(1, 99) })],
+    oath: [2.2, (o) => {
+      held(o, 0, [45, 52, 57], 2, 0.5, CHOIR, 0.2);
+      bells(o, 0.05, [57, 64], 0.24, 0.5);
+    }],
+    flight: [0.7, (o, a) => tone(o, 0.02, { f: [a(2100, 2400), 900], length: 0.5, gain: 0.16, partials: FLUTE, attack: 0.02 })],
+    whistle: [1.1, (o, a) => {
+      tone(o, 0, { f: [[0, 1250], [0.3, 2300], [1, 2250]], length: 0.34, gain: 0.42, partials: [0, 1, 0.05], attack: 0.03, wobble: 0.01, rate: 24 });
+      tone(o, 0.42, { f: [[0, 2300], [0.6, 2700], [1, 1500]], length: 0.5, gain: 0.42, partials: [0, 1, 0.05], attack: 0.03 });
+      breath(o, 0, { f: [2300, 2600], q: 9, length: 0.9, gain: 0.2, attack: 0.05, seed: a(1, 99) });
+    }],
+    rain: [1.2, (o, a) => { for (let i = 0; i < 9; i++) breath(o, a(0, 0.75), { f: [a(2600, 4200), a(700, 1100)], q: 2.4,
+      length: 0.2, gain: 0.5, attack: 0.1, bend: 2, seed: i + 1 }); }],
+    quarry: [1.6, (o) => {
+      horn(o, 0, 45, 1.3, 0.5);
+      for (const t of [0, 0.22, 0.6]) thud(o, t, 76, 1.2, 0.4);
+    }],
+    thunderstring: [1.6, (o, a) => breath(o, 0.1, { f: [240, 48], q: 0.6, kind: 'low', length: 1.4, gain: 1.5, attack: 0.02,
+      rough: 0.5, beat: 11, seed: a(1, 99) })],
+    lance: [0.9, (o, a) => {
+      breath(o, 0, { f: [7600, 1900], q: 1.8, length: 0.4, gain: 0.7, attack: 0.02, seed: a(1, 99) });
+      bells(o, 0.16, [98, 91, 86, 79], 0.03, 0.3);
+    }],
+    surge: [1.6, (o) => {
+      for (const d of [0.99, 1, 1.013]) tone(o, 0, { f: [110 * d, 880 * d], length: 1.2, gain: 0.3, partials: GLASS, attack: 0.5, bend: 3 });
+      bells(o, 0.7, [81, 85, 88, 93], 0.06, 0.24);
+    }],
+    creep: [1.4, (o, a) => breath(o, 0, { f: [[0, 240], [0.5, a(900, 1200)], [1, 300]], q: 0.7, kind: 'low', length: 1.3, gain: 1.2,
+      attack: 0.3, rough: 0.6, beat: 14, seed: a(1, 99) })],
+    moonlight: [2.4, (o) => {
+      held(o, 0, [69, 76, 81], 2.2, 0.24, GLASS, 0.4);
+      bells(o, 0.1, [93, 88, 85, 81, 76], 0.17, 0.2);
+    }],
+    comet: [2.6, (o, a) => {
+      tone(o, 0, { f: [1500, 180], length: 0.55, gain: 0.3, partials: GLASS, attack: 0.2 });
+      breath(o, 0.42, { f: [a(1500, 1900), 70], q: 0.5, kind: 'low', length: 1.9, gain: 1.8, attack: 0.01, seed: a(1, 99) });
+      thud(o, 0.42, 64, 2, 1);
+    }],
+    answer: [1.2, (o) => bells(o, 0, [74, 86, 93], 0.05, 0.34)],
+    choir: [2.6, (o) => { for (const [t, notes] of [[0, [62, 66, 69]], [0.5, [62, 67, 71]], [1, [62, 66, 69, 74]]])
+      held(o, t, notes, t < 1 ? 0.8 : 1.5, 0.34, CHOIR, 0.12); }],
+    wings: [1.8, (o, a) => {
+      for (const t of [0, 0.26]) breath(o, t, { f: [[0, 200], [0.4, a(700, 900)], [1, 240]], q: 0.7, length: 0.4, gain: 1.1,
+        attack: 0.12, bend: 2, seed: a(1, 99) });
+      held(o, 0.1, [69, 74, 78], 1.5, 0.22, CHOIR, 0.4);
+    }],
+    noon: [2.4, (o) => {
+      strike(o, 0, hz(50), 0.8, [[1, 1, 2], [2.01, 0.6, 1.4], [2.76, 0.5, 1], [5.4, 0.2, 0.5]], 1);
+      held(o, 0, [62, 69, 74], 1.8, 0.22, CHOIR, 0.3);
+    }],
+    seconddawn: [3.2, (o) => {
+      held(o, 0, [50, 57, 62, 66], 1.4, 0.34, CHOIR, 0.4);
+      held(o, 0.9, [50, 62, 66, 69, 74], 2.1, 0.36, CHOIR, 0.3);
+      bells(o, 0.9, [86, 90, 93, 98], 0.09, 0.26);
+    }],
+  };
+  for (const [id, [long, make]] of Object.entries(tunes)) others['tune.' + id] = [long, -20, 2, make];
   const force = { cast: -23, release: -19.5, hit: -18.5 };
   const recipes = Object.fromEntries(Object.entries(others).map(([name, [long, level, takes, make]]) => [name,
     { long, level, takes, make }]));

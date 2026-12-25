@@ -5,65 +5,44 @@ import { saveWarning } from './heroes.js';
 import { battleLog } from './battlelog.js';
 import { gear } from './items.js';
 
-// All channels are local to this simulation. Keep NPC lines tied to their actual roles.
-function dialogue(g, e) {
+// What is called out in the towns of the heart, where people name what lies before their own gate. All else that they
+// say, and what the people of the made lands say, comes from the stories (story/greeting.js), which remember what a
+// hero has heard: nobody says it to him again.
+function calls(g, e) {
   const z = zones[e.zone] || zones[0];
-  const lines = {
-    Warden: [
-      'Keep to the road beyond the gate.',
-      z.town + ' needs a steady hand.',
-      'Tracks outside the gate again.',
-    ],
-    Herbalist: [
-      'Fresh ' + z.herb + ' in the meadow today.',
-      'Gather the blossoms, leave the roots.',
-      'Mind the bees in the long grass!',
-    ],
+  return {
+    Warden: ['Keep to the road beyond the gate.', z.town + ' needs a steady hand.', 'Tracks outside the gate again.'],
+    Herbalist: ['Fresh ' + z.herb + ' in the meadow today.', 'Gather the blossoms, leave the roots.', 'Mind the bees in the long grass!'],
     Pathfinder: ['A beacon lies northwest of town.', 'Watch the ridgeline on your way back.'],
-    'Flight trainer': [
-      'Saddled and ready! Five coins a flight.',
-      'The wind is fair for flying.',
-      'Keep your feet in the stirrups!',
-    ],
+    'Flight trainer': ['Saddled and ready! Five coins a flight.', 'The wind is fair for flying.', 'Keep your feet in the stirrups!'],
     'Fishing trainer': ['Silverfin are biting at the pond.', 'Wait for the splash before you reel in.'],
     'Stable master': ['Brush your mare before a long ride.', 'Fresh hay for the coursers!'],
     Quartermaster: ['Buying spare gear!', 'Stock up on potions before you go.'],
     Innkeeper: ['Bread’s hot, beds are dry!', 'Rest a while. The road will wait.'],
     Blacksmith: ['Bring me ore and I will show you something.', 'Mind the sparks!'],
     Captain: ['There is a camp out there with our name on its list.', 'Volunteers? Anyone? You there!'],
-    tank: ['Stay behind me.', 'I will hold them.'],
-    healer: ['Try not to stand in the fire.', 'I have you.'],
-    damage: ['Point me at something.', 'Mine! That one is mine!'],
-    traveler: [
-      'Anyone seen a spirit beast?',
-      'Heading to ' + zones[(z.id + 1) % zones.length].town + '!',
-      'Meet you at the shrine.',
-      'I found a chest!',
-      'Anyone fishing?',
-      'Taking the long way home.',
-      'Watch out for the ' + z.beast.toLowerCase() + 's.',
-    ],
-  };
-  const options = lines[e.role] || lines.traveler;
-  e.phrase = ((e.phrase ?? e.id) + 1) % options.length;
-  return options[e.phrase];
+    traveler: ['Heading to ' + zones[((z.like ?? 0) + 1) % 6].town + '!', 'Watch out for the ' + z.beast.toLowerCase() + 's.'],
+  }[e.role];
 }
+const dialogue = (g, e) => g.greeting(e, calls(g, e));
 function speak(g, e, line, channel) {
   e.speech = line;
-  e.speaking = g.time + 3;
+  e.speaking = g.time + Math.max(3, line.length / 17);
   g.log('[' + channel + '] ' + e.name + ': ' + line, channel === 'Local' ? 'npc' : 'traveler');
 }
 export function chatter(g) {
   if (g.time < g.nextChat || g.p.corpse || g.flight) return;
-  g.nextChat = g.time + 4 + Math.random() * 3;
-  const travelers = g.entities.filter((e) => e.kind === 'player' && (e.companion || e.zone === g.zone.id));
-  const nearby = g.entities.filter((e) => e.kind === 'npc' && dist(g.p, e) < 23);
+  // Out there a line is a thought and wants to be heard; in the towns of the heart it is a call.
+  g.nextChat = g.time + (g.afield ? 11 : 4) + Math.random() * 3;
+  const travelers = g.around.filter((e) => e.kind === 'player' && (e.companion || e.zone === g.zone.id));
+  const nearby = g.around.filter((e) => e.kind === 'npc' && dist(g.p, e) < 23);
   const local = nearby.length && g.chatTurn % 3 !== 1;
   const group = local ? nearby : travelers;
   if (!group.length) return;
   const speaker = group[(local ? g.localTurn++ : g.worldTurn++) % group.length];
   g.chatTurn++;
-  speak(g, speaker, dialogue(g, speaker), local ? 'Local' : 'General');
+  const line = dialogue(g, speaker);
+  if (line) speak(g, speaker, line, local ? 'Local' : 'General');
 }
 const panels = {
   map: 'World map',
@@ -94,7 +73,7 @@ function command(g, menu, text, item) {
   const [head, ...words] = text.split(/\s+/);
   const cmd = head.startsWith('/') ? head.slice(1).toLowerCase() : 'say';
   const arg = cmd === 'say' && !text.startsWith('/') ? text : words.join(' ');
-  const people = g.entities
+  const people = g.around
     .filter((e) => ['player', 'npc'].includes(e.kind) && dist(e, p) < 30)
     .sort((a, b) => dist(a, p) - dist(b, p));
   const find = (name) => people.find((e) => e.name.toLowerCase() === name.toLowerCase());
@@ -139,7 +118,7 @@ function command(g, menu, text, item) {
       const e = find(words[0] || '');
       if (!e || words.length < 2) return g.log('Use /w name message with someone nearby. Try /who.');
       g.log('[To ' + e.name + '] ' + words.slice(1).join(' '), 'whisper');
-      g.log('[From ' + e.name + '] ' + dialogue(g, e), 'whisper');
+      g.log('[From ' + e.name + '] ' + (dialogue(g, e) || '...'), 'whisper');
       break;
     }
     case 'me':

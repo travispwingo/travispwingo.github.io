@@ -1,5 +1,6 @@
 // The windows that stop the world: the game menu, the settings, the keys and a page of help.
 import { classes } from './realm.js';
+import { LAST } from './tables/climb.js';
 import { saveWarning } from './heroes.js';
 import { $, make, closePanel, message } from './ui.js';
 import { levels, volume } from './audio.js';
@@ -230,7 +231,8 @@ export function optionPages(g, api, kit) {
             [of('next'), 'Next enemy'],
             [['Click'], 'Select'],
             [['Right click'], 'Attack, talk, loot'],
-            [of('slot1', 'slot8'), 'First to last ability'],
+            [of('slot1', 'slot8'), 'The first eight abilities'],
+            [of('slot9', 'slot13'), 'Those from level 22 on'],
             [of('attack'), 'Attack without an ability'],
             [of('potion', 'mana'), 'Potions'],
             [of('interact'), 'Talk, loot, gather, attack'],
@@ -252,6 +254,18 @@ export function optionPages(g, api, kit) {
           'p.note',
           null,
           'A gold ! offers a quest. A gold ? is ready to turn in. Touch a quest on screen to travel there, and hold any button to read about it.',
+        ),
+        make(
+          'p.note',
+          null,
+          'Beyond the gates of the six regions lies a wide land, and you can climb to level ' + LAST + '. ' +
+            'Signposts tell the way and its dangers, and a skywing takes you to every village you have walked to.',
+        ),
+        make(
+          'p.note',
+          null,
+          'No fight has to be finished: run, and most enemies tire of the chase. ' +
+            'Nobody follows you into a town, a village or the light of a shrine.',
         ),
         make(
           'p.note',

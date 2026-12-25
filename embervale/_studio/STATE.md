@@ -1,7 +1,10 @@
-# Where we stand
-Rewritten by the lead after every wave. 23 December 2026.
-
-- Live: six hand-made regions with rebuilt towns, land, water, woods and weather, new creatures, a new camera, combat rules, windows and sound. Levels 1 to 20, 66 quests.
-- Live as well: safe saves (two copies on the device, older copies to go back to, one file with all heroes), names that are all our own, and the way to a quest: numbers on the map, a sign in the world, untrack, give up, and a switch (`guide.js`, `guidebook.js`, `waymark.js`).
-- Milestone M0 is being made: the continent and how it looks. New files only so far; nothing of it is in the game.
-- Order of proof: does generated land look good? Then the seams, then the horizon.
+# Where we stand, 25 December 2026
+- The wide land is in the game: around the six hand-made regions lies a continent of 26 to 40 lands from one number, with villages, camps, farms, strongholds, giants, roads, rivers and bridges. One walks into it through seven gates, and no seam shows there.
+- A day in it is one thing: gate, village, errand, map, work, pay, night, death and the way back, the way home, a flight. `scripts/_check_embervale.cjs --wide` plays it at both sizes; a script with real keys and taps played three fresh worlds, new heroes to level 4, others at level 20 and 35. Wherever we sent a hero he arrives now, in the heart, in the wide land and in the halls (`rules_footpaths`, section `roads`).
+- Errands and tales come from rules (`story/`), professions, wares and rewards from `crafts.js`; tracker, map and guide say who needs the hero next, also when his book is empty.
+- Saves: two copies on the device, older ones to go back to, one file with all heroes. Heroes of the old game come in unharmed.
+- Speed: it starts sooner than the published game, no frame over 50 ms after the start on a laptop, and the buffers stay level over ten villages.
+- Limits that hold: `_studio/baseline.json` (draws, triangles, memory, cases of every check), 900 lines a file, colours through the tables, the heart to the millimetre. `land.sh` refuses the rest.
+- Weaker than the heart still: the wild between the villages where it is bare (snow, burnt land, high grass); the squares hold their own.
+- Not proven: no real phone and no Safari has run it; the numbers for phones come from a small window on a laptop.
+- What is open, and what only the owner can decide, stands in `inbox/lead.md`.

@@ -36,7 +36,7 @@
   top: 120px;
   /* Down to the bars, or over them on a screen that is not tall enough for both. */
   --tall: calc(100dvh / var(--size, 1));
-  --most: max(var(--tall) - 268px, min(536px, var(--tall) - 132px));
+  --most: max(var(--tall) - 278px, min(526px, var(--tall) - 132px));
   max-height: var(--most);
 }
 #desk > [data-side='right'] {
@@ -607,11 +607,14 @@ button.slot:hover {
 .node {
   position: relative;
   display: grid;
-  justify-items: center;
-  gap: 5px;
-  margin-bottom: 21px;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 14px;
+  padding-left: 4px;
   text-shadow: var(--shadow);
   font-size: 13px;
+  line-height: 1.2;
   color: #a9a6b8;
 }
 .node.reached {
@@ -624,9 +627,10 @@ button.slot:hover {
 .node + .node::before {
   content: '';
   position: absolute;
+  left: 18px;
   bottom: calc(100% + 1px);
-  width: 16px;
-  height: 18px;
+  width: 14px;
+  height: 12px;
   background: linear-gradient(90deg, #4a4658, #8a8698 45%, #4a4658);
   clip-path: polygon(34% 0, 66% 0, 66% 45%, 100% 45%, 50% 100%, 0 45%, 34% 45%);
 }
@@ -634,8 +638,8 @@ button.slot:hover {
   background: linear-gradient(90deg, #a4661c, #ffe79a 45%, #a4661c) !important;
 }
 .talent {
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
 }
 .talent.open {
   --q: #56e04a;

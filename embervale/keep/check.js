@@ -168,8 +168,9 @@ export function check(lifted, rules = {}) {
   list('chests', (n) => whole(n, 0, (rules.chests ?? 18) - 1));
   list('found', (n) => whole(n, 0, 5));
   list('feats', (x) => typeof x === 'string' && (!rules.feats || rules.feats.includes(x)));
-  if (!hero.stable.length) hero.stable = [0];
-  if (!hero.stable.includes(hero.mount)) hero.mount = hero.stable[0];
+  // Nobody loses a horse to a damaged file. Whoever never had one starts without.
+  if (!hero.stable.length && !(Array.isArray(lifted.stable) && !lifted.stable.length)) hero.stable = [0];
+  if (!hero.stable.includes(hero.mount)) hero.mount = hero.stable[0] ?? 0;
 
   // ——— Goods and skills by name ———
   for (const [field, most] of [

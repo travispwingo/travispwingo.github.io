@@ -1,7 +1,7 @@
 // Frames, ornaments and wall textures for the interface, cut from the game's paintings and drawn gold.
 // They become CSS variables, so the stylesheet stays in charge of where everything goes.
 import { painting } from './gallery.js';
-import { heroCut, lionHead } from './icons.js';
+import { heroCut, lionHead } from './works/brush.js';
 import { once } from './steps.js';
 
 const blank = (w, h = w) => {

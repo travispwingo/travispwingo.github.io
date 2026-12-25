@@ -816,7 +816,10 @@ const shades = new Map();
 export function shelter(zone, x, z) {
   let deep = 0;
   for (const tree of shades.get(zone.id) ?? []) {
-    const d = Math.hypot(tree.x - x, tree.z - z);
+    const a = tree.x - x,
+      b = tree.z - z;
+    if (a * a + b * b > tree.crown * tree.crown * 1.001) continue;
+    const d = Math.hypot(a, b);
     if (d < tree.crown) deep = Math.max(deep, 1 - d / tree.crown);
   }
   return deep;

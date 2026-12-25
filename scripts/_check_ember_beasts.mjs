@@ -74,6 +74,8 @@ function pattern(name, s, { temper, flinch, over }) {
   const mesh = animal(s.model, s.tint),
     list = [];
   const quiet = { daze: 0, fear: 0, sleep: 0, sting: 0 };
+  // Two bodies wink at different times, and that must not count as a mood.
+  mesh.userData.wink = 1;
   for (let k = 180; k >= 0; k--) {
     mesh.userData.temper = { ...quiet, ...(over && k < 120 ? {} : temper) };
     if (flinch) mesh.userData.flinch = flinch < k / 60 ? 9 : flinch - k / 60;

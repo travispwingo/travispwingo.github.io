@@ -1,6 +1,7 @@
 import * as T from './lib/three.module.min.js';
 import { anatomy, buildOf, usually } from './builds.js';
 import { arms, reflect } from './armoury.js';
+import { handiwork } from './handiwork.js';
 import { paint } from './wardrobe.js';
 import { strength, stuff } from './forge.js';
 import { ease, heightOf, onArm, onLeg, onTrunk, unit } from './tailor.js';
@@ -233,7 +234,8 @@ const deep = (hex) => {
 // Dress one person. `p` places geometry, `p.pin` chooses the bones that carry whatever follows and `p.accent`
 // its second dye. Each thing worn is one function: of the wearer's own people for a hero or a soldier, of
 // workwear.js for the town and of rabble.js for an enemy. outfit.js has what the four peoples share.
-export function costume(p, kit) {
+// Sewn in steps, one for each thing or two, so that a frame has room for it.
+export function* tailoring(p, kit) {
   const { race, woman, job, style, grade, trim } = kit;
   const a = anatomy(race, woman),
     house = houses[race],
@@ -307,21 +309,31 @@ export function costume(p, kit) {
     jewel: (slot) => new T.Color(kit.jewel).multiplyScalar(grade[slot] > 2 ? 1.6 : 0.9),
   };
   p.accent(fit.under);
-  for (const part of ['trunk', 'collar', 'trousers', 'boots', 'sleeves', 'bracers', 'hands']) wear[part](fit);
+  for (const part of ['trunk', 'collar', 'trousers', 'boots', 'sleeves', 'bracers', 'hands']) {
+    wear[part](fit);
+    yield;
+  }
   if (robed) wear.robe(fit);
   else if (style === 'plain') wear.tunic(fit);
   else {
     wear.tabard(fit);
+    yield;
     wear.hips(fit);
   }
+  yield;
   wear.belt(fit);
   if (hunts && kit.armed && job === 1) wear.quiver(fit);
+  yield;
   if (kit.cape) wear.cloak(fit);
+  yield;
   p.pin(weights.trunk);
   wear.head(fit);
+  yield;
   p.accent(kit.lining);
   wear.shoulderguards(fit);
+  yield;
   p.settle();
+  yield;
   const held = {
     gild: fit.gild(4),
     plate: fit.armour(4),
@@ -331,4 +343,5 @@ export function costume(p, kit) {
     rich: fit.rich(4),
   };
   if (kit.armed) arms(p, { ...kit, ...held }, fit.pins);
+  if (kit.garb?.tool) handiwork(p, fit, kit.garb.tool);
 }

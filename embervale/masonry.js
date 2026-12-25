@@ -5,6 +5,7 @@ import { random } from './realm.js';
 import { surface, swatch } from './paint.js';
 import { pieceFor } from './woodcraft.js';
 import { Canopy, sprayFor } from './canopy.js';
+import { thingsOf } from './aside.js';
 
 const tau = Math.PI * 2;
 // Negative paint indices have no texture. Glow also carries its own light. Those from 40 on are no paintings
@@ -13,7 +14,8 @@ export const plain = -1,
   glow = -2,
   crystalline = 40,
   frozen = 41,
-  snowy = 42;
+  snowy = 42,
+  inlaid = 43;
 export const ink = {
   oak: 0x553527,
   pale: 0xb38557,
@@ -142,8 +144,11 @@ export class Yard {
     this.loose = [];
     // Painted slopes that stand in for all those shingles when a building is far away.
     this.distant = [];
+    this.under = [];
     this.frame = new T.Matrix4();
     this.stack = [];
+    // The things that lightly() has drawn: from which corner to which, and the number of the thing.
+    this.spans = [];
     this.lights = [];
     this.fires = [];
     this.smokes = [];
@@ -152,6 +157,12 @@ export class Yard {
     this.sparks = [];
     // From which corner to which nothing settles.
     this.dry = [];
+    this.roofed = false;
+    // The colours of a house in a made land, in place of those of its style (palettes in joinery.js).
+    this.look = null;
+    this.still = false;
+    // On a phone creepers have half as many leaves, each of them larger.
+    this.lean = 1;
   }
   // Everything drawn inside `fn` is measured from this spot.
   at(x, y, z, yaw, fn, scale = 1, pitch = 0, roll = 0) {
@@ -170,16 +181,35 @@ export class Yard {
   }
   // Whatever `fn` draws is furniture that the lens looks past.
   lightly(fn) {
-    const solid = this.indices;
+    if (this.indices === this.loose) return fn(this);
+    const solid = this.indices,
+      from = this.count,
+      hung = this.cloth?.count ?? 0,
+      id = this.spans.length;
     this.indices = this.loose;
     fn(this);
     this.indices = solid;
+    this.spans.push([from, this.count, id]);
+    // Its cloth hangs in a yard of its own, and goes with it.
+    this.cloth?.spans.push([hung, this.cloth.count, id]);
   }
   // Neither snow nor ash nor moss settles on what `fn` draws: a room under its roof, or a hearth.
   sheltered(fn) {
+    // Marked twice it would be out in the rain again.
+    if (this.roofed) return fn(this);
     const from = this.count;
+    this.roofed = true;
     fn(this);
+    this.roofed = false;
     this.dry.push([from, this.count]);
+  }
+  // Which paint a colour asks for, where nobody says.
+  tileOf(color) {
+    return this.look?.tiles.get(color) ?? swatch(color);
+  }
+  // Snow and ice lie where it is cold. The towns of the heart wear no colours of their own and always say so.
+  get wintry() {
+    return this.cold || !this.look;
   }
   where(x, y, z) {
     return new T.Vector3(x, y, z).applyMatrix4(this.frame);
@@ -200,8 +230,12 @@ export class Yard {
     this.smokes.push(this.where(x, y, z));
   }
   // A part that moves by itself. `fn` draws it round its own middle and `act(object, time)` turns it.
+  // A yard that is told to keep `still` builds it in where it hangs.
   moving(x, y, z, yaw, fn, act, scale = 1) {
+    if (this.still) return this.at(x, y, z, yaw, fn, scale);
     const own = new Yard(1 + Math.floor(this.rand() * 1e6));
+    own.look = this.look;
+    own.land = this.land;
     fn(own);
     this.at(x, y, z, yaw, () => this.movers.push({ yard: own, frame: this.frame.clone(), act }), scale);
   }
@@ -209,7 +243,7 @@ export class Yard {
   // hangs.
   linen(slack, draw) {
     const own = (this.cloth ??= Object.assign(new Yard(1 + Math.floor(this.rand() * 1e6)), { slack: [] }));
-    own.frame = this.frame;
+    Object.assign(own, { frame: this.frame, look: this.look, land: this.land, still: this.still });
     draw(own);
     const back = this.frame.clone().invert(),
       p = new T.Vector3();
@@ -268,16 +302,20 @@ export class Yard {
     for (let i = 0; i < n; i++) list.push(start + (g.index ? g.index.getX(i) : i));
   }
   // The same signature as a painted prop: a named shape, dye, centre, size, rotation and swatch.
-  part(type, color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0, tile = swatch(color)) {
+  part(type, color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0, tile = this.tileOf(color)) {
+    if (tile === snowy && !this.wintry) return;
     local.compose(a3.set(x, y, z), quat.setFromEuler(euler.set(rx, ry, rz)), b3.set(w, h, d));
     const m = local.clone();
     const bulk = w * h * d;
-    const list = bulk < 0.03 ? this.trimmings : bulk < 0.15 ? this.fittings : this.indices;
-    const shape = type === 'drift' && Math.max(w, d) < 0.9 ? flurry : simple[type];
+    // In a whole village of drifts none is worth a shadow of its own.
+    const blown = type === 'drift' && this.still;
+    const list = bulk < 0.03 ? this.trimmings : bulk < 0.15 ? this.fittings
+      : blown ? this.loose : this.indices;
+    const shape = blown || (type === 'drift' && Math.max(w, d) < 0.9) ? flurry : simple[type];
     this.pour(shape || pieceFor(type, w, h, d, tile, this.count), color, m, tile, list);
   }
   // A squared timber between two points.
-  strut(p, q, w, d, color = ink.oak, tile = swatch(color)) {
+  strut(p, q, w, d, color = ink.oak, tile = this.tileOf(color)) {
     a3.set(...p);
     b3.set(...q);
     c3.subVectors(b3, a3);
@@ -286,17 +324,22 @@ export class Yard {
     const m = new T.Matrix4().compose(a3.add(b3).multiplyScalar(0.5), quat, b3.set(w, length, d));
     const thick = Math.max(w, d),
       list = thick < 0.24 ? this.fittings : thick < 0.7 ? this.loose : this.indices;
-    this.pour(thick < 0.07 ? stick : pieceFor('beam', w, length, d, tile, this.count), color, m, tile, list);
+    const shape = thick < (this.still ? 0.12 : 0.07) ? stick : pieceFor('beam', w, length, d, tile,
+      this.count);
+    this.pour(shape, color, m, tile, list);
   }
   rock(x, y, z, w, h, d, yaw = 0, color = 0x88847b, small = false, tile = surface.rock) {
     local.compose(a3.set(x, y, z), quat.setFromEuler(euler.set(0, yaw, 0)), b3.set(w, h, d));
     const shapes = small ? pebbles : boulders;
     const g = shapes[Math.floor(this.rand() * shapes.length)];
-    this.pour(g, color, local.clone(), tile, this.indices, Math.max(0.6, Math.max(w, h, d) / 2.4));
+    // The small ones along the foot of a village house are left out from afar.
+    const list = small && this.still ? this.fittings : this.indices;
+    this.pour(g, color, local.clone(), tile, list, Math.max(0.6, Math.max(w, h, d) / 2.4));
   }
   // A curved surface. fn(u, v) returns a point; across × up whole swatches cover it, each split into sub
   // cells. `tone` darkens a point: it is told u, v and how high the point lies in its own swatch.
   sheet(fn, color, tile, o = {}) {
+    if (tile === snowy && !this.wintry) return;
     const {
       across = 1,
       rise = 1,
@@ -355,7 +398,7 @@ export class Yard {
   // Four leaning walls, built from cells about `cell` metres wide. `top` shrinks or jetties the upper edge,
   // and `slant` tips it: how far it rises for every metre to the right and to the front.
   box(color, x, y, z, w, h, d, o = {}) {
-    const { tile = swatch(color), cell = 1.7, top = [w, d], lid = true, bulge = 0, slant = [0, 0] } = o;
+    const { tile = this.tileOf(color), cell = 1.7, top = [w, d], lid = true, bulge = 0, slant = [0, 0] } = o;
     const [tw, td] = top;
     const tip = (a, b) => a * slant[0] + b * slant[1];
     const rise = Math.max(1, Math.round(h / (cell * 0.75)));
@@ -418,7 +461,8 @@ export class Yard {
   }
   // Turned stone, thatch or metal. The profile runs upwards as [height, radius].
   drum(color, x, z, profile, o = {}) {
-    const { tile = swatch(color), sides = 12, across = Math.max(2, Math.round(sides / 3)), flat = false } = o;
+    const { tile = this.tileOf(color), sides = 12, across = Math.max(2, Math.round(sides / 3)),
+      flat = false } = o;
     const each = Math.max(1, Math.round(sides / across)),
       list = o.list ?? (Math.max(...profile.map((p) => p[1])) < 0.5 ? this.loose : this.indices);
     for (let k = 0; k + 1 < profile.length; k++) {
@@ -439,7 +483,7 @@ export class Yard {
   // Drag a bevelled section along a path of [x, y, z, radius]. Four sides read as timber, more as a branch or
   // horn.
   sweep(path, color, o = {}) {
-    const { tile = swatch(color), sides = 4, squash = 1, both = false } = o;
+    const { tile = this.tileOf(color), sides = 4, squash = 1, both = false } = o;
     const thick = Math.max(...path.map((p) => p[3]));
     const list =
       thick < 0.06 ? this.trimmings : thick < 0.14 ? this.fittings : thick < 0.35 ? this.loose : this.indices;
@@ -537,7 +581,7 @@ export class Yard {
       cols = 12,
       rows = 7,
       thick = 0.13,
-      tile = swatch(color),
+      tile = this.tileOf(color),
       wrap = false,
       ragged = 0.35,
       mossy = 0.16,
@@ -557,22 +601,31 @@ export class Yard {
       const n = normal(u, v, new T.Vector3());
       return new T.Vector3(...fn(u, v)).addScaledVector(n, lift).toArray();
     };
-    // Dark boards underneath fill the gaps, and cast the roof's shadow in place of every single shingle. Most roofs
-    // swing up towards their gables. Laid in long pieces, the boards would cut through the shingles there.
-    this.sheet(raised(-0.03), base.clone().multiplyScalar(0.3).getHex(), plain, {
-      sub: [10, Math.max(4, rows - 3)],
+    // Dark boards underneath fill the gaps, and cast the roof's shadow in place of every single shingle. Most
+    // roofs swing up towards their gables. Laid in long pieces, the boards would cut through the shingles
+    // there. `open` is their colour where one stands under the roof and looks up at them.
+    const seen = o.open !== undefined,
+      boards = seen ? new T.Color(o.open)
+        : this.still ? new T.Color(ink.oak).multiplyScalar(0.62) : base.clone().multiplyScalar(0.3);
+    this.sheet(raised(-0.03), boards.getHex(), seen ? surface.wood : plain, {
+      sub: this.still ? [6, 4] : [10, Math.max(4, rows - 3)],
       flip: o.flip,
       both: true,
+      list: this.indices === this.loose ? this.loose : this.under,
     });
     // From afar one sheet stands for them all. Roofs without a painted tile keep their rows as bands of
     // shade.
     const banded = tile < 0 || tile === surface.hair;
-    this.sheet(raised(thick), base.clone().multiplyScalar(banded ? 0.8 : 1).getHex(), tile, {
-      across: Math.max(2, Math.round(cols / (banded ? 2 : 4))),
-      rise: banded ? rows : Math.max(1, Math.round(rows / 5)),
-      sub: banded ? [1, 1] : [2, 2],
-      tone: banded ? (u, v, t) => 1 - 0.42 * t : undefined,
+    // In a village it comes down at the ridge, where it meets the other slope.
+    const laid = this.still ? (u, v) => raised(thick * (1 - v ** 6))(u, v) : raised(thick);
+    this.sheet(laid, base.clone().multiplyScalar(banded ? 0.8 : 1).getHex(), tile, {
+      across: Math.max(2, Math.round(cols / (banded && !this.still ? 2 : 4))),
+      rise: banded ? (this.still ? 2 : rows) : Math.max(1, Math.round(rows / 5)),
+      sub: banded && !this.still ? [1, 1] : [2, 2],
+      tone: banded && !this.still ? (u, v, t) => 1 - 0.42 * t : undefined,
       flip: o.flip,
+      // Of a village roof one sees the other slope from below, through the open gable.
+      both: this.still,
       list: this.distant,
     });
     const corner = (u, v, lift) => {
@@ -606,7 +659,8 @@ export class Yard {
         ];
         const under = [corner(u0, v0, 0), corner(mid, Math.max(0, v0 - 0.05 / rows), 0), corner(u1, v0, 0)];
         const face = normal(mid, (v0 + v1) / 2, new T.Vector3()).transformDirection(this.frame);
-        // The butt end faces down the slope. It takes half of its light from above, or it would look like a slot.
+        // The butt end faces down the slope. It takes half of its light from above, or it would look like a
+        // slot.
         const down = new T.Vector3().subVectors(quad[1], corner(mid, v1, 0)).transformDirection(this.frame);
         down.addScaledVector(face, 0.75).normalize();
         shade.copy(base).lerp(moss, rand() < mossy ? 0.35 + rand() * 0.35 : 0);
@@ -644,7 +698,7 @@ export class Yard {
       side = new T.Vector3(),
       tip = new T.Vector3();
     if (painted) this.canopy ??= new Canopy();
-    for (let i = 0; i < (painted ? count * 0.62 : count); i++) {
+    for (let i = 0; i < (painted ? count * 0.62 : count) * this.lean; i++) {
       const u = T.MathUtils.clamp(0.5 + (rand() + rand() - 1) * 0.5 * spread, 0, 1),
         v = rand();
       p.set(...fn(u, v));
@@ -655,7 +709,7 @@ export class Yard {
       if (!Number.isFinite(n.x) || n.lengthSq() < 0.5) n.set(0, 1, 0);
       // Creepers lie on top of whatever they cover, never beneath it.
       if (n.y < -0.2) n.negate();
-      const s = size * (0.6 + rand() * 0.8),
+      const s = (size * (0.6 + rand() * 0.8)) / Math.sqrt(this.lean),
         a = rand() * tau;
       const tint = tints[Math.floor(rand() * tints.length)];
       if (painted) {
@@ -716,10 +770,19 @@ export class Yard {
   // With `light` nothing in it is a wall.
   mesh(material, light = false) {
     const g = new T.BufferGeometry();
-    const n = this.count * 3;
-    // A quarter more on the number of the paint marks what may dissolve before the lens.
-    for (const list of [this.trimmings, this.fittings, this.loose, ...(light ? [this.indices] : [])])
-      for (const v of list) this.coords[v * 3 + 2] = Math.floor(this.coords[v * 3 + 2] + 0.5) + 0.25;
+    const n = this.count * 3,
+      airy = [this.trimmings, this.fittings, this.loose, ...(light ? [this.under, this.indices] : [])],
+      things = this.told ? [] : thingsOf(this, airy, (this.told = new Uint8Array(this.count)));
+    if (this.cloth && !this.cloth.told) {
+      const { cloth } = this;
+      cloth.told = new Uint8Array(cloth.count);
+      thingsOf(cloth, [cloth.trimmings, cloth.fittings, cloth.loose, cloth.under, cloth.indices], cloth.told, things);
+    }
+    // A quarter more on the number of the paint marks what may step aside for the lens, and a little more says
+    // which thing it belongs to (aside.js).
+    for (const list of airy)
+      for (const v of list)
+        this.coords[v * 3 + 2] = Math.floor(this.coords[v * 3 + 2] + 0.5) + 0.25 + this.told[v] / 1024;
     g.setAttribute('position', new T.BufferAttribute(this.points.slice(0, n), 3));
     g.setAttribute('normal', new T.BufferAttribute(this.bends.slice(0, n), 3));
     g.setAttribute('color', new T.BufferAttribute(this.dyes.slice(0, n), 3));
@@ -730,8 +793,9 @@ export class Yard {
     // One index buffer serves five views: everything up close, what throws a shadow, walls alone for the
     // lens, all but the trimmings, with painted roofs, from some way off, and from far away no slender parts
     // either.
-    const parts = [this.trimmings, this.fittings, this.loose, this.indices, this.distant];
-    const [fine, slim, loose, solid, last] = parts.map((p) => p.length);
+    const parts = [this.trimmings, this.fittings, this.loose, this.under, this.indices, this.distant];
+    const [fine, slim, loose, under, walls, last] = parts.map((p) => p.length),
+      solid = under + walls;
     const list = new Uint32Array(fine + slim + loose + solid + last);
     let end = 0;
     for (const p of parts) {
@@ -741,23 +805,28 @@ export class Yard {
     g.setIndex(new T.BufferAttribute(list, 1));
     g.computeBoundingSphere();
     const mesh = new T.Mesh(g, material);
-    // 0 is near, 1 some way off, 2 far away.
+    mesh.userData.things = things;
+    // 0 is near, 1 some way off, 2 far away. A village has many houses, and only the nearest throw the
+    // shadows of their posts.
     let far = 0;
+    const thrifty = this.still;
     const range = () => {
       if (far) g.setDrawRange(far > 1 ? fine + slim : fine, Infinity);
       else g.setDrawRange(0, end - last);
     };
     range();
     // Everything here is drawn where it stands, so the sphere needs no matrix.
-    mesh.userData.simplify = (eye, near = 24) => {
+    mesh.userData.simplify = (eye, near = 24, wide = 55) => {
       const gap = eye.distanceTo(g.boundingSphere.center) - g.boundingSphere.radius;
-      far = gap > 55 ? 2 : gap > near ? 1 : 0;
+      far = gap > wide ? 2 : gap > near ? 1 : 0;
       range();
     };
+    // Where the boards beneath the shingles lie among the faces: from above nobody sees them.
+    mesh.userData.parts = { fine, slim, loose, under, walls, last };
     mesh.castShadow = mesh.receiveShadow = true;
     // cover.js asks for the walls in the same way, but without a renderer.
     mesh.onBeforeShadow = (renderer) =>
-      renderer && far < 2
+      renderer && far < (thrifty ? 1 : 2)
         ? g.setDrawRange(fine + slim, loose + solid)
         : g.setDrawRange(fine + slim + loose, solid);
     mesh.onAfterShadow = range;

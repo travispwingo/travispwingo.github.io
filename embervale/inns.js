@@ -74,7 +74,7 @@ function entrance(y, inn, id, { post = oak, leaf = 0x6d3b22, tile = surface.wood
   );
   y.box(post, 0, lintel - 0.02, d + thick + 0.06, gap * 2 + 0.7, 0.38, 0.36, { tile, cell: 1.4 });
   // The threshold and two broad steps, along the slope that deck() has here.
-  const c = palettes[id].stone,
+  const c = (y.look ?? palettes[id]).stone,
     edge = d + thick + 0.2;
   if (id === 3 || id === 4) {
     y.box(
@@ -129,7 +129,7 @@ const sides = (inn, out) => [
 
 // The Golden Bell: buttressed stone, a jettied gable of plaster and timber, and a tall slate roof.
 function hearth(y, inn) {
-  const c = palettes[0],
+  const c = y.look ?? palettes[0],
     W = inn.w + 2 * thick,
     D = inn.d + 2 * thick,
     front = D / 2;
@@ -208,7 +208,7 @@ function hearth(y, inn) {
 }
 // The Last Sheaf: whole logs, a long red roof that comes down over a porch, and the harvest on the steps.
 function amber(y, inn) {
-  const c = palettes[1],
+  const c = y.look ?? palettes[1],
     W = inn.w + 2 * thick,
     D = inn.d + 2 * thick,
     front = D / 2,
@@ -289,7 +289,7 @@ function amber(y, inn) {
 }
 // The Lantern Eel: a long round-ended house of woven reed under one enormous thatch, standing in the water.
 function fen(y, inn) {
-  const c = palettes[2],
+  const c = y.look ?? palettes[2],
     W = inn.w + 2 * thick,
     D = inn.d + 2 * thick,
     front = D / 2;
@@ -414,7 +414,7 @@ function fen(y, inn) {
 }
 // The Cold Anvil: black stone under riveted iron, two smoking stacks and a door like a set of jaws.
 function ash(y, inn) {
-  const c = palettes[3],
+  const c = y.look ?? palettes[3],
     W = inn.w + 2 * thick,
     D = inn.d + 2 * thick,
     front = D / 2,
@@ -508,7 +508,7 @@ const brazier3 = (y, x) => {
 };
 // The Sleeping Star: pale plaster and violet slate, a round tower for the stargazers and a dome that opens.
 function violet(y, inn) {
-  const c = palettes[4],
+  const c = y.look ?? palettes[4],
     W = inn.w + 2 * thick,
     D = inn.d + 2 * thick,
     front = D / 2,
@@ -634,7 +634,7 @@ function violet(y, inn) {
 }
 // The Long Hearth: the hall of the hill clans, thirty paces of oak under snow, with beasts on the ridge.
 function frost(y, inn) {
-  const c = palettes[5],
+  const c = y.look ?? palettes[5],
     W = inn.w + 2 * thick,
     D = inn.d + 2 * thick,
     front = D / 2,

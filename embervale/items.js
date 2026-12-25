@@ -1,6 +1,8 @@
 // Equipment is stored as a small recipe, {s: slot, l: item level, q: quality, a: affix, w: weapon class, j: armour class},
 // or as {u: id, j} for a named treasure, which suits whoever found it. Either may carry d, the percent worn away.
 // Everything else is derived, so saves stay compact and rebalancing is safe.
+import { FINEST, LAST } from './tables/climb.js';
+import { steps, stuffs } from './tables/wares.js';
 export const slots = [
   'Chest',
   'Boots',
@@ -51,14 +53,8 @@ export const affixes = [
 // Each class wears its own kind. Lighter kinds can be borrowed, heavier ones cannot.
 export const kinds = ['Plate', 'Leather', 'Cloth', 'Mail'];
 const weight = { Cloth: 0.35, Leather: 0.9, Mail: 1.5, Plate: 2.1 };
-const stuffs = {
-  Plate: ['Copper', 'Bronze', 'Iron', 'Steel', 'Cindersteel', 'Frostforged', 'Royal'],
-  Mail: ['Ringed', 'Riveted', 'Linked', 'Banded', 'Cinderlinked', 'Frostlinked', 'Sunlinked'],
-  Leather: ['Rough Hide', 'Cured Hide', 'Boiled Leather', 'Studded Leather', 'Scorched Hide', 'Winterhide', 'Wyrmhide'],
-  Cloth: ['Linen', 'Woollen', 'Dyed Wool', 'Silk', 'Emberweave', 'Moonweave', 'Starweave'],
-};
-const metals = ['Copper', 'Bronze', 'Iron', 'Steel', 'Cinder', 'Glacial', 'Royal'];
-const woods = ['Ash', 'Yew', 'Bogwood', 'Blackthorn', 'Emberwood', 'Moonwood', 'Frostpine'];
+// Which of the thirteen steps of tables/wares.js a tier belongs to: it says the name, the jewel and the look.
+export const stepOf = (tier) => steps.findLastIndex((from) => from <= Math.max(1, tier));
 const nouns = {
   0: ['Breastplate', 'Jerkin', 'Robe', 'Hauberk'],
   1: ['Greaves', 'Treads', 'Slippers', 'Boots'],
@@ -118,7 +114,8 @@ export const uniques = {
 };
 // The four original slots kept their numbers. Old saves stored one integer for each item.
 export const fromLegacy = (id) => ({ s: id % 4, l: 1 + Math.floor(id / 4), q: 1, a: 0 });
-const cache = new Map();
+const known = new WeakMap(),
+  cache = new Map();
 // What a recipe amounts to:
 //   slot tier quality name color note value icon score unique
 //   kind     'Cloth' 'Leather' 'Mail' 'Plate', or the kind of weapon, or null
@@ -128,9 +125,15 @@ const cache = new Map();
 //   wear     percent worn away. A piece at 100 is broken: it counts for nothing until a smith has seen it.
 export function gear(item) {
   if (typeof item === 'number') item = fromLegacy(item);
+  // Everybody who wears something asks many times a second. Only wear, and whoever adds an affix, change a piece.
+  const last = known.get(item);
+  if (last && last.d === item.d && last.a === item.a) return last.it;
   const key = [item.u || [item.s, item.l, item.q, item.a, item.w ?? ''].join(), item.j ?? '', item.d || 0].join('|');
   let it = cache.get(key);
-  if (it) return it;
+  if (it) {
+    known.set(item, { it, d: item.d, a: item.a });
+    return it;
+  }
   const base = item.u ? uniques[item.u] : item;
   const { s: slot, l: tier, q: quality } = base;
   const on = item.u ? base.on : item.a ? [item.a] : [];
@@ -159,12 +162,11 @@ export function gear(item) {
   // A plain charm or ring still does a little something.
   if (!Object.keys(stats).length && slot !== 4) stats[slot === 9 ? 'armor' : 'stamina'] = 1;
   const heft = slot === 4 ? (tier + (on[0] || 0)) % 3 : 0,
-    tierName = Math.min(6, Math.floor((tier - 1) / 3));
-  const stuff = kind && stuffs[kind] ? stuffs[kind] : slot === 4 && (wielder === 1 || wielder === 2) ? woods : metals;
+    stuff = stuffs[kind] ?? stuffs[slot === 4 && (wielder === 1 || wielder === 2) ? 'wood' : 'metal'];
   const name =
     base.name ||
     (quality ? '' : 'Worn ') +
-      stuff[tierName] +
+      stuff[stepOf(tier)] +
       ' ' +
       (slot === 4 ? arms[wielder].names[heft] : nouns[slot][make ?? 0]) +
       (item.a ? ' ' + affixes[item.a].name : '');
@@ -175,7 +177,7 @@ export function gear(item) {
     name,
     kind,
     stats,
-    needs: Math.max(1, Math.min(20, tier - 2)),
+    needs: Math.max(1, Math.min(LAST, tier - 2)),
     wear: item.d || 0,
     broken,
     note: base.note || '',
@@ -215,7 +217,7 @@ export function validItem(o) {
     );
   return (
     num(o.s, 9) &&
-    num(o.l, 22) &&
+    num(o.l, FINEST) &&
     o.l > 0 &&
     num(o.q, 3) &&
     num(o.a, 6) &&
@@ -228,7 +230,7 @@ export function validItem(o) {
 export function roll(level, quality, job, { slot, rand = Math.random } = {}) {
   const s = slot ?? Math.floor(rand() * 10);
   const own = rand() < 0.8 ? job : Math.floor(rand() * 4);
-  const item = { s, l: Math.max(1, Math.min(22, Math.round(level))), q: quality, a: 0 };
+  const item = { s, l: Math.max(1, Math.min(FINEST, Math.round(level))), q: quality, a: 0 };
   if (quality >= 2) item.a = 1 + Math.floor(rand() * 6);
   if (s === 4) item.w = own;
   else item.j = job;

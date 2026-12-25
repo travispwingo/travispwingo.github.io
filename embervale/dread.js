@@ -51,7 +51,7 @@ dread.Morth = effigy({
       ball(0.1, 0.0, -0.058, 0.07, 0.042, 0.036),
     );
     c.add(
-      carve(relief, 0.05, [0.12, -0.24, 0.2, -0.1, 0.2]).translate(0.1, 0.4, 0),
+      () => carve(relief, 0.05, [0.12, -0.24, 0.2, -0.1, 0.2]).translate(0.1, 0.4, 0),
       { ...held, tile: stone, c: 0xd8d8e4 }
     );
     for (const s of [1, -1])

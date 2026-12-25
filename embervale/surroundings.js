@@ -5,9 +5,8 @@ import { tip } from './tooltip.js';
 import { textTip } from './cards.js';
 import { clamp, dist, zones } from './realm.js';
 import { questbook } from './questbook.js';
-import { uncover, memory, find, found } from './discovery.js';
+import { uncover, behold, memory, find, found } from './discovery.js';
 import { stories } from './haunts.js';
-import { dungeonAt } from './dungeons.js';
 import { options, setOption, capOf } from './settings.js';
 
 const spans = [42, 62, 92, 136, 200];
@@ -22,7 +21,7 @@ const kinds = [
 export const trackIcons = ['eye', 'map', ...kinds.map(([, , icon]) => icon)];
 export function surroundings(g, draw, onFound) {
   const { p } = g;
-  let last;
+  let last, painted;
   const mini = $('#mini'),
     list = $('#tracks'),
     toggle = $('#mapTrack');
@@ -66,9 +65,21 @@ export function surroundings(g, draw, onFound) {
   return {
     // Every few steps the land around the hero goes onto his map.
     update() {
-      if ((last && dist(p, last) < 3) || dungeonAt(p.x)) return;
+      if (g.dungeon) return;
+      g.homecoming();
+      if (last && dist(p, last) < 3) return;
       last = { x: p.x, z: p.z };
-      p.chart = uncover(p.chart, p.x, p.z);
+      if (!g.world?.open || (p.x > -90 && p.x < 450 && p.z > -270 && p.z < 90))
+        p.chart = uncover(p.chart, p.x, p.z);
+      if (g.world?.open) {
+        behold(p, p.x, p.z, g.world);
+        // The sheets of the map are painted in quiet moments, so that it opens at once.
+        const land = draw.wide.landAt?.(p.x, p.z);
+        if (land !== painted) {
+          painted = land;
+          draw.wide.prepare();
+        }
+      }
       // Nobody is sent to the places with a story. Whoever comes upon one has it on his map from then on.
       if (g.flight) return;
       stories.forEach((s, n) => {

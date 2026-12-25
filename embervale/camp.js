@@ -15,8 +15,8 @@ export function campsite(scene, g, emit) {
       if (!cards.has(lamp)) cards.set(lamp, { x: lamp[0], y: lamp[1], z: lamp[2], tint: lamp[3] });
       return cards.get(lamp);
     };
-  for (const e of g.entities)
-    if (e.kind === 'shrine' || e.kind === 'beacon') {
+  for (const kind of ['shrine', 'beacon'])
+    for (const e of g.residents(kind)) {
       sources.push({
         x: e.x,
         y: g.height(e.x, e.z) + 2.36,
@@ -43,9 +43,21 @@ export function campsite(scene, g, emit) {
     color = new T.Color(),
     white = new T.Color(0xffffff);
   flames.frustumCulled = false;
+  // Colours from the start, or the first fire in sight would need another shader.
+  flames.setColorAt(0, color);
   // A spark that drifts past close to the lens would be a great ball of light, so it goes out before.
-  const eye = new T.Vector3();
-  flames.onBeforeRender = (renderer, of, camera) => eye.setFromMatrixPosition(camera.matrixWorld);
+  const eye = new T.Vector3(),
+    frustum = new T.Frustum(),
+    matrix = new T.Matrix4(),
+    round = new T.Sphere();
+  // Where the lens looked in the last picture: a fire that nobody sees needs no flames.
+  let aimed = false;
+  flames.onBeforeRender = (renderer, of, camera) => {
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(matrix);
+    aimed = true;
+  };
   const clear = (x, y, z) => T.MathUtils.smoothstep(Math.hypot(x - eye.x, y - eye.y, z - eye.z), 1.6, 3.6);
   scene.add(flames);
   const smoke = chimneySmoke();
@@ -85,7 +97,12 @@ export function campsite(scene, g, emit) {
           Math.min(1, 0.35 + f.size * 0.65) *
           Math.min(1, (3844 - d) / 900);
       }
-      for (let i = 0; i < tongues; i++) {
+      round.center.set(f.x, f.y + f.size, f.z);
+      // A little more than the fire, for the lens turns between two pictures.
+      round.radius = 3 * f.size + 4;
+      if (aimed && !frustum.intersectsSphere(round)) return;
+      // From this far a spark is smaller than a dot of the screen.
+      for (let i = 0; i < (d > 34 ** 2 ? 14 : tongues); i++) {
         const spark = i >= 14,
           phase = (i * 0.789 + n * 0.37 + t * (spark ? 0.64 : 1.43)) % 1;
         const a = i * 2.39,

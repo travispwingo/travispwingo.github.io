@@ -1,5 +1,3 @@
-import * as T from './lib/three.module.min.js';
-
 // The painted artwork is declared once in index.html, so the offline packer inlines it with the page.
 // Nothing downloads until somebody touches the page that makes a hero.
 const names = ['materials', 'heroes', 'horizon', 'moonrise', 'icons'];
@@ -15,7 +13,14 @@ export async function openGallery() {
   );
 }
 export const painting = (name) => images[name];
-// One colour texture made from a rectangle of a painting: x, y, w and h are fractions measured from the top left.
+// Copies of some of them, for painters who work beside the page and have no document (painters.js). A copy
+// knows its size by another name than the picture did.
+export function lend(copies) {
+  for (const [name, copy] of Object.entries(copies))
+    images[name] = Object.assign(copy, { naturalWidth: copy.width, naturalHeight: copy.height });
+}
+// One colour texture made from a rectangle of a painting: x, y, w and h are fractions measured from the top
+// left.
 export function canvasOf(name, [x, y, w, h] = [0, 0, 1, 1], width, height) {
   const img = images[name],
     canvas = document.createElement('canvas');
@@ -35,11 +40,4 @@ export function canvasOf(name, [x, y, w, h] = [0, 0, 1, 1], width, height) {
       canvas.height,
     );
   return canvas;
-}
-export function painted(name, rect, { width, height, repeat = false } = {}) {
-  const map = new T.CanvasTexture(canvasOf(name, rect, width, height));
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 8;
-  if (repeat) map.wrapS = map.wrapT = T.RepeatWrapping;
-  return map;
 }

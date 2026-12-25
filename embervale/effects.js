@@ -5,6 +5,7 @@ import { abilities } from './abilities.js';
 import { cells } from './brushes.js';
 import { sprites, ribbons, ground, solids, shells, styles } from './spells.js';
 import { contact } from './motion.js';
+import { marvels } from './marvels.js';
 
 // Every school paints with three colours: its light, its shadow and an accent.
 const tones = {
@@ -39,7 +40,8 @@ const any = (spread = 1) => (Math.random() - 0.5) * 2 * spread;
 const snap = 0.084, // a beast's jaws, or a foe who wound up beforehand
   flight = contact[1];
 const upClose = (f, job) =>
-  f.kind === 'wound' ? Math.hypot(f.x - f.src.x, f.z - f.src.z) <= 5 : f.by === 'pet' || (f.src.job ?? job) === 0;
+  f.kind === 'wound' ? Math.hypot(f.x - f.src.x, f.z - f.src.z) <= 5
+    : f.by === 'pet' || ((f.src.job ?? job) === 0 && !(f.by === 'me' && named[f.name]?.range > 9 && !named[f.name].charge));
 function contactDelay(f, job) {
   if (f.kind === 'xp') return contact[job];
   if (f.tick || !f.src || (f.kind !== 'hit' && f.kind !== 'wound')) return 0;
@@ -563,53 +565,14 @@ export function combat(scene, g, emit) {
         S.put(cells.glow, hex, x, y, z, 2 * big, 1);
         if (school === 'fire')
           for (let j = 0; j < 3; j++)
-            S.put(
-              j % 2 ? cells.lick : cells.flame,
-              j ? 0xffa22c : 0xff6414,
-              x,
-              y,
-              z,
-              (1.45 - 0.25 * j) * big,
-              1,
-              age * (j ? 13 : -11) + j * 2,
-              0.65,
-              1.3,
-            );
-        else if (school === 'frost') K.aim(
-          'crystal',
-          0x9fe4ff,
-          x - dx * 0.02,
-          y,
-          z - dz * 0.02,
-          dx,
-          slope,
-          dz,
-          0.85 * big,
-        );
-        else if (skill === abilities.hammer.name) S.put(
-          cells.hammer,
-          0xffd052,
-          x,
-          y,
-          z,
-          1.5,
-          1,
-          -age * 32,
-          0.5,
-          1.25,
-        );
+            S.put(j % 2 ? cells.lick : cells.flame, j ? 0xffa22c : 0xff6414, x, y, z, (1.45 - 0.25 * j) * big, 1,
+              age * (j ? 13 : -11) + j * 2, 0.65, 1.3);
+        else if (school === 'frost')
+          K.aim('crystal', 0x9fe4ff, x - dx * 0.02, y, z - dz * 0.02, dx, slope, dz, (M.hit(skill) ? 1.9 : 0.85) * big);
+        else if (skill === abilities.hammer.name)
+          S.put(cells.hammer, 0xffd052, x, y, z, 1.5, 1, -age * 32, 0.5, 1.25);
         else if (school === 'light') S.put(cells.glint, 0xffe48c, x, y, z, 1.5 * big, 1, age * 8);
-        else if (school === 'steel') K.put(
-          'rubble',
-          0xb9c4dd,
-          x,
-          y,
-          z,
-          0.7 * big,
-          0.7 * big,
-          age * 9,
-          age * 7,
-        );
+        else if (school === 'steel') K.put('rubble', 0xb9c4dd, x, y, z, 0.7 * big, 0.7 * big, age * 9, age * 7);
         else S.put(cells.glint, accent, x, y, z, 1.1 * big, 0.9, age * 11);
       }
       // Shed the tail evenly along the path no matter the frame rate.
@@ -719,7 +682,7 @@ export function combat(scene, g, emit) {
     );
   }
   function strike(f) {
-    const e = g.entities[f.id],
+    const e = g.byId(f.id),
       mine = f.kind === 'hit',
       foe = mine ? e : null;
     const k = mine ? Math.min(2.2, 0.96 + 0.3 * sizeOf(e)) : 0.85;
@@ -732,11 +695,11 @@ export function combat(scene, g, emit) {
       const { src } = f,
         yaw = Math.atan2(x - src.x, z - src.z),
         gap = Math.hypot(x - src.x, z - src.z);
-      const from = mine ? 1 : sizeOf(g.entities[src.id]);
+      const from = mine ? 1 : sizeOf(g.byId(src.id));
       const sy = g.height(src.x, src.z) + 1.2 * from;
       const close = upClose(f, g.p.job),
         skill = f.by === 'me' && named[f.name];
-      if (!close && !skill?.channel && skill?.range !== 0) {
+      if (!close && !skill?.channel && skill?.range !== 0 && !skill?.sky) {
         const reach = 0.62 * from;
         hurl(
           f.school,
@@ -746,7 +709,7 @@ export function combat(scene, g, emit) {
           mine ? 1 : clamp(from, 0.9, 1.6),
         );
       } else if (close && !(skill && skill.aoe)) {
-        const brute = mine ? f.by === 'pet' : species[g.entities[src.id]?.species]?.model !== 'person';
+        const brute = mine ? f.by === 'pet' : species[g.byId(src.id)?.species]?.model !== 'person';
         if (brute) play(
           0.01,
           () => rake(mine && g.p.pet >= 2 ? 0x6fe8ff : mine ? 0xffc27a : 0xff5238, x, y, z, 1.5 * k),
@@ -766,6 +729,7 @@ export function combat(scene, g, emit) {
     const weight = f.by === 'me' || f.me ? 1 : 0.62;
     play(0.01, () => {
       (lands[f.school] || lands.steel)(x, y, z, k * (weight < 1 ? 0.8 : 1), f.crit);
+      if (f.by === 'me') M.hit(f.name)?.(x, y, z, k, f.src ? Math.atan2(x - f.src.x, z - f.src.z) : 0);
       if (f.crit && f.by === 'me') {
         flare('star', 0xffd34e, x, y + 0.2, z, 1.5 * k, 0.26, 1.7, any(0.4));
         shock(tone(f.school)[0], x, z, 2.1 * k, 0.34);
@@ -1007,7 +971,9 @@ export function combat(scene, g, emit) {
   function burst(f) {
     const { x, z, school } = f,
       radius = f.radius || 2,
-      y = g.height(x, z);
+      y = g.height(x, z),
+      marvel = M.burst(f.name);
+    if (marvel) return marvel(x, z, radius);
     if (f.name === abilities.hallow.name) {
       play(0.95, (u) => {
         const glow = Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.1));
@@ -1108,7 +1074,9 @@ export function combat(scene, g, emit) {
     const { x, z } = f,
       y = g.height(x, z),
       school = f.school || 'light',
-      [hex, , accent] = tone(school);
+      [hex, , accent] = tone(school),
+      marvel = M.favour(f.name);
+    if (marvel) return marvel(x, y, z);
     if (f.name === abilities.wall.name || school === 'ward' || school === 'steel') {
       flare('crest', 0xffce5c, x, y + 1.35, z, 2.5, 0.6, 1.25, 0);
       shock(0xffd070, x, z, 2.4, 0.5);
@@ -1202,7 +1170,7 @@ export function combat(scene, g, emit) {
   }
   function notice(f) {
     const { x, z } = f,
-      e = g.entities.find((q) => q.x === x && q.z === z),
+      e = g.around.find((q) => q.x === x && q.z === z),
       top = g.height(x, z) + 1.3 + 1.2 * sizeOf(e);
     if (f.text === 'Taunted') {
       flare('impact', 0xff3a20, x, top, z, 1.9, 0.4, 1.35, 0);
@@ -1222,6 +1190,11 @@ export function combat(scene, g, emit) {
       0.8,
     );
   }
+  // Those of the last thirty levels bring their own.
+  const M = marvels({
+    S, G, K, H, height: g.height, clock: () => now, play, flare, shock, stain, scatter, sweep, helix, bolt, blade, rubble,
+    inferno, shine, often, jolt, yaw: () => g.playerYaw,
+  });
   const events = {
     hit: strike,
     wound: strike,
@@ -1428,18 +1401,8 @@ export function combat(scene, g, emit) {
         for (let i = 0; i < 4; i++) {
           const b = now * 3.6 + i * (TAU / 4),
             sy = y + (1.95 + 0.07 * Math.sin(now * 5 + i * 2)) * k + 0.22;
-          S.put(
-            cells.star,
-            0xffcf3c,
-            x + Math.cos(b) * 0.52 * k,
-            sy,
-            z + Math.sin(b) * 0.52 * k,
-            0.4 * k,
-            show,
-            0.3 * Math.sin(now * 6 + i),
-            0.25,
-            1.05,
-          );
+          S.put(cells.star, 0xffcf3c, x + Math.cos(b) * 0.52 * k, sy, z + Math.sin(b) * 0.52 * k, 0.4 * k, show,
+            0.3 * Math.sin(now * 6 + i), 0.25, 1.05);
         }
       if (a.root) bind(school, x, y, z, k, show, u.id || 0);
       if (a.hex) {
@@ -1519,6 +1482,10 @@ export function combat(scene, g, emit) {
           0,
           0.95 * k,
         );
+      }
+      if (M.wear[a.id]) {
+        M.wear[a.id](x, y, z, k, show);
+        continue;
       }
       if (!a.good || !a.mods || !abilities[a.id]) continue;
       if (a.id === 'wall')
@@ -1676,7 +1643,7 @@ export function combat(scene, g, emit) {
     }
   }
   function spoils() {
-    for (const e of g.entities) {
+    for (const e of g.around) {
       if (!e.drops || !g.lootable(e) || Math.hypot(e.x - g.p.x, e.z - g.p.z) > 32) continue;
       const y = g.height(e.x, e.z);
       S.put(cells.glow, 0xffc23c, e.x, y + 0.35, e.z, 1.5, 0.3 + 0.1 * Math.sin(now * 4));
@@ -1759,7 +1726,7 @@ export function combat(scene, g, emit) {
     } else if (g.moving && p.riding && !g.flight && !g.jump && often(14))
       S.spawn(
         styles.dust,
-        g.zone.id === 5 ? 0xe8f2fa : 0xa58d72,
+        g.zone.like === 5 ? 0xe8f2fa : 0xa58d72,
         p.x + any(0.35),
         g.height(p.x, p.z) + 0.12,
         p.z + any(0.35),

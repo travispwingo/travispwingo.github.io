@@ -1,6 +1,6 @@
 import * as T from './lib/three.module.min.js';
 import { brushes, cells, floors, ramp } from './brushes.js';
-import { painted } from './gallery.js';
+import { painted } from './paint.js';
 
 // The painter's tools behind every spell. Each tool batches everything it draws into a single call:
 //   sprites  billboards and streaks, either simulated particles (spawn) or one frame only (put)
@@ -38,7 +38,7 @@ export const spriteCorners = () => {
 export const cellCoord = `
   vec2 cellCoord(float cell,vec2 corner){
     float row=floor(cell/8.+.01);
-    return vec2((mod(cell,8.)+.5+corner.x*.985)/8.,1.-(row+.5-corner.y*.985)/3.);
+    return vec2((mod(cell,8.)+.5+corner.x*.985)/8.,1.-(row+.5-corner.y*.985)/4.);
   }
 `;
 

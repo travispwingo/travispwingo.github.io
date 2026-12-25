@@ -2,10 +2,10 @@
 // a hero owns. Where each thing lies is the player's own affair, and is remembered on this device.
 import { make, message } from './ui.js';
 import { art, itemArt, tile } from './icons.js';
-import { itemTip, goodTip, goodInfo, whyNot, coins } from './cards.js';
+import { itemTip, goodTip, whyNot, coins } from './cards.js';
 import { tip, hideTip } from './tooltip.js';
 import { gear } from './items.js';
-import { goods, materials } from './crafts.js';
+import { goodInfo, goods, materials } from './crafts.js';
 
 const ROOM = 40,
   STACK = 20,

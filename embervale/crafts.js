@@ -1,3 +1,4 @@
+import { LAST } from './tables/climb.js';
 // Gathered goods and what a pair of hands can make of them.
 const herbs = ['Honeybell', 'Flameleaf', 'Star lily', 'Ember thorn', 'Moon orchid', 'Frost rose'];
 const ores = ['Copper ore', 'Amber iron ore', 'Bog silver ore', 'Cinder ore', 'Violet steel ore', 'Glacial ore'];
@@ -20,6 +21,16 @@ export const goods = {
   stone: { name: 'Elixir of Stone', text: 'Take 12% less damage for 15 min.', value: 9 },
   swift: { name: 'Elixir of the Hare', text: 'Run 20% faster for 5 min.', value: 9 },
 };
+// Everything that lies in the pouch, by its key.
+export const goodInfo = (key) =>
+  key === 'potion'
+    ? {
+        name: 'Health Potion',
+        text: 'Restore 40% of your health, also in a fight. All potions share one minute.',
+      }
+    : key === 'fish'
+      ? silverfin
+      : goods[key] || { text: 'Used in crafting and by villagers in need.', ...materials[key] };
 // Fishing by land: the skill that its water asks for, and how far it can teach.
 export const waters = [0, 15, 30, 45, 60, 75].map((needs) => ({ needs, teaches: needs + 25 }));
 export const trades = {
@@ -54,6 +65,9 @@ export const feats = [
   feat('thousand', 'Scourge of the Wilds', 'Defeat 1000 foes.', (p) => p.tally.kills >= 1000),
   feat('ten', 'Seasoned', 'Reach level 10.', (p) => p.level >= 10),
   feat('twenty', 'Champion of Embervale', 'Reach level 20.', (p) => p.level >= 20),
+  feat('thirty', 'Farther than the Songs', 'Reach level 30.', (p) => p.level >= 30),
+  feat('forty', 'Known in Every Land', 'Reach level 40.', (p) => p.level >= 40),
+  feat('fifty', 'Top of the Climb', 'Reach level 50.', (p) => p.level >= LAST),
   feat('angler', 'Patient Hands', 'Land 25 fish.', (p) => p.tally.fish >= 25),
   feat('maker', 'Made by Hand', 'Craft 10 things.', (p) => p.tally.crafted >= 10),
   feat('quests10', 'Helping Hand', 'Complete 10 quests.', (p) => p.quests.filter((q) => q === -2).length >= 10),

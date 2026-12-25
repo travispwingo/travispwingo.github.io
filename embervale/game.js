@@ -2,7 +2,7 @@ import { chat } from './chat.js';
 import { Realm, direction } from './simulation.js';
 import { dist } from './realm.js';
 import { save as keep } from './heroes.js';
-import { viewport, foreseen } from './view.js';
+import { viewport, foresee, foreseen } from './view.js';
 import { menus } from './panels.js';
 import { cartography } from './map.js';
 import { heads } from './hud.js';
@@ -11,8 +11,10 @@ import { studio } from './studio.js';
 import { $, message } from './ui.js';
 import { ambience, sound } from './audio.js';
 import { lowerCurtain, liftCurtain, fillCurtain, curtainSays } from './crossing.js';
-import { inSteps } from './steps.js';
+import { inSteps, pastime } from './steps.js';
 import { interfaceWork } from './prewarm.js';
+import { wardrobeWork } from './wardrobe.js';
+import { farther } from './roadbook.js';
 import { steering } from './steering.js';
 import { pointerFor } from './pointers.js';
 import { actionOf, options, setOption } from './settings.js';
@@ -39,11 +41,18 @@ export async function play(p, api) {
     const old = localStorage.getItem('embervale.night') === 'true' ? 'night' : 'auto';
     g.clock = localStorage.getItem('embervale.time') || old;
   } catch {}
-  await inSteps(interfaceWork(p));
+  foresee(p);
+  // Paint, icons and the map are made while the land is on its way from the worker.
+  let draw;
+  const chores = pastime((function* () {
+    yield* wardrobeWork();
+    yield* interfaceWork(p);
+    draw = yield* cartography(g);
+  })());
   const left = Math.max(40, steps - foreseen(p)),
-    view = await inSteps(viewport(g, signal), (n) => fillCurtain(0.2 + 0.65 * Math.min(1, n / left))),
-    draw = await inSteps(cartography(g)),
-    faces = studio(),
+    view = await inSteps(viewport(g, signal), (n) => fillCurtain(0.2 + 0.65 * Math.min(1, n / left)), 30, chores);
+  await inSteps(chores.rest());
+  const faces = studio(),
     menu = menus(g, api, { map: draw, studio: faces });
   const canvas = $('#view'),
     panel = $('#panel');
@@ -180,6 +189,7 @@ export async function play(p, api) {
     if (!e) return '';
     if (g.lootable(e)) return 'Loot ' + e.name;
     if (e.kind === 'enemy' && g.auto) return '';
+    if (e.label) return e.label;
     return (e.to < 6 ? 'Take the ' : verbs[e.kind]) + e.name.replace(/^Way/, 'way');
   }
   function hud() {
@@ -204,7 +214,7 @@ export async function play(p, api) {
     $('#guidance').textContent = g.flight
       ? 'Flying to ' + g.flight.town
       : goal
-        ? direction(p, goal) + ' · ' + Math.ceil(dist(p, goal)) + ' m'
+        ? direction(p, goal) + ' · ' + farther(g.distanceTo(goal, 'run'))
         : p.riding
           ? 'Riding'
           : '';
@@ -230,6 +240,8 @@ export async function play(p, api) {
     if (!panel.pauses && !document.hidden && !blind) {
       g.walks = options.clickMove;
       input = hand.update(dt);
+      // Before the world moves: whoever left among foes may be struck in the very first moment, and that is heard.
+      ambience(g);
       if (!arriving || !arriving.frames) {
         g.tick(dt, input);
         p.played += dt;
@@ -240,7 +252,6 @@ export async function play(p, api) {
         arriving = { calm: 0, frames: 1, since: performance.now(), least: 900 };
         lowerCurtain(g.zone, p.race);
       }
-      ambience(g);
       if (g.time >= nextDraw) {
         hover();
         hud();

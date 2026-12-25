@@ -1,5 +1,8 @@
 import * as T from './lib/three.module.min.js';
-import { paintWorkshop, surface, size, count } from './workshop.js';
+import { count, paintWorkshop, shrunk, surface } from './workshop.js';
+import { asideHead, asideSeen, asideWood, letGo, thinning, wearAside } from './aside.js';
+import { compact } from './foliage.js';
+import { canvasOf } from './gallery.js';
 import { air } from './climate.js';
 import { once } from './steps.js';
 export { surface };
@@ -8,7 +11,8 @@ export { surface };
 // sources across terrain and actors, while giving each its own disposal handles.
 const channels = new WeakMap();
 function layers(pixels, anisotropy) {
-  const map = new T.DataArrayTexture(pixels, size, size, count);
+  const size = Math.sqrt(pixels.length / 4 / count),
+    map = new T.DataArrayTexture(pixels, size, size, count);
   map.format = T.RGBAFormat;
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.minFilter = T.LinearMipmapLinearFilter;
@@ -19,7 +23,13 @@ function layers(pixels, anisotropy) {
   return map;
 }
 const templates = once(function* () {
-  const { pigment, packed } = yield* paintWorkshop();
+  let { pigment, packed } = yield* paintWorkshop();
+  // A small screen shows no more than 256 points of a painting. That is less than half the weight, here and on
+  // the card, and the open land takes the same sheets instead of smaller ones of its own.
+  if (compact) {
+    pigment = yield* shrunk(pigment);
+    packed = yield* shrunk(packed);
+  }
   return { diffuse: layers(pigment, 8), relief: layers(packed, 2) };
 });
 export const materialWork = templates.steps;
@@ -32,6 +42,15 @@ export function texture(id) {
   channels.set(diffuse, relief);
   diffuse.addEventListener('dispose', () => relief.dispose());
   return diffuse;
+}
+
+// One colour texture cut from a painting (canvasOf in gallery.js says how).
+export function painted(name, rect, { width, height, repeat = false } = {}) {
+  const map = new T.CanvasTexture(canvasOf(name, rect, width, height));
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 8;
+  if (repeat) map.wrapS = map.wrapT = T.RepeatWrapping;
+  return map;
 }
 
 const swatches = new Map([
@@ -281,30 +300,20 @@ const growthOn = `
       }
 `;
 
-// Posts, awnings and other furniture (marked in masonry.js) open up where they come between the lens and the
-// hero, and right before the lens. `sight` is how far away the hero stands.
-export const lookPast = `
-  if(abs(fract(brush.z)-.25)<.1){
-    float deep=max(vViewPosition.z,.01);
-    // Seen from the lens the hero fills an upright oval a little below the middle of the picture.
-    vec2 off=(vViewPosition.xy*sight/deep-vec2(0.,.4))/vec2(1.25,1.5);
-    float open=smoothstep(1.25,.85,length(off))*smoothstep(sight-.7,sight-1.5,deep);
-    open=max(open,smoothstep(1.9,1.1,length(vViewPosition)));
-    float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    if(open>grain+.001) discard;
-  }
-`;
+// Posts, awnings and other furniture (marked in masonry.js) step aside where they come between the lens and the
+// hero, each as a whole.
+export const lookPast = letGo;
 
 export function coat(shader, atlas, actor = false) {
   shader.vertexShader =
     'attribute vec3 paintUV; varying vec3 brush;\n' +
-    (actor ? '' : 'varying vec4 growth; varying float skyward,scorch;\n' + regionGLSL) +
+    (actor ? '' : 'varying vec4 growth; varying float skyward,scorch;\n' + asideHead + regionGLSL) +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
     #include <begin_vertex>
     brush=paintUV;
-    ${actor ? '' : 'skyward=fract(paintUV.z*8.)>.25?-2.:normal.y;' + settling}
+    ${actor ? '' : 'skyward=fract(paintUV.z*8.)>.25?-2.:normal.y;' + settling + asideWood}
     #ifdef USE_COLOR
       // Blend cool occlusion into undercuts and warm the upward-facing planes.
       float exposure=clamp(.49+.35*normal.y+.21*(paintUV.y-.5),0.,1.);
@@ -317,8 +326,9 @@ export function coat(shader, atlas, actor = false) {
   shader.fragmentShader =
     'varying vec3 brush;\n' +
     snowGLSL +
-    (actor ? '' : 'varying vec4 growth; varying float skyward,scorch;\n') +
+    (actor ? '' : 'varying vec4 growth; varying float skyward,scorch;\n' + asideSeen) +
     shader.fragmentShader;
+  if (!actor) wearAside(shader);
   finish(
     shader,
     atlas,
@@ -355,6 +365,8 @@ export function coat(shader, atlas, actor = false) {
         diffuseColor.rgb=dye*(.796+.63*value)*vec3(1.04,.985,.946);
       }
       ${actor ? '' : cutStone}
+      // The coloured stones of a floor have the grain of the rock and nothing of its colour.
+      else if(tile==43.) diffuseColor.rgb=dye*(.34+value*2.1);
       else if(tile==8.) diffuseColor.rgb=dye*(.22+value*4.19);
       else if(tile==7. || tile==10. || tile>=20.) {
         vec3 thread=dye*(.19+value*7.85);
@@ -389,6 +401,7 @@ export function coat(shader, atlas, actor = false) {
       }
       ${actor ? '' : growthOn}
     }
+    ${actor ? '' : thinning}
   `,
     actor,
   );

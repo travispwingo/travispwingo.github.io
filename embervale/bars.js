@@ -7,9 +7,12 @@ import { abilities, spellbook } from './abilities.js';
 import { text } from './frames.js';
 import { trackIcons } from './surroundings.js';
 import { capOf, onOption } from './settings.js';
+import { steeds } from './tables/stable.js';
 
 const helps = {
   mount: 'Ride your mount. You cannot ride in combat or underground.',
+  onFoot: 'You have no horse yet. Stable masters lend you a pony for one trip, and sell you a horse from '
+    + `level ${steeds[0].level} on.`,
   fish: 'Cast a line beside a village pond, then press again when it splashes.',
   hearth: 'Return to the settlement your Homeward Lantern is lit for.',
 };
@@ -68,13 +71,17 @@ export function actionBars(g, { menu, cast, signal }) {
     parent.append(b);
     return { id, action, b, count: b.querySelector('em'), was: '' };
   }
-  const spells = make('div.spells'),
+  // What a hero learns after his first eight abilities has a row of its own above them, from the day the first of it
+  // is near.
+  const first = 8,
+    spells = make('div.spells'),
+    late = make('div.spells', { id: 'later' }),
     kit = make('div.kit');
-  actions.append(spells, kit);
+  actions.append(late, spells, kit);
   const supply = (id) => () => (helps[id] ? null : goodTip(id, g.owned(id)));
   const keys = [
     ...g.spells.map((a, i) =>
-      key(spells, a.id, a.name, 'slot' + (i + 1), art(a.id), () => spellTip(a.id, p, powerOf(g))),
+      key(i < first ? spells : late, a.id, a.name, 'slot' + (i + 1), art(a.id), () => spellTip(a.id, p, powerOf(g))),
     ),
     key(kit, 'potion', 'Health Potion', 'potion', art('potion'), supply('potion')),
     key(kit, 'mana', 'Clearwater Potion', 'mana', art('mana'), supply('mana')),
@@ -82,7 +89,8 @@ export function actionBars(g, { menu, cast, signal }) {
       ['mount', 'Mount', 'mount' + p.mount],
       ['fish', 'Fish', 'fish'],
       ['hearth', 'Hearth', 'hearth'],
-    ].map(([id, name, icon]) => key(kit, id, name, id, art(icon), () => textTip(name, helps[id]))),
+    ].map(([id, name, icon]) => key(kit, id, name, id, art(icon),
+      () => textTip(name, helps[id === 'mount' && !g.gallop ? 'onFoot' : id]))),
   ];
   let mount = p.mount;
 
@@ -135,6 +143,7 @@ export function actionBars(g, { menu, cast, signal }) {
       return true;
     },
     update() {
+      late.hidden = !(p.level >= g.spells[first]?.level - 2);
       if (mount !== p.mount) {
         mount = p.mount;
         keys.find((k) => k.id === 'mount').b.firstChild.style.backgroundImage =

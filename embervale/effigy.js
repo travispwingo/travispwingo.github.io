@@ -13,8 +13,10 @@ import {
   mix,
   clamp01,
 } from './carving.js';
-import { body, spirit, clock, paint } from './monsterpaint.js';
+import { body, spirit, clock } from './monsterhide.js';
+import { paint } from './monsterpaint.js';
 import { recede } from './distance.js';
+import { atOnce } from './steps.js';
 
 // Keyframes in seconds after a blow, always starting and ending at rest.
 export function beat(since, ...keys) {
@@ -39,19 +41,22 @@ const wardrobe = (tint, accent, burn) => {
 export function effigy({ joints, sculpt, act, accent = () => undefined, burn, finish, height = 2.4 }) {
   let cast;
   const names = Object.keys(joints);
-  return (tint) => {
-    if (!cast) {
-      const clay = new Carving(joints);
-      sculpt(clay);
-      cast = clay.finish({ height, ...finish });
-      cast.inverses = names.map((n) =>
-        new T.Matrix4().makeTranslation(-joints[n][1], -joints[n][2], -joints[n][3]),
-      );
-      cast.solid.computeBoundingSphere();
-      // Room for a raised weapon or a lunge, since the resting outline decides when to skip drawing.
-      cast.sphere = cast.solid.boundingSphere.clone();
-      cast.sphere.radius *= 1.5;
-    }
+  // In steps, for whoever has time (creatures.js).
+  function* mould() {
+    if (cast) return;
+    const made = yield* new Carving(joints).shaped(sculpt, { height, ...finish });
+    if (cast) return;
+    made.inverses = names.map((n) =>
+      new T.Matrix4().makeTranslation(-joints[n][1], -joints[n][2], -joints[n][3]),
+    );
+    made.solid.computeBoundingSphere();
+    // Room for a raised weapon or a lunge, since the resting outline decides when to skip drawing.
+    made.sphere = made.solid.boundingSphere.clone();
+    made.sphere.radius *= 1.5;
+    cast = made;
+  }
+  const build = (tint) => {
+    atOnce(mould());
     const group = new T.Group(),
       b = {};
     for (const n of names) {
@@ -121,6 +126,7 @@ export function effigy({ joints, sculpt, act, accent = () => undefined, burn, fi
     group.userData.pose(0, false);
     return group;
   };
+  return Object.assign(build, { mould });
 }
 
 // Knees, elbows and hips for anything that walks upright. `long` is the stride in radians.

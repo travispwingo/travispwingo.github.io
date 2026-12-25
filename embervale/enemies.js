@@ -4,7 +4,8 @@ import { zones, dist, clamp } from './realm.js';
 import { graveyards } from './plots.js';
 import { schools } from './abilities.js';
 import { species, health, blow } from './bestiary.js';
-import { onFloor, dungeonAt } from './dungeons.js';
+import { herding } from './life/herds.js';
+import { onFloor } from './dungeons.js';
 
 const PI = Math.PI;
 // Half the room a body wants for itself when several crowd around one enemy.
@@ -19,6 +20,10 @@ const caster = (s) => s.reach > 10 && s.job !== 1;
 const leash = 36,
   lost = 32,
   breath = 12;
+// Metres at which a friend under the open sky hears that somebody is in a fight.
+const EARSHOT = 6,
+  // and how far off a friend may be whom somebody runs to for help: in a camp, elsewhere and in the halls below.
+  FETCH = [14, 24, 34];
 export const enemies = {
   // Metres from the middle of a creature to where it meets somebody else.
   front(e) {
@@ -34,9 +39,10 @@ export const enemies = {
     return this.front(e) + (species[e.species].type === 'beast' ? 1.6 : 0.9);
   },
   // ——— Beginning and end of a fight ———
-  engage(e, who = this.p) {
+  engage(e, who = this.p, called = false) {
     if (e.engaged || !this.live(e) || e.evading) return;
     const s = species[e.species];
+    if (s.prey) return this.startle(e, 7);
     e.engaged = true;
     e.asleep = false;
     e.post = { x: e.x, z: e.z };
@@ -52,10 +58,24 @@ export const enemies = {
       this.events.boss?.(e);
       this.sound('roar', false, { at: e, kind: e.species });
     }
-    for (const m of this.entities) {
-      if (m === e || m.kind !== 'enemy' || m.engaged || m.zone !== e.zone || !this.live(m)) continue;
-      if ((e.pack && m.pack === e.pack) || (s.pack && m.species === e.species && dist(m, e) < 8)) this.engage(m, who);
-    }
+    if (!called) for (const m of this.callers(e)) this.engage(m, who, !this.dungeon);
+  },
+  // The one with the mark who rules a camp. He lets his people go first and answers no call.
+  commands(m) {
+    return !!m.leads && m.rank !== 'normal';
+  },
+  // Who comes along with somebody who is drawn into a fight. In the halls below, all of his pack do. Under the open sky
+  // it is one, who has to stand within earshot, and the others keep their posts.
+  callers(e) {
+    const { pack } = species[e.species],
+      hall = !!this.dungeon,
+      friends = this.around.filter((m) => {
+        if (m === e || m.kind !== 'enemy' || m.engaged || m.zone !== e.zone || !this.live(m)) return false;
+        const own = e.pack && m.pack === e.pack,
+          kin = pack && m.species === e.species;
+        return hall ? own || (kin && dist(m, e) < 8) : (own || kin) && dist(m, e) < EARSHOT && !this.commands(m);
+      });
+    return hall ? friends : friends.sort((a, b) => dist(a, e) - dist(b, e)).slice(0, 1);
   },
   // Forget the fight, dead or alive.
   settle(e) {
@@ -73,7 +93,7 @@ export const enemies = {
       e.until = 1e9;
       e.gone = true;
     }
-    for (const m of this.entities)
+    for (const m of this.around)
       if (m.summoned === e) {
         m.until = 1e9;
         m.gone = true;
@@ -83,7 +103,7 @@ export const enemies = {
   // A pack that sees its leader fall loses heart: weaker blows for a while.
   orphan(e) {
     if (!e.leads) return;
-    for (const m of this.entities)
+    for (const m of this.around)
       if (m.pack === e.pack && m !== e && m.engaged && this.live(m)) {
         this.affix(m, { id: 'shaken', name: 'Shaken', time: 15, mods: { power: 0.7 }, school: 'shadow' });
         this.effect(m, 'Shaken', 0xffd0a0, null, { kind: 'text' });
@@ -100,6 +120,22 @@ export const enemies = {
     }
     return list;
   },
+  // ——— Beasts one hunts ———
+  // They never fight. Whoever comes close or strikes one sets the whole herd running, away from him and not into
+  // deep water; left alone, they wander back to where they graze.
+  startle(e, time) {
+    const until = this.time + time;
+    if ((e.scared || 0) < this.time) {
+      herding.startle(this, e);
+      this.sound('notice', false, { at: e, kind: e.species });
+    }
+    e.scared = until;
+  },
+  // How a herd grazes, looks up and runs as one is in life/herds.js.
+  bolt(e, dt) {
+    if (this.held(e, 'stun') || this.held(e, 'root') || this.held(e, 'hex')) return;
+    herding.tend(this, e, dt);
+  },
   // ——— One creature, one moment ———
   updateEnemy(e, dt) {
     const p = this.p,
@@ -107,6 +143,7 @@ export const enemies = {
       s = species[e.species];
     this.tickAuras(e);
     if (!this.live(e)) return;
+    if (s.prey) return this.bolt(e, dt);
     if (e.evading) {
       const far = dist(e, e.home);
       this.walk(e, e.home, dt * 9);
@@ -163,18 +200,24 @@ export const enemies = {
     const p = this.p,
       s = species[e.species],
       above = p.level - e.level;
-    // Nobody is attacked where people live.
-    if (this.haven) return false;
+    // Nobody is attacked where people live, nor looked for in the first moments after he has risen.
+    if (this.haven || this.time < this.unnoticed) return false;
     if (s.meek || (above >= 5 && s.type === 'beast' && e.rank === 'normal')) return false;
     let wary = Math.max(3, 7.5 - clamp(above, -5, 5) + (e.rank === 'normal' ? 0 : 1.5)) + this.girth(e);
     if (e.asleep) wary = Math.min(wary, 2 + this.front(e));
     if (p.riding) wary *= 0.6;
+    // Where a whole camp could come, two at a time leave their posts. The rest wait until somebody walks into them.
+    if (e.lair && this.fighters.reduce((n, f) => n + (f.lair === e.lair), 0) > 1) wary = Math.min(wary, 2.6 + this.girth(e));
     const near = units.find((u) => u !== this.pet && dist(u, e) < wary && this.sees(e, u));
     if (!near) return false;
     this.engage(e, near);
     return true;
   },
-  // Where a chase ends and none begins: the towns and the shrines of the dead. The place the hero stands
+  // Five levels above the hero or more: a red skull on its plate.
+  deadly(e) {
+    return e.level - this.p.level > 4;
+  },
+  // Where a chase ends and none begins: towns, villages, farms and the shrines of the dead. The place the hero stands
   // in, or null. Asked anew four times a second.
   get haven() {
     if (!(this.havenUntil > this.time)) {
@@ -185,6 +228,10 @@ export const enemies = {
   },
   refugeAt({ x, z }) {
     const near = (at, r) => (Math.hypot(at.x - x, at.z - z) < r ? { x: at.x, z: at.z, r } : null);
+    if (this.afield) {
+      const { zone, world } = this;
+      return near(zone, 59) || world.farms(x, z, 0).map((farm) => near(farm, 24)).find(Boolean) || null;
+    }
     for (const zone of zones) {
       const yard = graveyards[zone.id],
         found = near(zone, 24) || (yard && near({ x: zone.x + yard.x, z: zone.z + yard.z }, 9));
@@ -248,9 +295,14 @@ export const enemies = {
     const margin = dist(best, e) < this.stand(e) + 1 ? 1.1 : 1.3;
     return top > (e.threat?.get(was) || 0) * margin ? best : was;
   },
+  // Out in the open land nobody has to die for a wrong turn: what is far too strong for the hero is a little slower
+  // than his feet. And whoever only runs draws away from everything in the end.
   pace(e) {
-    const pace = chase(species[e.species]) * this.mod(e, 'speed') * (this.held(e, 'rage') ? 1.12 : 1);
-    // Whoever only runs draws away from everything in the end.
+    const legs = chase(species[e.species]);
+    if (this.afield && e.target === this.p && this.deadly(e)) return Math.min(5.6, legs);
+    return this.tired(e, legs * this.mod(e, 'speed') * (this.held(e, 'rage') ? 1.12 : 1));
+  },
+  tired(e, pace) {
     return pace - Math.max(0, pace - 5) * this.winded(e);
   },
   // Frightened people run for the nearest friend and come back with him. A slow, a snare or a last blow stops them.
@@ -260,10 +312,10 @@ export const enemies = {
     e.fled = true;
     if (Math.random() > s.runs || this.held(e, 'root')) return false;
     let friend = null,
-      best = 34;
-    for (const m of this.entities) {
+      best = FETCH[this.dungeon ? 2 : e.lair ? 0 : 1];
+    for (const m of this.around) {
       if (m.kind !== 'enemy' || m === e || m.engaged || m.evading || m.zone !== e.zone || !this.live(m)) continue;
-      if (species[m.species].type !== s.type || ['boss', 'world'].includes(m.rank)) continue;
+      if (species[m.species].type !== s.type || ['boss', 'world'].includes(m.rank) || (!this.dungeon && this.commands(m))) continue;
       // Nobody runs past the very person he is running from.
       const ahead = Math.cos(angle(Math.atan2(m.x - e.x, m.z - e.z) - Math.atan2(target.x - e.x, target.z - e.z)));
       if (dist(m, e) < best && ahead < 0.75) {
@@ -280,7 +332,7 @@ export const enemies = {
     const f = e.fleeing,
       { friend, from } = f;
     if (friend && this.live(friend) && !friend.engaged && dist(e, friend) < 5) {
-      this.engage(friend, from);
+      this.engage(friend, from, true);
       this.effect(friend, 'To arms!', 0xffd0a0, null, { kind: 'text' });
       f.until = 0;
     }
@@ -358,7 +410,7 @@ export const enemies = {
       const need = 2 * Math.asin(Math.min(0.95, (wide + elbow(this.front(m))) / Math.max(1, range + gap)));
       let off = angle(mine - Math.atan2(m.x - target.x, m.z - target.z));
       if (Math.abs(off) >= need) continue;
-      if (Math.abs(off) < 0.02) off = e.id < m.id ? -0.02 : 0.02;
+      if (Math.abs(off) < 0.02) off = e.nr < m.nr ? -0.02 : 0.02;
       turn += Math.sign(off) * (need - Math.abs(off)) * 0.5;
     }
     const back = range < stand * 0.72 && !this.moving ? Math.min(stand * 0.85 - range, dt * 2.6) : 0;
@@ -380,11 +432,13 @@ export const enemies = {
       if (e.ready[i] > t) continue;
       if (m.cast && ((e.hushed || 0) > t || (wise && dry))) continue;
       if (m.kind === 'pounce' ? range < girth + 5 || range > m.range : m.kind === 'pull' ? range < girth + 7 : range > (m.range || (m.radius ? m.radius * 0.8 : 3) + girth)) continue;
+      // What is far too strong does not leap after a hero who runs, nor drag him back: his lead would be gone.
+      if (['pounce', 'pull'].includes(m.kind) && target === this.p && this.afield && this.deadly(e) && this.runsFrom(e)) continue;
       const hurt = m.kind === 'heal' && this.patient(e);
       if (m.kind === 'heal' && !hurt) continue;
       if (m.kind === 'rage' && e.hp > e.max * 0.75) continue;
       if (m.kind === 'guard' && e.hp > e.max * 0.85) continue;
-      if (m.kind === 'summon' && this.entities.filter((x) => x.summoned === e && this.live(x)).length) continue;
+      if (m.kind === 'summon' && this.around.filter((x) => x.summoned === e && this.live(x)).length) continue;
       const often = wise && m.kind === 'bolt' ? m.cast + 0.35 : m.cool;
       e.ready[i] = t + often * (0.95 + Math.random() * 0.15);
       if (e.mana !== undefined && m.cast) e.mana = Math.max(0, e.mana - (m.kind === 'bolt' ? 9 : 14));
@@ -414,7 +468,7 @@ export const enemies = {
   force(e) {
     const gap = e.level - this.p.level;
     return (
-      blow(e.level, e.rank) * species[e.species].dmg * (this.held(e, 'rage') ? 1.35 : 1) * this.mod(e, 'power') * (e.summoned ? 0.65 : 1) * (1 + clamp(gap, -4, 6) * 0.06)
+      blow(e.level, e.rank) * species[e.species].dmg * (e.mild ?? 1) * (this.held(e, 'rage') ? 1.35 : 1) * this.mod(e, 'power') * (e.summoned ? 0.65 : 1) * (1 + clamp(gap, -4, 6) * 0.06)
     );
   },
   finish(e) {
@@ -482,19 +536,17 @@ export const enemies = {
   },
   summon(owner, key, i) {
     const s = species[key];
-    const spare = this.entities.find((x) => x.reserve && !this.live(x) && x.species === key);
     const a = owner.yaw + (i ? 1.2 : -1.2) + i;
     const spot = { x: owner.x + Math.sin(a) * 3, z: owner.z + Math.cos(a) * 3 };
-    if (dungeonAt(owner.x) && !onFloor(spot.x, spot.z)) Object.assign(spot, { x: owner.x, z: owner.z });
+    if (this.dungeon && !onFloor(spot.x, spot.z)) Object.assign(spot, { x: owner.x, z: owner.z });
     const max = Math.round(health(owner.level, 'normal') * s.hp * 0.8);
-    const e = spare || { id: this.entities.length, reserve: true };
+    const e = this.call(key);
     Object.assign(e, {
       kind: 'enemy', name: s.name, species: key, rank: 'normal', zone: owner.zone, level: owner.level,
       ...spot, home: spot, max, hp: max, cool: 0, yaw: owner.yaw, phase: i, until: 0, gone: false,
       summoned: owner, engaged: false, evading: false, drops: null, auras: [], threat: null, casting: null,
     });
     if (caster(s)) e.mana = 100;
-    if (!spare) this.entities.push(e);
     this.engage(e, owner.target || this.p);
   },
 };

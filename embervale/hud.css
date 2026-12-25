@@ -346,6 +346,11 @@
     radial-gradient(circle at 40% 25%, #4a3a4a, #16101c 78%) padding-box,
     var(--bronze) border-box;
 }
+#targetLevel .skull {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
 /* Behind the plate and the face, so that only what stands out beyond the ring is seen. */
 .wings {
   position: absolute;
@@ -551,6 +556,15 @@
   padding: 6px 46px;
   transform: none;
 }
+/* News that comes over an open window has a plate of its own, so that it is never mixed with what is written
+   there. */
+#play:has(#desk .window) #news #notice {
+  padding: 8px 18px;
+  border: 1px solid var(--ink-brass);
+  border-radius: 5px;
+  background: var(--ink-night);
+  box-shadow: 0 3px 14px var(--ink-night);
+}
 #boss {
   position: relative;
   width: min(440px, 100%);
@@ -603,7 +617,8 @@
   text-align: center;
   width: max-content;
   padding: 16px min(110px, 14vw) 18px;
-  max-width: 96vw;
+  /* As wide as the list of quests at the right leaves it, and as much at the left. */
+  max-width: min(96vw, 100vw - 490px);
   color: #fff0c8;
   text-shadow:
     0 2px 3px #000,
@@ -671,6 +686,27 @@
   padding-top: 5px;
   letter-spacing: 0.05em;
   background: linear-gradient(90deg, transparent, #ffd37a, transparent) top / 100% 2px no-repeat;
+}
+/* Out in the wide land it stands under the name of its kingdom, and says how dangerous it is. */
+.fanfare.wide p {
+  margin: 0 0 2px;
+  font: italic 15px Georgia, serif;
+  letter-spacing: 0.04em;
+  color: var(--ink-title);
+}
+.fanfare.wide small {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding-top: 7px;
+}
+.fanfare.wide i {
+  font-style: normal;
+}
+/* Grey would be lost on the land behind it. */
+.fanfare.wide .trivial {
+  color: var(--ink-title);
 }
 .medal {
   width: 46px;
@@ -808,7 +844,7 @@
 }
 #casting {
   left: 50%;
-  bottom: 164px;
+  bottom: calc(164px + var(--late, 0px));
   width: 260px;
   height: 27px;
   transform: translateX(-50%);

@@ -10,9 +10,13 @@ import { questbook } from './questbook.js';
 import { arrivals } from './layout.js';
 import { toHeart, fromHeart } from './keep/lifts.js';
 import { openStore, words } from './keep/store.js';
+import { LAST } from './tables/climb.js';
 
+// Out in the open land, as far as any continent reaches. Whether there is ground today the world says when it opens.
+const abroad = (p) => p.space === 'world' && !inside(p) && Math.max(Math.abs(p.x), Math.abs(p.z)) < 9000;
 // Whoever stands in a wall steps out of it, and whoever is off the map goes to the nearest town.
 function stand(place) {
+  if (abroad(place)) return null;
   const { x, z } = toHeart({ ...place, map: {}, found: [], corpse: null });
   if (!inside({ x, z }) || !['world', 'h:barrow', 'h:forge', 'h:throne'].includes(place.space)) {
     if (place.space !== 'world' && place.space.startsWith('h:')) return { space: place.space, x: 0, z: -3 };
@@ -32,7 +36,7 @@ function stand(place) {
   return null;
 }
 export const rules = {
-  cap: 20,
+  cap: LAST,
   need: xpFor,
   full: stats,
   item: (o) => (validItem(o) ? gear(o).slot : -1),
@@ -68,11 +72,12 @@ export const heroOf = (id) => {
   const hero = heroes.hero(id);
   return hero && toHeart(hero);
 };
+// The region somebody stands in, before the land around him is there. For the open land it is the region that land is
+// like, under the name of the land.
+export const regionOf = (p) =>
+  p.where && abroad(p) ? { ...zones[p.where[1]], name: p.where[0] } : zoneAt(p.x, p.z);
 // The name of the land a record stands in.
-export const landOf = (hero) => {
-  const { x, z } = toHeart(hero);
-  return zoneAt(x, z).name;
-};
+export const landOf = (hero) => regionOf(toHeart(hero)).name;
 // A hero whom newHero() has just made.
 export const enlist = (p) => toHeart(heroes.create(p));
 export async function hold(id, how) {

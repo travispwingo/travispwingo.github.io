@@ -1,9 +1,10 @@
 // What tooltips say: cards for gear, goods, abilities, auras and plain words.
 import { make, clock } from './ui.js';
 import { gear, slots, money, qualities, kinds, resale } from './items.js';
-import { abilities, describe, resources, tuned } from './abilities.js';
+import { abilities, describe, rankOf, rankAt, resources, risesBy, roman, tuned } from './abilities.js';
+import { LAST } from './tables/climb.js';
 import { classes, stats } from './realm.js';
-import { goods, materials, silverfin } from './crafts.js';
+import { goodInfo, materials } from './crafts.js';
 
 export const coins = (n) =>
   make(
@@ -109,15 +110,6 @@ export function itemTip(item, p, { price, hint, worn = false } = {}) {
   if (hint) card.append(line(hint, 'hint'));
   return make('div.cards', null, card, fits && old && itemLines(old, p, 'Currently worn'));
 }
-export const goodInfo = (key) =>
-  key === 'potion'
-    ? {
-        name: 'Health Potion',
-        text: 'Restore 40% of your health, also in a fight. All potions share one minute.',
-      }
-    : key === 'fish'
-      ? silverfin
-      : goods[key] || { text: 'Used in crafting and by villagers in need.', ...materials[key] };
 export function goodTip(key, count, hint) {
   const info = goodInfo(key);
   return make(
@@ -147,20 +139,41 @@ export function spellFacts(id, p) {
     cool: a.cool ? Math.round(a.cool * 10) / 10 + ' sec cooldown' : '',
   };
 }
+// Its name with the rank it has reached, once there is more than one.
+export function rankName(id, p) {
+  const rank = rankOf(id, p.level);
+  return abilities[id].name + (rank > 1 ? ' ' + roman(rank) : '');
+}
+// The level at which it grows again, and what that brings.
+function growth(id, p) {
+  for (let l = Math.max(21, p.level + 1); l <= LAST; l++) {
+    const next = rankAt(p.job, l);
+    if (next?.ability.id === id) return 'Rank ' + roman(next.rank) + ' at level ' + l + ': ' + risesBy(next.ability);
+  }
+  return '';
+}
 export function spellTip(id, p, power, hint) {
-  const { a, cost, range, cast, cool } = spellFacts(id, p);
+  const { a, cost, range, cast, cool } = spellFacts(id, p),
+    grows = p.level >= 18 && growth(id, p);
   return make(
     'div.card.spell',
     null,
-    make('h4', null, a.name),
+    make('h4', null, rankName(id, p)),
     split(cost, range),
     split(cast, cool),
     line(describe(a, power), 'use'),
+    grows && line(grows, 'dim'),
     p.level < abilities[id].level && line('Unlocks at level ' + abilities[id].level, 'bad'),
     hint && line(hint, 'hint'),
   );
 }
-const effects = { power: 'power', haste: 'haste', speed: 'run speed', taken: 'damage taken' };
+const effects = {
+  power: 'power',
+  haste: 'haste',
+  speed: 'run speed',
+  taken: 'damage taken',
+  pack: 'damage of your pet',
+};
 export function auraTip(a, now) {
   if (a.about) return textTip(a.name, a.about, clock(a.until - now) + ' left');
   const parts = Object.entries(a.mods || {}).map(

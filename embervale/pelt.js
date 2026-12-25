@@ -1,7 +1,7 @@
 import * as T from './lib/three.module.min.js';
-import { painters, size } from './hidepaint.js';
-import { random } from './realm.js';
-import { clock } from './monsterpaint.js';
+import { easel } from './beside.js';
+import { layers, paintCoat, size } from './hidepaint.js';
+import { clock } from './monsterhide.js';
 import { localColour } from './wardrobe.js';
 
 // Hand painted surfaces for living things. Every tile is one layer of a texture array, so a whole animal
@@ -33,55 +33,23 @@ export const pelt = {
   glow: 30,
   plain: 31,
 };
-const layers = 22;
 // Roughness of each layer.
 const gloss = [
   0.92, 0.5, 0.78, 0.34, 0.72, 0.8, 0.7, 0.46, 0.66, 0.3, 0.34, 0.84, 0.22, 0.85, 0.6, 0.94, 0.8, 0.94, 0.88, 0.5,
   0.86, 0.9,
 ];
 
-const coloured = new Set([pelt.gilt, pelt.armour, pelt.rosette]);
-
-// Paint each tile and keep its brightness in alpha, where it polishes the raised parts. Grey tiles are
-// balanced around one mid value so that a dye keeps its own lightness whichever tile carries it.
-let sheet, pending;
-// Hand back one job for each tile, so that a loading screen or a quiet moment can take them a few at a time.
-export function peltWork() {
-  if (sheet) return [];
-  if (pending) return pending;
-  const names = Object.keys(painters),
-    data = new Uint8Array(size * size * 4 * names.length);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const c = canvas.getContext('2d', { willReadFrequently: true });
-  const paintTile = (name, layer) => {
-    c.clearRect(0, 0, size, size);
-    const relief = painters[name](c, random(layer * 97 + 11));
-    const { data: rgb } = c.getImageData(0, 0, size, size);
-    relief?.();
-    const cut = relief && c.getImageData(0, 0, size, size).data;
-    let sum = 0;
-    for (let i = 0; i < rgb.length; i += 4) sum += (rgb[i] / 255) ** 2.2;
-    const level = coloured.has(layer) ? 1 : (0.4 / (sum / (size * size))) ** (1 / 2.2);
-    for (let i = 0; i < rgb.length; i += 4) {
-      const value = rgb[i] * 0.3 + rgb[i + 1] * 0.59 + rgb[i + 2] * 0.11;
-      for (let k = 0; k < 3; k++) rgb[i + k] = Math.min(255, rgb[i + k] * level);
-      rgb[i + 3] = cut ? cut[i] : value;
-    }
-    data.set(rgb, layer * size * size * 4);
-  };
-  let left = names.length;
-  pending = names.map((name, layer) => {
-    let done = false;
-    return () => {
-      if (done) return;
-      done = true;
-      paintTile(name, layer);
-      if (--left === 0) sheet = bind(data, names.length);
-    };
-  });
-  return pending;
-}
+// The sheet of all tiles. The shaders that read it can be made before it is painted, and that is done beside the
+// page where that can be (beside.js), or here, a tile at a time. It takes a lot of memory, so there is none before
+// somebody wants it.
+let hides = null;
+const sheet = () => (hides ??= bind(new Uint8Array(size * size * 4 * layers.length), layers.length));
+const tiles = easel(layers.map((name, layer) => ({
+  order: { what: 'coat', name },
+  paint: () => ({ data: paintCoat(name) }),
+  lay: ({ data }) => sheet().image.data.set(data, layer * size * size * 4),
+})), () => (sheet().needsUpdate = true));
+export const { begin: beginPelts, work: peltWork } = tiles;
 function bind(data, count) {
   const map = new T.DataArrayTexture(data, size, size, count);
   map.colorSpace = T.SRGBColorSpace;
@@ -90,11 +58,10 @@ function bind(data, count) {
   map.minFilter = T.LinearMipmapLinearFilter;
   map.generateMipmaps = true;
   map.anisotropy = 4;
-  map.needsUpdate = true;
   return map;
 }
 
-const list = (values) => 'float[' + layers + '](' + values.map((v) => v.toFixed(3)).join() + ')';
+const list = (values) => 'float[' + layers.length + '](' + values.map((v) => v.toFixed(3)).join() + ')';
 const vertexHead = `
   attribute vec3 paintUV;
   varying vec3 dab;
@@ -115,7 +82,7 @@ const fragmentHead = `
   varying vec3 dab;
   varying vec3 restAt;
   varying vec3 restNormal;
-  const float glossOf[${layers}]=${list(gloss)};
+  const float glossOf[${layers.length}]=${list(gloss)};
   // Sample along the lie of the coat. Flow runs backwards and down the flanks, and straight down the chest.
   vec4 flowing(float layer,vec2 lie){
     vec3 w=pow(abs(normalize(restNormal)),vec3(5.));
@@ -128,8 +95,8 @@ const fragmentHead = `
       +texture(hides,vec3(p.x+.37,-p.y,layer))*w.z;
   }
   #ifdef GROOMED
-  // Beasts carry four dyes, pale to dark, and each point of the skin asks for a place between them. One step past
-  // the dark lies the pale again, for a white leg under a dark knee.
+  // Beasts carry four dyes, pale to dark, and each point of the skin asks for a place between them. One step
+  // past the dark lies the pale again, for a white leg under a dark knee.
   uniform vec3 pigment[4];
   varying float dyeAt;
   varying vec4 spotAt;
@@ -143,7 +110,8 @@ const fragmentHead = `
     edge=max(edge,min(.5,fwidth(t)*.7));
     return mix(pigment[int(i)],pigment[next],smoothstep(.5-edge,.5+edge,t-i));
   }
-  // Hair lies back along the body and straight down the legs. way.y says which, and the clumps settle the border.
+  // Hair lies back along the body and straight down the legs. way.y says which, and the clumps settle the
+  // border.
   vec4 combed(float layer,vec2 way){
     vec3 w=pow(abs(normalize(restNormal)),vec3(4.));
     w/=w.x+w.y+w.z;
@@ -175,7 +143,7 @@ const colouring = `
   int layer=int(code);
   float polish=0.,ember=0.;
   vec4 daub=vec4(0.);
-  if(layer<${layers}){
+  if(layer<${layers.length}){
     #ifdef GROOMED
     daub=flows>.5?combed(code,dab.xy):texture(hides,vec3(dab.xy,code));
     polish=dyed>.5?.5:daub.a;
@@ -192,8 +160,8 @@ const colouring = `
   if(layer==30) ember=1.;
   #ifdef GROOMED
   if(layer==${pelt.crust}){
-    // Cooled lava. The tile keeps in alpha how near a seam is, and the dye says how hot it is here: the hotter,
-    // the wider the seams stand open, from a red thread to a white-hot gap.
+    // Cooled lava. The tile keeps in alpha how near a seam is, and the dye says how hot it is here: the
+    // hotter, the wider the seams stand open, from a red thread to a white-hot gap.
     float heat=1.-clamp(dyeAt/3.,0.,1.),wide=.03+.75*heat,near=daub.a;
     float open=clamp((near-1.+wide)/wide,0.,1.)*smoothstep(.02,.2,heat);
     float pulse=.86+.14*sin(clock*2.3+restAt.z*5.+restAt.y*3.);
@@ -205,8 +173,8 @@ const colouring = `
     ember=glow;
   }
   if(layer==${pelt.frost}){
-    // Bare skin with rime in it. The painter's lines run round the muscles: dark in the fold, shaded under it and
-    // light above. Scars are pale, and stand on one side only.
+    // Bare skin with rime in it. The painter's lines run round the muscles: dark in the fold, shaded under it
+    // and light above. Scars are pale, and stand on one side only.
     float fold=0.,under=0.,over=0.,scar=0.,lips=0.;
     #ifdef CREASES
     for(int i=0;i<CREASES;i++){
@@ -279,10 +247,19 @@ const finishing = `
   #include <opaque_fragment>
 `;
 const materials = new Map();
-// `dyes` lists four colours from pale to dark for a beast whose skin was carved by anatomy.js. `creases` are the
-// lines a painter would draw on bare skin, two vectors for each: where it starts and how wide, and where it ends.
-export function peltMaterial(tint = 0xffffff, spirit = false, dyes = null, creases = null) {
-  const key = [tint, spirit, dyes, creases?.name].join();
+// Teach a shader that several bodies share one sheet of bones, `count` to each (see throng.js). For a body by
+// itself nothing changes.
+export function jointed(shader, count) {
+  const fetch = T.ShaderChunk.skinning_pars_vertex.replace('int( i ) * 4', '( int( i ) + gl_InstanceID * joints ) * 4');
+  shader.uniforms.joints = { value: count };
+  shader.vertexShader =
+    'uniform int joints;\n' + shader.vertexShader.replace('#include <skinning_pars_vertex>', fetch);
+}
+// `dyes` lists four colours from pale to dark for a beast whose skin was carved by anatomy.js. `creases` are
+// the lines a painter would draw on bare skin, two vectors for each: where it starts and how wide, and where
+// it ends. `joints` is how many bones the body has that wears it.
+export function peltMaterial(tint = 0xffffff, spirit = false, dyes = null, creases = null, joints = 0) {
+  const key = [tint, spirit, dyes, creases?.name, joints].join();
   if (materials.has(key)) return materials.get(key);
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -290,20 +267,23 @@ export function peltMaterial(tint = 0xffffff, spirit = false, dyes = null, creas
     roughness: 0.8,
     metalness: 0,
   });
-  // A dye changes the hue of the coat. Keep most of its lightness, or dark dyes would bury the painted detail.
+  // A dye changes the hue of the coat. Keep most of its lightness, or dark dyes would bury the painted
+  // detail.
   const dye = new T.Color(tint);
   if (tint !== 0xffffff)
     dye.multiplyScalar(1.2 / Math.max(0.35, dye.r, dye.g, dye.b)).lerp(new T.Color(0xffffff), 0.25);
   if (dyes) material.defines.GROOMED = '';
   if (creases) material.defines.CREASES = creases.list.length / 2;
+  // Nobody is drawn without paint.
+  material.onBeforeRender = tiles.now;
   material.onBeforeCompile = (shader) => {
-    for (const job of peltWork()) job();
     if (dyes) shader.uniforms.pigment = { value: dyes.map((c) => new T.Color(c)) };
     if (creases) shader.uniforms.creases = { value: creases.list };
-    shader.uniforms.hides = { value: sheet };
+    shader.uniforms.hides = { value: sheet() };
     shader.uniforms.clock = clock;
     shader.uniforms.coatTint = { value: dye };
     shader.uniforms.haunt = { value: Number(spirit) };
+    jointed(shader, joints);
     shader.vertexShader =
       vertexHead +
       shader.vertexShader.replace(
@@ -322,7 +302,7 @@ export function peltMaterial(tint = 0xffffff, spirit = false, dyes = null, creas
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>\nif(layer<${layers}) roughnessFactor=clamp(glossOf[layer]+.5*(.55-polish),.16,1.);`,
+          `#include <roughnessmap_fragment>\nif(layer<${layers.length}) roughnessFactor=clamp(glossOf[layer]+.5*(.55-polish),.16,1.);`,
         )
         .replace(
           '#include <metalnessmap_fragment>',
@@ -330,8 +310,9 @@ export function peltMaterial(tint = 0xffffff, spirit = false, dyes = null, creas
         )
         .replace('#include <opaque_fragment>', finishing);
   };
-  // The viewport disposes of its materials when it closes. The sheet's copy on the graphics card goes with them.
-  material.addEventListener('dispose', () => sheet?.dispose());
+  // The viewport disposes of its materials when it closes. The sheet's copy on the graphics card goes with
+  // them.
+  material.addEventListener('dispose', () => hides?.dispose());
   materials.set(key, material);
   return material;
 }

@@ -1,13 +1,13 @@
 // Who can see whom. Walls stop eyes, spells and arrows alike: the rooms of a dungeon, and outdoors whatever stands
 // both tall and broad.
-import { dungeonAt, sightline } from './dungeons.js';
+import { sightline } from './dungeons.js';
 
 const eye = 1.6; // metres above the ground, for looking and for being seen
 // Houses, towers, tents and great rocks, and the pieces of a wall. Trunks, posts and stalls are in nobody's way.
 export const opaque = (s) => !!s.wall || (s.h >= 3 && s.r >= 1.3);
 export const sight = {
   sees(a, b) {
-    if (dungeonAt(a.x)) return sightline(a, b);
+    if (this.dungeon) return sightline(a, b);
     const long = Math.hypot(b.x - a.x, b.z - a.z);
     if (long < 0.5) return true;
     const dx = (b.x - a.x) / long,
@@ -36,6 +36,6 @@ export const sight = {
     const rise = this.height(a.x, a.z) + eye,
       fall = this.height(b.x, b.z) + eye,
       share = Math.min(1, Math.max(0, along / long));
-    return rise + (fall - rise) * share < this.height(s.x, s.z) + s.h;
+    return rise + (fall - rise) * share < (s.y ?? this.height(s.x, s.z)) + s.h;
   },
 };

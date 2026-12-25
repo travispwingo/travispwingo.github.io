@@ -1,9 +1,10 @@
 // The living world. Realm keeps the state, the clock and the hero's attention. Each subject has a file of its own:
-// combat, casting, enemies, idling, company, escort, sight, trade, travel, delving and quests are mixed into
-// Realm below.
+// combat, casting, enemies, idling, company, escort, sight, trade, travel, delving, quests, the open land and the
+// stories told in it are mixed into Realm below.
 import { chatter } from './chat.js';
-import { zoneAt, createWorld, stats, classes, xpFor, dist, solids } from './realm.js';
+import { createWorld, stats, classes, xpFor, dist } from './realm.js';
 import { spellbook, resources } from './abilities.js';
+import { species } from './bestiary.js';
 import { combat } from './combat.js';
 import { casting } from './casting.js';
 import { enemies } from './enemies.js';
@@ -12,26 +13,22 @@ import { company } from './company.js';
 import { trade } from './trade.js';
 import { delving } from './delving.js';
 import { quests } from './quests.js';
-import { travel, Grid } from './travel.js';
+import { travel } from './travel.js';
+import { openland, LIVELY } from './openland.js';
 import { sight } from './sight.js';
 import { escort } from './escort.js';
 import { guiding } from './guide.js';
+import { telling } from './story/telling.js';
+import { LAST } from './tables/climb.js';
 export { degrees, direction } from './travel.js';
 
 const PI = Math.PI;
-function visible(e, p, t) {
-  if (!e || (e.until || 0) > t) return false;
-  if (e.kind === 'wild') return p.job === 1 && !p.pets[e.pet];
-  if (e.kind === 'chest') return !p.chests.includes(e.key);
-  if (e.kind === 'beacon') return p.quests[e.zone * 3 + 2] === 0;
-  return true;
-}
+// Up to here the six regions have always lived, metres from the hero.
+const REACH = 108;
 export class Realm {
   constructor(p, events) {
     this.p = p;
     this.events = events;
-    Object.assign(this, createWorld(p.seed));
-    this.solids = new Grid(solids);
     this.time = 0;
     this.yaw = 0;
     this.cool = {};
@@ -47,12 +44,17 @@ export class Realm {
     this.walks = true;
     this.swimming = this.wading = this.steering = false;
     this.fighters = [];
+    this.crowd = [];
     this.lastHit = this.wounded = -20;
     // When the hero's hand last did something, and when it was last quiet all around.
     this.swing = this.peaceAt = -20;
     this.engaged = 0;
     this.party = [];
+    // The pony that a village has lent him, until it goes home (travel.js).
+    this.lent = null;
+    if (p.riding && !this.gallop) p.riding = false;
     this.pet = { kind: 'pet', name: '', x: p.x + 1.5, z: p.z + 1, hp: 1, max: 1, auras: [], down: 0, order: 'follow' };
+    this.settleIn(createWorld(p.seed, p.gen));
     this.nextPet = 0;
     this.destination = null;
     this.focus = null;
@@ -73,11 +75,8 @@ export class Realm {
     this.chatTurn = this.localTurn = this.worldTurn = 0;
     this.clock = 'auto';
     this.refreshPet(true);
-    this.log('Welcome to ' + this.zone.town + ', ' + p.name + '.');
+    this.log('Welcome to ' + (this.afield && p.where ? p.where[0] : this.zone.town) + ', ' + p.name + '.');
     this.log('Look for a gold ! to begin a quest.');
-  }
-  get zone() {
-    return zoneAt(this.p.x, this.p.z);
   }
   get range() {
     return classes[this.p.job][6];
@@ -117,11 +116,18 @@ export class Realm {
     return this.events.save();
   }
   live(e) {
-    return visible(e, this.p, this.time);
+    const { p } = this;
+    if (!e || (e.until || 0) > this.time || e.away) return false;
+    if (e.kind === 'wild') return p.job === 1 && !p.pets[e.pet];
+    if (e.kind === 'chest') return typeof e.key === 'number' ? !p.chests.includes(e.key) : !this.opened(e);
+    if (e.kind === 'beacon') return p.quests[e.zone * 3 + 2] === 0;
+    return true;
   }
-  nearest(type, limit = Infinity, point = this.p) {
+  // The nearest of a kind, or of those that pass a test, within `limit` metres. Whoever asks without a limit also hears
+  // of those in the six regions who are asleep, if nobody here will do; a list of its own finds one of them at once.
+  nearest(type, limit = Infinity, point = this.p, list = null) {
     let best;
-    for (const e of this.entities) {
+    for (const e of list ?? this.around) {
       if (!(typeof type === 'string' ? type === e.kind : type(e)) || !this.live(e)) continue;
       const d = dist(e, point);
       if (d < limit) {
@@ -129,7 +135,8 @@ export class Realm {
         limit = d;
       }
     }
-    return best;
+    if (best || list || limit < Infinity) return best;
+    return this.nearest(type, limit, point, typeof type === 'string' ? this.residents(type) : this.everybody);
   }
   // What the one key for everything would do here. A fallen enemy comes first, even in the middle of a fight.
   nearby() {
@@ -140,27 +147,29 @@ export class Realm {
     }
     let spoils,
       limit = 5;
-    for (const e of this.entities)
+    for (const e of this.around)
       if (e.drops && this.lootable(e) && dist(e, p) < limit) {
         spoils = e;
         limit = dist(e, p);
       }
     if (spoils) return spoils;
     if (this.focus && this.live(this.focus) && dist(this.focus, p) < this.reach(this.focus)) return this.focus;
-    const handy = ['npc', 'herb', 'ore', 'chest', 'shrine', 'beacon', 'wild', 'portal'];
-    // Whoever has a quest or waits for one comes before the flowers around him, and anybody else before a flower
-    // that is about as near. What was at hand a moment ago stays so until something else is clearly nearer: the
-    // button must not change its mind under a finger.
+    const handy = ['npc', 'herb', 'ore', 'chest', 'shrine', 'beacon', 'wild', 'portal', 'spot'],
+      { things } = this.awake;
+    // Whoever waits for the hero and what a quest asks for come first, then whoever has a quest to give, and anybody
+    // else still before a flower that is about as near. What was at hand a moment ago stays so until something
+    // else is clearly nearer: the button must not change its mind under a finger.
     let best = null,
       least = Infinity;
-    for (const e of this.entities) {
+    for (const e of things.length ? [...this.around, ...things] : this.around) {
       if (!handy.includes(e.kind) || dist(e, p) >= 5 || !this.live(e)) continue;
-      const word = e.kind !== 'npc' ? 0 : this.questMark(e) ? 3 : 1,
+      const mark = e.kind === 'npc' && this.questMark(e),
+        word = e.kind === 'spot' ? 4 : e.kind !== 'npc' ? 0 : mark === '?' ? 4 : mark ? 3 : 1,
         far = dist(e, p) - word - (e === this.hand ? 0.5 : 0);
       if (far < least) [best, least] = [e, far];
     }
     this.hand = best;
-    return best || this.nearest('lake', 10) || this.foeAtHand;
+    return best || this.nearest('lake', 10) || (!p.riding && !this.moving && this.bank) || this.foeAtHand;
   }
   // The enemy that the key would attack when none is selected: one at arm's length, or one who is already fighting.
   // Whatever strolls further off is chosen with Tab or the mouse, never by accident.
@@ -168,7 +177,7 @@ export class Realm {
     const p = this.p;
     return this.nearest(
       (e) =>
-        e.kind === 'enemy' && dist(e, p) < (e.engaged ? this.range : 6) + this.girth(e) && this.sees(p, e),
+        e.kind === 'enemy' && !species[e.species].prey && dist(e, p) < (e.engaged ? this.range : 6) + this.girth(e) && this.sees(p, e),
       this.range + 6,
     );
   }
@@ -199,8 +208,8 @@ export class Realm {
     });
   }
   select(back = false) {
-    const targets = this.entities
-      .filter((e) => e.kind === 'enemy' && dist(e, this.p) < 40 && this.live(e) && this.sees(this.p, e))
+    const targets = this.around
+      .filter((e) => e.kind === 'enemy' && !species[e.species].prey && dist(e, this.p) < 40 && this.live(e) && this.sees(this.p, e))
       .sort((a, b) => Number(!!b.engaged) - Number(!!a.engaged) || dist(a, this.p) - dist(b, this.p));
     const idx = targets.indexOf(this.focus);
     this.destination = null;
@@ -248,6 +257,8 @@ export class Realm {
     }
     if (e.kind === 'enemy') return this.attack(e);
     if (e.kind === 'lake') return this.fish();
+    // Whoever presses again while his hands are at it does not begin anew.
+    if (this.casting?.gather === e) return;
     this.clear();
     if (e.kind === 'portal') {
       if (e.to < 6) return this.leave();
@@ -280,6 +291,9 @@ export class Realm {
     this.effects = this.effects.filter((f) => t - f.at < (f.kind === 'level' ? 2.4 : f.kind === 'slam' ? 1.1 : 0.78));
     this.jump = Math.max(0, this.jump - dt);
     this.moving = false;
+    this.stir();
+    this.rouse();
+    this.narrate();
     if (this.flight) return this.soar();
     this.travel(dt, input);
     if (!this.moving) this.stood = t;
@@ -297,7 +311,12 @@ export class Realm {
     if (!p.corpse) this.recover(dt);
     const fighters = [];
     this.engaged = 0;
-    for (const e of [...this.entities]) {
+    this.beat++;
+    // The list changes while it is gone through: helpers are called, others are left behind.
+    const here = this.crowd;
+    here.length = 0;
+    for (const e of this.around) here.push(e);
+    for (const e of here) {
       if (e.until && e.until <= t) {
         e.until = 0;
         e.drops = null;
@@ -308,19 +327,28 @@ export class Realm {
         }
       }
       if (e.companion) continue;
-      if (e.until || dist(p, e) > 108) {
+      const far = dist(p, e);
+      if (far > 45 && !e.engaged) this.turnIn(e);
+      if (e.until || e.away || far > REACH) {
         if (e.engaged) this.disengage(e);
         continue;
       }
+      // Whoever is further off than a fight can be moves in every fourth moment, four times as far.
+      let span = dt;
+      if (far > LIVELY && !e.engaged && !e.evading) {
+        if ((e.nr + this.beat) & 3) continue;
+        span = dt * 4;
+      }
       e.moving = false;
-      if (e.kind === 'player') this.updateBot(e, dt);
+      if (e.seated && this.questMark(e)) this.getUp(e, span);
+      else if (e.kind === 'player') this.updateBot(e, span);
       else if (e.kind === 'wild') {
         e.x = e.home.x + Math.sin(t * 0.46 + e.phase) * 3;
         e.z = e.home.z + Math.cos(t * 0.46) * 2;
         e.yaw = t * 0.46 + PI / 2;
         e.moving = true;
       } else if (e.kind === 'enemy') {
-        this.updateEnemy(e, dt);
+        this.updateEnemy(e, span);
         if (e.engaged) {
           this.engaged++;
           fighters.push(e);
@@ -335,12 +363,16 @@ export class Realm {
     if (t >= this.nextPulse) {
       this.nextPulse = t + 1;
       this.checkFeats();
+      this.passing();
+      this.returnPony();
+      if (Math.floor(t) % 60 === 0) this.recall();
       if (p.weary) p.weary--;
       // Rest accrues near the hearth: enough for half a level in ten minutes.
-      if (!this.dungeon && !p.corpse && p.level < 20 && dist(p, this.zone) < 21)
+      if (!this.dungeon && !p.corpse && p.level < LAST && dist(p, this.zone) < 21)
         p.rested = Math.min(Math.round(xpFor(p.level) * 1.5), p.rested + Math.ceil(xpFor(p.level) / 1200));
     }
   }
 }
-for (const part of [combat, casting, enemies, idling, company, escort, sight, trade, travel, delving, quests, guiding])
+for (const part of [combat, casting, enemies, idling, company, escort, sight, trade, travel, delving, quests, guiding, openland,
+  telling(quests, trade)])
   Object.defineProperties(Realm.prototype, Object.getOwnPropertyDescriptors(part));

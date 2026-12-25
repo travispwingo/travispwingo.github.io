@@ -22,7 +22,7 @@ export const towers = [
 ];
 // The town gate stands on the two round footings at x = ±4.1.
 export function gatehouse(y, id) {
-  const c = palettes[id];
+  const c = y.look ?? palettes[id];
   for (const s of [-1, 1])
     y.at(s * 4.1, 0, 0, 0, () => {
       y.box(c.stone, 0, -0.3, 0, 2.3, 1.5, 2.6, { tile: surface.wall, top: [1.75, 2.05], cell: 1.3 });

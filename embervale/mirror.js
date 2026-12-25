@@ -7,6 +7,8 @@ import { itemTip, textTip, statNames, coins, powerOf } from './cards.js';
 import { tip } from './tooltip.js';
 import { resources } from './abilities.js';
 import { trades, skills, feats } from './crafts.js';
+import { LAST } from './tables/climb.js';
+import { steeds } from './tables/stable.js';
 
 const spellOut = (n) => n.replace(/^./, (x) => x.toUpperCase());
 const tenth = (n) => Math.round(n * 10) / 10;
@@ -139,8 +141,8 @@ export function mirror(g, kit) {
       make(
         'p.note',
         null,
-        p.level === 20
-          ? 'Level 20. The summit.'
+        p.level >= LAST
+          ? 'Level ' + LAST + '. The summit.'
           : p.xp + ' / ' + xpFor(p.level) + ' experience' + (p.rested ? ' · rested' : ''),
         ' · ' +
           s.health +
@@ -194,7 +196,7 @@ export function mirror(g, kit) {
         el,
         art('mount' + i),
         mounts[i],
-        12 + 2 * i + ' m/s' + (i === p.mount ? ' · saddled' : ''),
+        steeds[i].pace + ' m/s' + (i === p.mount ? ' · saddled' : ''),
         kit.small(i === p.mount ? 'Ride' : 'Saddle', () => {
           if (p.mount === i) {
             if (!p.riding) g.use('mount');
@@ -205,7 +207,10 @@ export function mirror(g, kit) {
           kit.again('Character')();
         }),
       );
-    if (p.stable.length < 3) el.append(make('p.note', null, 'Stable masters keep faster horses.'));
+    const next = steeds.findIndex((_, i) => !p.stable.includes(i));
+    if (next >= 0)
+      el.append(make('p.note', null, (p.stable.length ? 'Stable masters keep faster horses: the ' + mounts[next]
+        : 'You have no horse yet. Stable masters lend a pony and sell the first') + ' from level ' + steeds[next].level + ' on.'));
   }
   function honours(el) {
     el.append(

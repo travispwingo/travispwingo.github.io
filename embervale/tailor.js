@@ -1,5 +1,8 @@
 import * as T from './lib/three.module.min.js';
 import { surface } from './paint.js';
+import { curve, ease, fade, look, mix } from './rulers.js';
+
+export { curve, ease, fade, look, mix };
 
 // The workbench where people are dressed. Every builder returns plain geometry with positions, normals, paint
 // coordinates and `tone`, light brushed straight onto the mesh. Limbs are always made for the side where x is
@@ -19,17 +22,6 @@ export const unit = (a) => {
   const l = hypot(...a) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
-export const mix = (a, b, t) => a.map((n, i) => lerp(n, b[i], t));
-// `ease` rises from 0 at `lo` to 1 at `hi`, which must be the greater one. `fade` falls from 1 to 0.
-export const ease = (lo, hi, v) => smoothstep(v, lo, hi);
-export const fade = (lo, hi, v) => 1 - smoothstep(v, lo, hi);
-// Read a table of [key, value, ...] rows at any key between them.
-export function look(table, key) {
-  let i = 0;
-  while (i < table.length - 2 && key > table[i + 1][0]) i++;
-  const [a, b] = [table[i], table[i + 1]];
-  return mix(a, b, clamp((key - a[0]) / (b[0] - a[0]), 0, 1)).slice(1);
-}
 const of = (value, ...at) => (typeof value === 'function' ? value(...at) : value);
 export const within = (region, u, v) =>
   region ? [region.x + region.w * clamp(u, 0, 1), region.y + region.h * clamp(v, 0, 1)] : [u, v];
@@ -232,29 +224,6 @@ export function legging(a, rows, cols, region) {
 }
 
 // ——— Free shapes ———
-// Pull a smooth curve through a few points.
-export function curve(points, steps = 4, closed = false) {
-  const n = points.length,
-    at = (i) => (closed ? points[(i + n) % n] : points[clamp(i, 0, n - 1)]);
-  const out = [];
-  for (let i = 0; i < (closed ? n : n - 1); i++)
-    for (let k = 0; k < steps; k++) {
-      const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)],
-        t = k / steps;
-      out.push(
-        b.map(
-          (_, m) =>
-            0.5 *
-            (2 * b[m] +
-              (c[m] - a[m]) * t +
-              (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t +
-              (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t ** 3),
-        ),
-      );
-    }
-  if (!closed) out.push([...at(n - 1)]);
-  return out;
-}
 // Anything long and round: trims, straps, horns, fingers and locks of hair. `size` is a radius or
 // [width, depth] at 0 to 1 along the path, `up` points out of its flat face and `span` picks the strands.
 export function cord(

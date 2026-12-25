@@ -115,6 +115,70 @@ div.goal {
 .mapside > button {
   width: 100%;
 }
+.foot.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.foot.ways button {
+  flex: 1 1 auto;
+}
+.foot.ways [aria-pressed='true'] {
+  color: var(--ink-glint);
+}
+/* How far one looks: the three steps, and closer or further by a little. */
+.mapbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.mapbar .segmented {
+  flex: 1;
+  min-width: 0;
+}
+.mapbar .segmented button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 6px;
+  min-height: 34px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mapbar .segmented button:disabled {
+  opacity: 0.5;
+}
+.mapbar .stud {
+  position: static;
+  flex: none;
+}
+/* The picture itself is pushed, not the page around it. */
+.spread.wide {
+  overflow: hidden;
+  touch-action: none;
+}
+.spread.wide #atlas {
+  cursor: grab;
+  touch-action: none;
+}
+.spread.wide #atlas:active {
+  cursor: grabbing;
+}
+.tale {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--ink-small);
+}
+/* On the page of an offer it stands in brown ink above the title. */
+.parchment .tale {
+  margin-bottom: 2px;
+  color: color-mix(in srgb, var(--ink-line), var(--ink-brass) 52%);
+  font: italic 13px/1.5 Georgia, serif;
+  letter-spacing: 0;
+  text-shadow: none;
+}
 /* The list beside the map says what the small map and the tracker say, where all of them have no room. */
 @media (max-width: 1740px) {
   #play:has(#desk > [data-kind~='map']) > :is(#surroundings, #tracker) {
@@ -178,6 +242,13 @@ div.goal {
 .entries .ready em {
   color: var(--ink-home);
 }
+.entry:is(.home, .call) .pin {
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  line-height: 1;
+}
+.entry:is(.home, .call),
 .entry:has([aria-expanded='true']) {
   margin: 2px 0 6px;
   padding-bottom: 8px;
@@ -193,7 +264,8 @@ div.goal {
   line-height: 1.4;
   color: var(--ink-text);
 }
-.far {
+/* Skills that reach no further are called "far" as well. */
+.entry .far {
   flex: 1 0 calc(100% - 38px);
   display: flex;
   align-items: center;
@@ -255,6 +327,11 @@ div.goal {
   white-space: nowrap;
   color: var(--ink-title);
   opacity: 1;
+}
+#tags > .waymark.low small {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 3px;
 }
 #tags > .waymark i {
   display: none;
@@ -323,15 +400,51 @@ div.goal {
 /* Where a window is narrow and high: the map, then the quests, then all the rest. */
 @media (max-width: 840px) and (min-height: 541px) {
   .mapbook {
+    isolation: isolate; /* nothing in it rises above the frame of the window */
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .mapside {
     display: contents;
   }
-  .mapside > :not(.spread) {
+  .mapside > :not(.spread, .mapbar) {
     order: 1;
     margin: 0;
+  }
+  /* It stays where it is while the page is pushed up beneath it, and covers what passes under the title. */
+  .mapbar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin: 0;
+    --shade: color-mix(in srgb, var(--ink-night) 62%, transparent);
+    background:
+      linear-gradient(var(--shade), var(--shade)),
+      var(--hide, var(--ink-dusk)) center / 320px;
+  }
+  .mapbar::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -24px 0 0;
+    border-radius: 20px 20px 0 0;
+    background: inherit;
+  }
+  .mapbar .segmented button {
+    flex: 1 1 auto;
+    padding: 5px 9px;
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .mapbar .segmented button:not([data-step='land']) {
+    flex: none;
+  }
+  .mapbar .segmented [data-step='land'] {
+    padding: 5px 2px;
+  }
+  .mapbar .stud {
+    width: 40px;
+    height: 40px;
   }
   .entries {
     flex: none;
@@ -351,6 +464,10 @@ div.goal {
   }
   #desk > [data-kind~='map'] {
     width: min(96vw, 860px);
+  }
+  .mapbar .segmented button:not([data-step='land']) {
+    flex: none;
+    padding: 5px 11px;
   }
   .mapbook {
     grid-template-columns: minmax(0, 1fr) 244px;

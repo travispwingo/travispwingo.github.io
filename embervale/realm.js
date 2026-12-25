@@ -3,11 +3,14 @@ import { gear, slots } from './items.js';
 import { species, residents, health } from './bestiary.js';
 import { dungeons, dungeonAt, onFloor } from './dungeons.js';
 import { questbook } from './questbook.js';
-import { landscape as shape, waterAt, levels } from './relief.js';
+import { landscape as shape, waterAt, waterDepth, groundAt, levels } from './relief.js';
+import { openWorld } from './world.js';
 import { deck } from './layout.js';
+import { random } from './rulers.js';
+import { lesson, minutes } from './tables/climb.js';
 import { towns, barriers, graveyards, arrivals, folk as places } from './plots.js';
 import { bare, hurdles, stories, trail, turned } from './haunts.js';
-export { gear, slots, dungeons };
+export { gear, slots, dungeons, random };
 export {
   waterDepth, waterAt, groundAt, tooSteep, levels, bridges, railings, streams, ponds,
 } from './relief.js';
@@ -26,6 +29,11 @@ export const classes = [
   ['Mage', 'Ranged · Magic', 'Firebolt', 'Falling Stars', 2, 5, 24],
   ['Cleric', 'Magic · Healing', 'Sunray', 'Mending', 3, 6, 22],
 ];
+// Nobody in the six regions and in the halls below them is stronger than this.
+const HARDEST = 20;
+// The six regions of the heart, by number. A land of the continent has a card of the same shape (see card() in
+// world.js), which stands here under its own id, 'g:12', as long as its world is open. So whoever asks `zones` about
+// the zone of a being gets an answer everywhere. Tables with six rows are read by `like`, never by `id`.
 export const zones = [
   // name, settlement, position, base level, ground, foliage, roof, creature, flower, spirit
   ['Hearthvale', 'Bellwick', 0, 0, 1, 0x85b354, 0x51863a, 0x326190, 'Boar', 'Honeybell', 'Stag'],
@@ -47,7 +55,8 @@ export const zones = [
   herb,
   spirit,
   id,
-  high: id === 5 ? 20 : level + 2,
+  like: id,
+  high: id === 5 ? HARDEST : level + 2,
 }));
 export const bounds = { left: -88, right: 448, top: -268, bottom: 88 };
 export const clamp = (n, l, h) => Math.min(h, Math.max(l, n));
@@ -56,11 +65,11 @@ export const inside = ({ x, z }) =>
   Number.isFinite(x) &&
   Number.isFinite(z) &&
   ((x >= bounds.left && x <= bounds.right && z >= bounds.top && z <= bounds.bottom) || onFloor(x, z));
-// Dungeons answer with their own record. It shares name, town, level, high, x, z and id (6 and up) with
-// zones.
-export const zoneAt = (x, z) =>
-  dungeonAt(x) ||
-  zones[z < -90 ? 5 - clamp(Math.round(x / 180), 0, 2) : clamp(Math.round(x / 180), 0, 2)];
+const regionAt = (x, z) =>
+  z < -90 ? 5 - clamp(Math.round(x / 180), 0, 2) : clamp(Math.round(x / 180), 0, 2);
+// Dungeons answer with their own record. It shares name, town, level, high, x, z, like and id (6 and up) with
+// zones. Out in the open this is the nearest of the six regions; whose land it really is, `zone` of the realm says.
+export const zoneAt = (x, z) => dungeonAt(x) || zones[regionAt(x, z)];
 // Buildings, landmarks and wilderness sites. Terrain, collision and the map all read these lists.
 // plots.js holds the towns.
 export const settlements = towns;
@@ -132,13 +141,6 @@ export function trodden(x, z) {
 export const solids = zones
   .flatMap((zone) => barriers(zone.id).map(([x, z, r, h, wall]) => ({ x: x + zone.x, z: z + zone.z, r, h, wall })))
   .concat(haunts.flatMap((place) => place.walls));
-export function random(seed) {
-  let n = seed >>> 0;
-  return () => {
-    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
-    return n / 4294967296;
-  };
-}
 // Broad avenues lead north from the road to the dungeon gates.
 const avenues = sites.filter((s) => s.kind === 'portal');
 function avenueDistance(x, z, zone) {
@@ -154,16 +156,59 @@ export function roadDistance(x, z, zone = zoneAt(x, z)) {
   );
 }
 // The height field of a seed. relief.js shapes it, and the sites tell it where to lie level.
-export const landscape = (seed) => shape(seed, sites);
+// Its corners are worked out when somebody first asks, and the menu asks for the same ground as the game.
+let ground = null;
+export function landscape(seed) {
+  if (ground?.seed !== seed) ground = { seed, land: shape(seed, sites) };
+  return ground.land;
+}
 // The same with the floors that the towns have laid over it.
 function footholds(land) {
   const height = (x, z) => {
-    const floor = x > 700 ? null : deck(x, z);
+    const floor = dungeonAt(x) ? null : deck(x, z);
     return floor === null ? land(x, z) : floor + levels[zoneAt(x, z).id];
   };
   return Object.assign(height, land);
 }
-export const xpFor = (level) => Math.round(110 + level * 62 + level * level * 6);
+// What the six regions answer when somebody asks the world (world.js) about a place that belongs to them.
+const havens = Object.fromEntries(
+  zones.flatMap((z) => [
+    ['town', arrivals[z.id].start],
+    ['inn', arrivals[z.id].hearth],
+  ].map(([what, [x, y]]) => {
+    const id = 'h:' + z.id + ':' + what;
+    return [id, { id, name: z.town, land: z.id, x: z.x + x, z: z.z + y }];
+  })),
+);
+const crossroads = (x, z) => {
+  const zone = zones[regionAt(x, z)],
+    [a, b] = arrivals[zone.id].start;
+  return [zone.x + a, zone.z + b];
+};
+function heartOf(height) {
+  return {
+    cards: zones,
+    places: havens,
+    height,
+    land: height.land,
+    water: waterAt,
+    depth: waterDepth,
+    footing: groundAt,
+    region: regionAt,
+    road(x, z) {
+      const zone = zones[regionAt(x, z)],
+        gap = roadDistance(x, z, zone) - 2.6;
+      return gap > 28 ? null : { d: Math.max(0, gap + 2.6), gap, wide: 2.6, kind: 2 };
+    },
+    level: (x, z) => {
+      const zone = zones[regionAt(x, z)];
+      return zone.level + (dist({ x, z }, zone) > 58 ? 1 : 0);
+    },
+    inside: (x, z) => x >= bounds.left && x <= bounds.right && z >= bounds.top && z <= bounds.bottom,
+    nearestRoad: crossroads,
+  };
+}
+export const xpFor = (level) => Math.round((minutes(level) * lesson(level)) / 10) * 10;
 export const petKinds = ['Timber wolf', 'Red fox', 'Spirit stag', 'Spirit fox', 'Spirit wolf'];
 export const mounts = ['Bay courser', 'Rime grey', 'Night runner'];
 const npcNames = [
@@ -204,7 +249,7 @@ function withinReach(entities, height) {
     !waterAt(x, z, 0.4) &&
     !solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 0.8);
   for (const e of entities) {
-    if ((e.kind !== 'ore' && e.kind !== 'herb') || e.x > 700 || free(e.x, e.z)) continue;
+    if ((e.kind !== 'ore' && e.kind !== 'herb') || dungeonAt(e.x) || free(e.x, e.z)) continue;
     const { x, z } = e;
     for (let k = 1; k < 260 && !free(e.x, e.z); k++) {
       e.x = x + Math.cos(k * 2.4) * Math.sqrt(k) * 0.8;
@@ -212,7 +257,8 @@ function withinReach(entities, height) {
     }
   }
 }
-export function createWorld(seed) {
+// Everybody of the six regions and of the halls below them, their quests, and the world they lie in.
+export function createWorld(seed, gen = 0) {
   const rand = random(seed),
     entities = [];
   const jobs = questbook(zones);
@@ -322,7 +368,7 @@ export function createWorld(seed) {
       }
       [x, z] = beyond(x, z);
       const far = Math.hypot(x, z) > 58 ? 1 : 0;
-      const level = Math.min(20, zone.level + (j < 4 ? 0 : far + Math.floor(rand() * 2)));
+      const level = Math.min(HARDEST, zone.level + (j < 4 ? 0 : far + Math.floor(rand() * 2)));
       foe(zone, j < 4 ? folk.wild[0] : folk.wild[j % folk.wild.length], x, z, level);
     }
     const ring = (site, count, fn) => {
@@ -332,10 +378,10 @@ export function createWorld(seed) {
         fn(site.x + Math.cos(a) * r, site.z + Math.sin(a) * r, j);
       }
     };
-    const top = Math.min(20, zone.level + 2);
+    const top = Math.min(HARDEST, zone.level + 2);
     // Camp sentries pair up, so a careless pull brings two.
     ring(camp, 9, (x, z, j) =>
-      foe(zone, folk.camp[j % 3 === 2 ? 1 : 0], x, z, Math.min(20, zone.level + 1 + (j % 2)), {
+      foe(zone, folk.camp[j % 3 === 2 ? 1 : 0], x, z, Math.min(HARDEST, zone.level + 1 + (j % 2)), {
         pack: 'camp' + i + Math.floor(j / 2),
         // The first of every pair gives the orders. One camp dweller in three turns in after dark.
         leads: j % 2 === 0,
@@ -345,12 +391,12 @@ export function createWorld(seed) {
     foe(zone, folk.leader, camp.x, camp.z, top + (i < 5 ? 1 : 0));
     ring(den, 6, (x, z, j) =>
       foe(
-        zone, folk.den, x, z, Math.min(20, zone.level + 1 + (j % 2)), { sleeper: j % 3 === 2 ? 'always' : '' }
+        zone, folk.den, x, z, Math.min(HARDEST, zone.level + 1 + (j % 2)), { sleeper: j % 3 === 2 ? 'always' : '' }
       ),
     );
     if (i === 5) {
-      foe(zone, folk.rare, den.x, den.z, 20);
-      foe(zone, 'vyrnath', lair.x, lair.z, 20);
+      foe(zone, folk.rare, den.x, den.z, HARDEST);
+      foe(zone, 'vyrnath', lair.x, lair.z, HARDEST);
     } else foe(zone, folk.rare, lair.x, lair.z, top + 1);
     for (let j = 0; j < 22; j++)
       add(
@@ -390,7 +436,7 @@ export function createWorld(seed) {
         race: Math.floor(rand() * 4),
         // Every town has at least one of each class, so a balanced party is always possible.
         job: j < 4 ? j : Math.floor(rand() * 4),
-        level: Math.min(20, zone.level + Math.floor(rand() * 3)),
+        level: Math.min(HARDEST, zone.level + Math.floor(rand() * 3)),
         woman: women.has(name),
         delay: rand() * 4,
         stage: j % 3,
@@ -417,7 +463,7 @@ export function createWorld(seed) {
         foe(d, key, x, z, d.level + (k > 2 ? 1 : 0), { rank: 'guard', pack: 'd' + d.id + k }),
       ),
     );
-    d.bosses.forEach(([key, x, z], k) => foe(d, key, x, z, Math.min(20, d.level + k), { yaw: 0 }));
+    d.bosses.forEach(([key, x, z], k) => foe(d, key, x, z, Math.min(HARDEST, d.level + k), { yaw: 0 }));
   }
   // Two or three from the camp walk the road that leads nowhere in particular, there and back again.
   for (const zone of zones) {
@@ -452,7 +498,7 @@ export function createWorld(seed) {
   }
   const height = footholds(landscape(seed));
   withinReach(entities, height);
-  return { entities, jobs, height };
+  return { entities, jobs, height, world: openWorld(seed, { gen, heart: heartOf(height) }) };
 }
 const goodsNames = {
   fish: 'silverfin', meat: 'cuts of fresh meat', cloth: 'bolts of woven cloth', hide: 'raw hides',

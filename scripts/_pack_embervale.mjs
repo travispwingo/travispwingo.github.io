@@ -19,7 +19,11 @@ function collect(name) {
   imports[key] = data('text/javascript', Buffer.from(source));
   return key;
 }
-const entry = collect('main.js');
+// Every script of the page, in the order in which they start.
+const start = /<script type="module" src="([\w/.-]+)"><\/script>\n?/g,
+  entries = [...text('index.html').matchAll(start)].map(([, name]) => collect(name));
+// The painters beside the page read this one from the map (beside.js). No module of the page asks for it.
+collect('painters.js');
 const css = (sheet) =>
   text(sheet).replace(
     /url\(['"]?(art\/[^'")]+)['"]?\)/g,
@@ -31,18 +35,15 @@ const html = text('index.html')
   .replace(/<link rel="modulepreload".*?>/, '')
   .replace('./crest.svg', data('image/svg+xml', file('crest.svg')))
   .replaceAll('../projects/', 'https://traviswingo.com/projects/')
+  .replace(start, '')
   .replace(
-    /<script type="module" src="main.js"><\/script>/,
+    '</body>',
     () =>
       '<script type="importmap">' +
       JSON.stringify({ imports }) +
-      '</script><script type="module">import "' +
-      entry +
-      '";</script>',
-  )
-  .replace(
-    '</body>',
-    () => '<!--\n' + text('lib/LICENSE.txt') + '\n' + text('art/Cinzel-LICENSE.txt') + '\n-->\n</body>',
+      '</script><script type="module">' +
+      entries.map((entry) => 'import "' + entry + '";').join('') +
+      '</script>\n<!--\n' + text('lib/LICENSE.txt') + '\n' + text('art/Cinzel-LICENSE.txt') + '\n-->\n</body>',
   );
 if (/<link rel="stylesheet"/.test(html)) throw Error('A style sheet was left outside the packed page.');
 writeFileSync(out, html);

@@ -5,6 +5,7 @@ import { materials, goods, skills, feats, tallyKeys } from './crafts.js';
 import { questbook } from './questbook.js';
 import { validChart } from './discovery.js';
 import { usually } from './builds.js';
+import { LAST } from './tables/climb.js';
 const needs = questbook(zones).map((q) => q.need);
 const zeroes = (keys) => Object.fromEntries(keys.map((k) => [k, 0]));
 export const validName = (s) => typeof s === 'string' && /^[\p{L}][\p{L} ’'-]{1,15}$/u.test(s);
@@ -33,7 +34,7 @@ export function newHero(
     fishing: 0,
     potions: 3,
     mount: 0,
-    stable: [0],
+    stable: [],
     riding: false,
     worn: Array(10).fill(null),
     bag: [{ s: 0, l: 1, q: 1, a: 0, j: job }],
@@ -87,6 +88,8 @@ function upgrade(old) {
   // The heaviest hills were levelled for camps, but every old position is still on the map.
   return p;
 }
+// What came with the open land passes through as it is; keep/ looks after it.
+const later = ['space', 'world', 'bound', 'ward', 'known', 'gates', 'where', 'walked', 'story', 'played', 'gen'];
 export function restore(input) {
   verify(input && [1, 2].includes(input.version) && validName(input.name));
   const data = input.version === 1 ? upgrade(input) : input;
@@ -97,9 +100,9 @@ export function restore(input) {
     seed: 4294967295,
     race: 3,
     job: 3,
-    level: 20,
+    level: LAST,
     coin: 1e9,
-    xp: 10000,
+    xp: 1e6,
     fish: 1e6,
     fishing: 100,
     potions: 1e6,
@@ -133,7 +136,7 @@ export function restore(input) {
       } else p[field][k] = 0;
   };
   list('stable', 3, (n) => num(n, 2));
-  verify(new Set(p.stable).size === p.stable.length && p.stable.includes(p.mount));
+  verify(new Set(p.stable).size === p.stable.length && (p.stable.length ? p.stable.includes(p.mount) : !p.mount));
   list('bag', 40, validItem);
   list('worn', 10, (item, i) => item === null || (validItem(item) && gear(item).slot === i), true);
   // Treasure used to suit nobody in particular. Now it is made for whoever found it.
@@ -182,5 +185,6 @@ export function restore(input) {
   p.hp = Math.min(data.hp, s.health);
   p.mana = Math.min(data.mana, s.mana);
   p.riding = data.riding && !p.corpse;
+  for (const field of later) if (data[field] !== undefined) p[field] = structuredClone(data[field]);
   return p;
 }

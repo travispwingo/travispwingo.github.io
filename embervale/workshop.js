@@ -553,3 +553,31 @@ export function* paintWorkshop() {
   }
   return { pigment: new Uint8Array(pigment.buffer), packed: new Uint8Array(packed.buffer) };
 }
+// The same layers with 256 points to a side: of three points become two, and each of the new ones covers one
+// and a half of the old.
+export function* shrunk(data, was = size, depth = count) {
+  const wide = (was * 2) / 3,
+    out = new Uint8Array(wide * wide * depth * 4),
+    across = new Float32Array(wide * was * 4);
+  for (let layer = 0; layer < depth; layer++) {
+    const from = layer * was * was * 4,
+      to = layer * wide * wide * 4;
+    for (let y = 0; y < was; y++)
+      for (let x = 0; x < wide; x++) {
+        // The whole point and the half one beside it.
+        const whole = (x >> 1) * 3 + (x & 1 ? 2 : 0),
+          half = (x >> 1) * 3 + 1;
+        for (let e = 0; e < 4; e++)
+          across[(y * wide + x) * 4 + e] =
+            (data[from + (y * was + whole) * 4 + e] * 2 + data[from + (y * was + half) * 4 + e]) / 3;
+      }
+    for (let y = 0; y < wide; y++) {
+      const whole = ((y >> 1) * 3 + (y & 1 ? 2 : 0)) * wide * 4,
+        half = ((y >> 1) * 3 + 1) * wide * 4;
+      for (let k = 0; k < wide * 4; k++)
+        out[to + y * wide * 4 + k] = (across[whole + k] * 2 + across[half + k]) / 3 + 0.5;
+    }
+    yield;
+  }
+  return out;
+}

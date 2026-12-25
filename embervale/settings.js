@@ -91,6 +91,7 @@ export const actions = [
       ['attack', 'Attack', 't'],
       ['interact', 'Talk, loot, use', 'f'],
       ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ['slot' + n, 'Ability ' + n, String(n)]),
+      ...[1, 2, 3, 4, 5].map((n) => ['slot' + (n + 8), 'Ability ' + (n + 8), 'shift+' + n]),
       ['potion', 'Health potion', '9'],
       ['mana', 'Clearwater potion', '0'],
       ['fish', 'Fish', 'g'],

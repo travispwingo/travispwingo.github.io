@@ -560,11 +560,12 @@ function* icePeak() {
 export const mattes = [citadel, worldTree, drownedKing, volcano, crystalSpire, icePeak].map((draw) => {
   let work, done;
   return (time = Infinity) => {
-    work ??= draw();
+    if (!done) work ??= draw();
     const until = performance.now() + time;
     while (!done) {
       const step = work.next();
-      if (step.done) done = step.value.canvas;
+      // Its sketches are heavy: whoever holds on to the finished work holds on to them.
+      if (step.done) [done, work] = [step.value.canvas, null];
       else if (performance.now() > until) return null;
     }
     return done;

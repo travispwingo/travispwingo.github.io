@@ -5,6 +5,7 @@ import { random, waterAt, roadDistance, sites, bridges } from './realm.js';
 import { built } from './layout.js';
 import { falls, icehole } from './relief.js';
 import { glow, plain } from './masonry.js';
+import { finished } from './handover.js';
 import { icefall } from './icefall.js';
 import { surface } from './paint.js';
 import { prop } from './models.js';
@@ -193,6 +194,6 @@ export function shallows(zone, { place, height, seed, material, addPiece }) {
     place(block(), x, z, 0.55 + rand() * 0.3, a + 1.57 + rand() * 0.4, undefined, { max: 74 });
   }
   stops.push({ x: icehole.x, z: icehole.z, r: icehole.r + 0.15, h: 0.4 });
-  for (const f of falls) if (f.ice) addPiece(icefall(f, height).mesh(material));
+  for (const f of falls) if (f.ice) addPiece(finished(icefall(f, height), material));
   return stops;
 }

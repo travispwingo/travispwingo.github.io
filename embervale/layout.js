@@ -1,10 +1,17 @@
 // The floors and waters of the towns, and what stands under a walker's feet. The tables of houses, props and
 // people are in plots.js, the way round them in footpaths.js.
-import { towns, origins, bulk, graveyards, into, townAt, roomAt } from './plots.js';
+import { towns, origins, bulk, graveyards, into, townAt, roomAt as roomOf } from './plots.js';
 import { storied } from './haunts.js';
-export { arrivals, roomAt } from './plots.js';
+import { outside } from './world.js';
+export { arrivals } from './plots.js';
 export { detour } from './footpaths.js';
 const { hypot, min, max, abs } = Math;
+// The land around these six regions, once there is one (world.js). A question about a place out there goes on to it.
+let around = null;
+export const surround = (world) => void (around = world);
+export const beyond = (x, z) => (around?.open && outside(x, z) > 0 ? around : null);
+// The room that holds a point, an inn, or null.
+export const roomAt = (x, z) => (beyond(x, z) ? around.roomAt(x, z) : roomOf(x, z));
 const clamp01 = (n) => min(1, max(0, n));
 const ease = (n) => ((n = clamp01(n)), n * n * (3 - 2 * n));
 

@@ -469,7 +469,8 @@ function frozen(y) {
   y.part('drift', 0xffffff, 0, 0, 0, 2.6, 0.5, 2.4, 0, 0, 0, snowy);
 }
 
-const furnish = (id) => ({
+// Every thing of a plan by its name. stage/camps.js draws the camps of made land with the same hands.
+export const furnish = (id) => ({
   cave: (y) => cave(y, id, 3.1),
   boulder: (y) => boulder(y, id),
   slab: (y, k) => slab(y, id, k),

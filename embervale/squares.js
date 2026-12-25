@@ -69,7 +69,7 @@ function rick(y) {
 }
 // Where the skywings wait between flights: a high perch over a nest of straw.
 function roost(y, id) {
-  const c = palettes[id];
+  const c = y.look ?? palettes[id];
   for (const s of [-1, 1]) {
     y.sweep(
       [[s * 1.15, -0.2, 0.75, 0.13], [s * 1.02, 1.7, 0.1, 0.12], [s * 1, 3.3, 0, 0.11]], c.wood,
@@ -167,7 +167,8 @@ function ballista(y) {
 }
 // Swords, axes and a shield, ready for the watch.
 function rack(y, id) {
-  for (const s of [-1, 1]) y.strut([s * 0.85, 0, 0], [s * 0.8, 1.55, -0.12], 0.13, 0.13, palettes[id].wood);
+  for (const s of [-1, 1]) y.strut([s * 0.85, 0, 0], [s * 0.8, 1.55, -0.12], 0.13, 0.13,
+    (y.look ?? palettes[id]).wood);
   for (const h of [0.5, 1.3]) y.strut([-0.95, h, 0], [0.95, h, -0.06], 0.09, 0.12, pale);
   for (let k = 0; k < 5; k++) {
     const x = -0.62 + k * 0.31;
@@ -274,20 +275,29 @@ function sledge(y) {
   );
 }
 function woodpile(y, id) {
+  const [bark, cut] = [0x6b4327, 0xd9a86c],
+    list = y.still ? y.fittings : undefined;
   for (const s of [-1, 1]) y.strut([s * 1.25, -0.1, 0], [s * 1.25, 1.2, 0], 0.13, 0.13, oak);
+  // In a village one block stands for the logs from afar, dark between them and pale where they are cut.
+  if (list) for (const s of [-1, 1]) y.sheet((u, v) => [s * (u - 0.5) * 2.3, 1.03 * v, s * 0.37], cut,
+    plain, { across: 8, rise: 4, list: y.distant, tone: (u, v, t) => 0.42 + 0.5 * Math.sin(Math.PI * t) });
+  if (list) y.sheet((u, v) => [(u - 0.5) * 2.3, 1.03, (0.5 - v) * 0.74], bark, surface.bark,
+    { across: 4, list: y.distant });
   for (let j = 0; j < 4; j++)
     for (let k = 0; k < 8 - (j % 2); k++)
       y.at(-1.05 + k * 0.29 + (j % 2) * 0.14, 0.15 + j * 0.25, 0, 0, () => {
         const r = 0.13 + 0.015 * ((k * 7 + j) % 3);
-        y.drum(0x6b4327, 0, 0, [[-0.42, r], [0.42, r]], { sides: 6, across: 2, tile: surface.bark });
+        // Of the lower logs in a village one sees no more than their ends.
+        if (!list || j === 3 || !k || k === 7 - (j % 2))
+          y.drum(bark, 0, 0, [[-0.42, r], [0.42, r]], { sides: 6, across: 2, tile: surface.bark, list });
         for (const e of [-1, 1]) y.drum(
-          0xd9a86c, 0, 0, e > 0 ? [[0.42, r], [0.425, 0]] : [[-0.425, 0], [-0.42, r]],
-          { sides: 6, tile: plain, tone: () => 0.8 + 0.06 * ((k * 5 + j) % 4) }
+          cut, 0, 0, e > 0 ? [[0.42, r], [0.425, 0]] : [[-0.425, 0], [-0.42, r]],
+          { sides: list ? 5 : 6, tile: plain, list, tone: () => 0.8 + 0.06 * ((k * 5 + j) % 4) }
         );
       }, 1, PI / 2);
   if (id === 5) y.part('drift', 0xffffff, 0, 1.18, 0, 2.7, 0.28, 1, 0, 0, 0, snowy);
   y.drum(
-    0x6b4327, 2, 0.5, [[-0.1, 0.32], [0.5, 0.27], [0.501, 0]], { sides: 9, across: 3, tile: surface.bark }
+    bark, 2, 0.5, [[-0.1, 0.32], [0.5, 0.27], [0.501, 0]], { sides: 9, across: 3, tile: surface.bark }
   );
   y.strut([2, 0.45, 0.5], [2.34, 1.12, 0.6], 0.05, 0.05, pale);
   y.box(0xa3adbf, 1.95, 0.44, 0.49, 0.28, 0.2, 0.06, { tile: surface.armor });
@@ -305,7 +315,7 @@ function anvil(y) {
   y.strut([-0.5, 0.92, 0.1], [0.16, 0.94, -0.16], 0.06, 0.06, pale);
   y.box(0x4a3f47, 0.12, 0.88, -0.14, 0.2, 0.18, 0.3, { tile: surface.armor });
 }
-const draw = {
+export const props = {
   ...centrepieces,
   tree: (y, id, c) => gnarledTree(y, id, { glass: c.glass, light: c.light }),
   arch: (y, id, c) => archStump(y, id, { glass: c.glass, light: c.light, wall: c.stone }),
@@ -344,7 +354,7 @@ const draw = {
 };
 
 // What the lens may not look through (masonry.js).
-const massive = new Set(['mill', 'smithy', 'tree', 'arch', 'rick', 'forge']);
+export const massive = new Set(['mill', 'smithy', 'tree', 'arch', 'rick', 'forge']);
 
 // ——— Floors that are built ———
 const pile = (y, x, z, top, r = 0.15) => {
@@ -473,14 +483,14 @@ export function pier(y, id) {
 // The keel of a punt, a hand deep in Reedwatch's lagoon.
 const afloat = -0.24;
 export function square(y, id, ground) {
-  const c = palettes[id],
-    { gate: g, props, walls = [] } = towns[id];
+  const c = y.look ?? palettes[id],
+    { gate: g, props: things, walls = [] } = towns[id];
   const set = (x, z, yaw, fn) => y.at(x, ground(x, z), z, yaw, fn);
   set(g.x, g.z, g.yaw, () => gate(y, g.kind, id));
   for (const wall of walls) rampart(y, wall, ground);
   // A punt lies on the water, everything else on the ground below it.
-  for (const [kind, x, z, yaw = 0, detail] of props) {
-    const put = () => draw[kind](y, id, c, detail);
+  for (const [kind, x, z, yaw = 0, detail] of things) {
+    const put = () => props[kind](y, id, c, detail);
     y.at(x, kind === 'boat' ? afloat : ground(x, z), z, yaw, massive.has(kind) ? put : () => y.lightly(put));
   }
   if (id === 0 || id === 5)

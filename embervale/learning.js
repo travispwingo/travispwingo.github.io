@@ -2,7 +2,7 @@
 import { classes } from './realm.js';
 import { make, message } from './ui.js';
 import { art, talentArt, tile } from './icons.js';
-import { spellTip, spellFacts, textTip, powerOf } from './cards.js';
+import { spellTip, spellFacts, rankName, textTip, powerOf } from './cards.js';
 import { tip } from './tooltip.js';
 import { money } from './items.js';
 import { talents, talentPoints, canLearn, spent, describe } from './abilities.js';
@@ -17,8 +17,7 @@ export function spellBook(g, kit) {
       Math.round(powerOf(g)) +
       ',' +
       JSON.stringify(p.talents) +
-      capOf('slot1') +
-      capOf('slot8'),
+      g.spells.map((_, i) => capOf('slot' + (i + 1))),
     draw(el) {
       const power = powerOf(g),
         book = make('div.book.parchment');
@@ -44,7 +43,7 @@ export function spellBook(g, kit) {
             make(
               'div',
               null,
-              make('h4', null, a.name),
+              make('h4', null, rankName(base.id, p)),
               make(
                 'small',
                 null,

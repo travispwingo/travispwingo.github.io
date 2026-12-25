@@ -2,6 +2,7 @@
 // humped, so what is drawn here is exactly what the hero walks on.
 import { bridges, deckAt } from './relief.js';
 import { Yard, ink } from './masonry.js';
+import { finished } from './handover.js';
 import { palettes } from './joinery.js';
 import { surface } from './paint.js';
 import { random } from './realm.js';
@@ -154,6 +155,6 @@ export function crossings(height, material, addPiece) {
     y.at(b.x, 0, b.z, turned ? -PI / 2 : 0, () =>
       (b.wood ? timberSpan : stoneArch)(y, b, palettes[b.zone], deck, land),
     );
-    addPiece(y.mesh(material));
+    addPiece(finished(y, material));
   });
 }

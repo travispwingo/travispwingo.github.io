@@ -10,6 +10,7 @@ import { bust } from './trim.js';
 import { arrange } from './desk.js';
 import { painted } from './sitter.js';
 import { usually } from './builds.js';
+import { skull } from './plates.js';
 
 export const roles = { tank: 'Guardian', healer: 'Healer', damage: 'Fighter' };
 export const fill = (el, share) => el.style.setProperty('--fill', clamp(share * 100, 0, 100) + '%');
@@ -91,7 +92,7 @@ export function unitFrames(g, { studio, menu }) {
   const target = $('#target'),
     [life, energy] = target.querySelectorAll('.plaque .bar'),
     after = $('#targetOf');
-  let focus, chased, titled;
+  let focus, chased, titled, rungs;
   function drawTarget() {
     const e = g.focus;
     focus = e && !p.corpse && ['enemy', 'player', 'npc'].includes(e.kind) && g.live(e) ? e : null;
@@ -112,7 +113,9 @@ export function unitFrames(g, { studio, menu }) {
         if (title.scrollWidth <= title.clientWidth) break;
       }
     }
-    text($('#targetLevel'), foe && level - p.level >= 10 ? '??' : String(level || '•'));
+    // Whoever is far too strong shows a red skull instead of his level.
+    const rung = foe && level - p.level >= 10 ? '<span class="deadly">' + skull + '</span>' : String(level || '•');
+    if (rung !== rungs) $('#targetLevel').innerHTML = rungs = rung;
     text(
       target.querySelector('small'),
       foe

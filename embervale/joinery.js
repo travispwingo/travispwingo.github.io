@@ -111,6 +111,7 @@ export function gable(y, o) {
       sub: [3, rows > 10 ? 5 : 2],
       flip: s < 0,
       tone: () => 0.6,
+      list: y.under,
     });
     // Barge boards curl into horns above each gable.
     for (const end of [0, 1]) {
@@ -125,7 +126,7 @@ export function gable(y, o) {
       const gilt = path.slice(2).map((p) => [p[0], p[1] - 0.03, p[2] + (end ? 0.11 : -0.11), 0.028]);
       if (!o.bare) y.sweep(gilt, brass, { tile: plain });
     }
-    if (o.snow) snowcap(y, slope(s, 0.1), s > 0, o.snow, s, rows > 10 ? 4 : 2);
+    if (o.snow && y.wintry) snowcap(y, slope(s, 0.1), s > 0, o.snow, s, rows > 10 ? 4 : 2);
   }
   const spine = [];
   for (let k = 0; k <= 8; k++) {
@@ -134,7 +135,7 @@ export function gable(y, o) {
   }
   y.sweep(spine, color, { tile: surface.roof });
   // The wind leaves only tufts along the ridge.
-  if (o.snow)
+  if (o.snow && y.wintry)
     for (const k of [0.08, 0.22, 0.45, 0.62, 0.9]) {
       const p = slope(1, 0.2)(k, 1);
       y.part('drift', 0xffffff, p[0], p[1], p[2], 0.6, 0.3, len * 0.16, 0, 0, 0, snowy);
@@ -193,7 +194,7 @@ function snowcap(y, fn, flip, depth, seed, wide) {
     y.sheet(top, 0xffffff, snowy, {
       across: 3,
       rise: 2,
-      sub: [Math.max(3, Math.round((12 * span * wide) / 3)), 4],
+      sub: [Math.max(3, Math.round(((y.still ? 9 : 12) * span * wide) / 3)), y.still ? 3 : 4],
       flip,
       // Blue in the hollows and where the quilt bends down to its rim.
       tone: (s, t) => 0.36 + 0.62 * Math.min(1, thick(s, t)) + 0.1 * Math.sin(t * 13 - s * 7 + n),
@@ -201,6 +202,7 @@ function snowcap(y, fn, flip, depth, seed, wide) {
   }
 }
 export function icicles(y, fn, count, long = 0.7) {
+  if (!y.wintry) return;
   for (let k = 0; k < count; k++) {
     const p = fn((k + 0.3 + y.rand() * 0.4) / count),
       l = long * (0.35 + y.rand() * 0.8);
@@ -219,11 +221,13 @@ export function icicles(y, fn, count, long = 0.7) {
 // The wall under a roof: as wide as the house, which lies `inset` inside the eaves, until the slopes close
 // in.
 export function pediment(y, roof, z, d, from, color, tile, inset = 0.25) {
-  const widest = roof.at(0)[0] - inset;
+  const widest = roof.at(0)[0] - inset,
+    // From afar no beam covers the seam between the two walls.
+    foot = from - (y.still ? 0.3 : 0);
   y.sheet(
     (u, v) => {
       const p = roof.at(v * 0.97);
-      return [d * (2 * u - 1) * Math.max(0, Math.min(widest, p[0] - 0.12)), Math.max(from, p[1] - 0.1), z];
+      return [d * (2 * u - 1) * Math.max(0, Math.min(widest, p[0] - 0.12)), Math.max(foot, p[1] - 0.1), z];
     },
     color,
     tile,
@@ -271,13 +275,15 @@ export function quoins(y, w, d, h, color, from = 0) {
   for (const a of [-1, 1])
     for (const b of [-1, 1])
       for (let k = 0; from + k * 0.42 < h - 0.2; k++) {
-        const long = k % 2;
+        const long = k % 2,
+          // In a village they follow the wall, which leans inwards.
+          lean = y.still ? 0.07 * k : 0;
         y.part(
           'beam',
           k % 3 ? color : 0xb7aca4,
-          a * (w / 2 - (long ? 0.14 : 0.04)),
+          a * (w / 2 - lean - (long ? 0.14 : 0.04)),
           from + 0.2 + k * 0.42,
-          b * (d / 2 - (long ? 0.04 : 0.14)),
+          b * (d / 2 - lean - (long ? 0.04 : 0.14)),
           long ? 0.72 : 0.46,
           0.4,
           long ? 0.46 : 0.72,
@@ -361,7 +367,7 @@ export function spire(y, o) {
     ],
     { sides, tile: surface.wood, tone: () => 0.6 },
   );
-  if (o.snow) {
+  if (o.snow && y.wintry) {
     y.sheet(
       (u, v) => {
         const p = fn(u, 0.12 + 0.06 * Math.sin(u * tau * 4) + v * 0.86);

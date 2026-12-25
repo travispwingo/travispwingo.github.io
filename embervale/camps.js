@@ -216,7 +216,8 @@ function ram(y, id) {
   skull(y, 0, 1.1, 2.4, 1.15, 0, true);
 }
 
-const furnish = (id) => {
+// Every thing of a plan by its name. stage/camps.js draws the camps of made land with the same hands.
+export const furnish = (id) => {
   const c = bands[id];
   return {
     chief: (y) => tent(y, 2.9, 4.9, id, true),

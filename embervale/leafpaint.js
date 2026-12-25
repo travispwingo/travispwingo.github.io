@@ -1,5 +1,6 @@
 // How painted leaves meet the light: the materials of the crowns and of everything that grows on the ground.
 import * as T from './lib/three.module.min.js';
+import { asideHead, asideLeaf, asideSeen, letGo, thinning, wearAside } from './aside.js';
 import { air } from './climate.js';
 import { compact, foliageSheet, sheetSize } from './foliage.js';
 
@@ -32,23 +33,8 @@ const keepLeaves = (clearing) => `
   }
   if(diffuseColor.a<${compact ? '.5' : '.06'}) discard;
 `;
-// Whatever hangs between the lens and the hero, or right before the lens, thins out leaf by leaf, snow and
-// shaded leaves first, until he and whoever faces him stand in a clear gap.
-const clearing = `
-  vec3 at=-vViewPosition;
-  float deep=-at.z,part=clamp(deep/sight,.05,1.);
-  float open=1.-smoothstep(2.4,5.2,length(at));
-  if(deep<sight+2.){
-    vec2 off=(at.xy/deep*sight+vec2(0.,.55))/(vec2(2.3,1.9)*(1.9-.9*part));
-    open=max(open,(1.-smoothstep(.62,1.25,length(off)))*(1.-smoothstep(sight+.6,sight+2.,deep)));
-  }
-  if(open>.001){
-    float pale=textureLod(map,vMapUv,3.).g;
-    float hold=1.-min(1.,1.15*sqrt(pale))+.9*smoothstep(.34,.56,pale);
-    diffuseColor.a*=smoothstep(hold-.1,hold+.1,1.12-1.4*open);
-  }
-`;
-function sprayMaterial(clock, vertex, sight, underglow) {
+// With `yields` it steps aside for the lens, a whole tree at a time (aside.js).
+function sprayMaterial(clock, vertex, yields, underglow) {
   const material = new T.MeshLambertMaterial({
     vertexColors: true,
     map: foliageSheet(),
@@ -58,8 +44,10 @@ function sprayMaterial(clock, vertex, sight, underglow) {
     side: T.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { time: clock, wet: air.wet }, sight && { sight });
+    Object.assign(shader.uniforms, { time: clock, wet: air.wet });
+    if (yields) wearAside(shader);
     shader.vertexShader =
+      (yields ? asideHead : '') +
       'uniform float time; attribute vec4 flex; attribute vec3 pivot; varying float ember,present;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -83,11 +71,11 @@ function sprayMaterial(clock, vertex, sight, underglow) {
     `,
       );
     shader.fragmentShader =
-      'varying float ember,present; uniform float wet,sight;\n' +
+      'varying float ember,present; uniform float wet;\n' + (yields ? asideSeen : '') +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
-          keepLeaves(sight ? clearing : '') + 'diffuseColor.rgb*=1.-.2*wet;',
+          keepLeaves(yields ? letGo + thinning : '') + 'diffuseColor.rgb*=1.-.2*wet;',
         )
         .replace('#include <alphatest_fragment>', '')
         .replace('#include <normal_fragment_begin>', softNormal)
@@ -109,23 +97,18 @@ function sprayMaterial(clock, vertex, sight, underglow) {
   };
   return material;
 }
-// Tree crowns. Sprays that press against the lens fold up one by one.
-export function leafMaterial(clock, sight) {
+// Tree crowns.
+export function leafMaterial(clock) {
   return sprayMaterial(
     clock,
     `
       float away=distance(cameraPosition,root);
       if(flex.w>2.5) present=smoothstep(${reach.soft}.,${reach.soft + 5}.,away);
       else if(flex.w>1.5) present=1.-smoothstep(${reach.near - 6}.,${reach.near}.,away);
-      vec4 middle=vec4(pivot,1.);
-      #ifdef USE_INSTANCING
-        middle=instanceMatrix*middle;
-      #endif
-      middle=modelViewMatrix*middle;
-      transformed=mix(transformed,pivot,1.-smoothstep(2.6,3.6,length(middle.xyz)));
       transformed+=flex.x*vec3(.06*gust+.022*shiver,.016*shiver,.035*gust);
+      ${asideLeaf}
     `,
-    sight,
+    true,
     '.13',
   );
 }
@@ -145,7 +128,7 @@ export function coverMaterial(clock) {
       transformed*=1.-smoothstep(${(reach.cover * 0.66).toFixed(1)},${reach.cover.toFixed(1)},away);
       transformed.xz+=flex.x*vec2(.085*gust+.03*shiver,.05*gust);
     `,
-    null,
+    false,
     '.02',
   );
 }

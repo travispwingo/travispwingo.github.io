@@ -49,7 +49,7 @@ function floats(y, x, h, z, count, reach) {
   }
 }
 export function fenHouse(y, n, o = {}) {
-  const c = palettes[2],
+  const c = y.look ?? palettes[2],
     inn = o.kind === 'inn',
     deck = inn ? 1.5 : 1.2,
     r = inn ? 2.5 : 2.2;
@@ -201,7 +201,7 @@ export function fenHouse(y, n, o = {}) {
   sack(y, 1.25, deck + 0.04, r + 0.25, 0.7, 0x9c9468);
 }
 export function fenTower(y) {
-  const c = palettes[2];
+  const c = y.look ?? palettes[2];
   // A lamp for lost punts, high on lashed poles.
   for (let k = 0; k < 6; k++) {
     const a = (k * tau) / 6,
@@ -272,7 +272,7 @@ export function fenTower(y) {
   y.at(0, 0, 0, 0.3, () => banner(y, 0, 6.9, 1.75, 1.1, 2.6, c.cloth));
 }
 export function ashHouse(y, n, o = {}) {
-  const c = palettes[3],
+  const c = y.look ?? palettes[3],
     inn = o.kind === 'inn',
     w = 5.7,
     d = 5,
@@ -368,7 +368,7 @@ export function ashHouse(y, n, o = {}) {
     );
 }
 export function ashTower(y) {
-  const c = palettes[3];
+  const c = y.look ?? palettes[3];
   y.box(c.stone, 0, -0.3, 0, 3.9, 7.3, 3.9, { tile: surface.wall, top: [2.7, 2.7], cell: 1.6 });
   for (const h of [0.9, 3.4, 5.9])
     y.box(iron, 0, h, 0, 3.9 - h * 0.165, 0.3, 3.9 - h * 0.165, { tile: plain, tone: () => 1.35 });

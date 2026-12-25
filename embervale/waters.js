@@ -1,5 +1,7 @@
-// Streams, ponds, falls and the southern sea. The sheet is see-through at the bank and deep in the middle,
-// with painted ripples that run with the current, and every land has water of its own.
+// Streams, ponds and falls of the six hand-made regions. The sheet is see-through at the bank and deep in the
+// middle, with painted ripples that run with the current, and every land has water of its own. At the
+// southern shore it goes over into the sea of the open country (stage/water.js), or into one of its own when
+// there is no land around the heart.
 import * as T from './lib/three.module.min.js';
 import { random, zones, waterAt } from './realm.js';
 import { falls, icehole, seaLevel } from './relief.js';
@@ -107,10 +109,10 @@ function lookAt(x, z, out) {
   return out;
 }
 
-function sheetMaterial(clock) {
+function sheetMaterial(clock, rim) {
   const material = new T.MeshLambertMaterial({ transparent: true, depthWrite: false });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { clock, ripples: { value: ripples() }, rain: air.rain });
+    Object.assign(shader.uniforms, { clock, ripples: { value: ripples() }, rain: air.rain, rim });
     shader.vertexShader =
       `attribute vec3 shallow,deep; attribute vec4 mood; attribute vec4 stream;
       varying vec3 vShallow,vDeep,vPlace; varying vec4 vMood,vStream;\n` +
@@ -122,7 +124,7 @@ function sheetMaterial(clock) {
     `,
       );
     shader.fragmentShader =
-      `uniform float clock,rain; uniform sampler2D ripples;
+      `uniform float clock,rain; uniform vec3 rim; uniform sampler2D ripples;
       varying vec3 vShallow,vDeep,vPlace; varying vec4 vMood,vStream;
       // Rings of rain: every square metre holds one drop at a time.
       float drops(vec2 at,float t){
@@ -243,8 +245,8 @@ function sheetMaterial(clock) {
       float spark=pow(texture2D(ripples,at*.61+.03*lean).b,7.)*(.5+.5*sin(clock*2.1+at.x*3.+at.y*4.));
       outgoingLight+=stars*open*(vec3(.75,.72,1.5)*spark*1.6+vec3(.16,.1,.42)*smoothstep(.45,.75,strokes)*.8);
       diffuseColor.a=clamp(max(diffuseColor.a,gloss*1.1*smoothstep(.4*floes,.12+.6*floes,depth)),0.,1.);
-      // Far out the sea melts into the haze of the painted horizon.
-      diffuseColor.a*=1.-smoothstep(150.,275.,vFogDepth);
+      // Here it ends: far from the eye, and at the southern shore.
+      diffuseColor.a*=smoothstep(rim.y,rim.x,vFogDepth)*smoothstep(rim.z+4.,rim.z-4.,vPlace.z);
       #include <opaque_fragment>
     `,
         );
@@ -252,18 +254,27 @@ function sheetMaterial(clock) {
   return material;
 }
 
+// A place to the centimetre and a level to the hand, in one number.
+const keyAt = (x, z, level) =>
+  ((Math.round(x * 100) + 5e4) * 2e5 + Math.round(z * 100) + 5e4) * 1e4 + Math.round(level * 10) + 5e3;
 // Gathers squares of water into one sheet.
 class Sheet {
   constructor() {
     this.points = [];
     this.index = [];
+    // The same triangles by squares of 24 metres, and a plainer list of each for the distance.
+    this.squares = new Map();
     this.data = { shallow: [], deep: [], mood: [], stream: [] };
     this.seen = new Map();
     this.look = { shallow: new T.Color(), deep: new T.Color() };
   }
+  // The number of a corner that is there already. Up to four squares share it.
+  at(x, z, level) {
+    return this.seen.get(keyAt(x, z, level));
+  }
   corner(x, z, level, { depth, dx = 0, dz = 0, ice = 0, foam = 0 }) {
-    const key = [x.toFixed(2), z.toFixed(2), level.toFixed(1)].join();
-    if (this.seen.has(key)) return this.seen.get(key);
+    const known = this.at(x, z, level);
+    if (known !== undefined) return known;
     const { shallow, deep, weed, fire, stars } = lookAt(x, z, this.look),
       { data } = this;
     this.points.push(x, level, z);
@@ -271,11 +282,41 @@ class Sheet {
     data.deep.push(deep.r, deep.g, deep.b);
     data.mood.push(ice, weed, fire, stars);
     data.stream.push(dx, dz, depth, foam);
-    this.seen.set(key, this.points.length / 3 - 1);
+    this.seen.set(keyAt(x, z, level), this.points.length / 3 - 1);
     return this.points.length / 3 - 1;
   }
   quad(a, b, c, d) {
     this.index.push(a, b, d, b, c, d);
+  }
+  // A square of six metres is done. `quads` holds the corners of its eight by eight small ones, or nothing where
+  // there is no water. Where water fills a larger square from edge to edge, one quad does as well from afar.
+  close(X, Z, quads) {
+    const key = [Math.floor(X / 24), Math.floor(Z / 24)].join(),
+      square = this.squares.get(key) ?? { fine: [], plain: [] };
+    const full = (i, j, n) => {
+      for (let k = i; k < i + n; k++) for (let l = j; l < j + n; l++) if (!quads[k * 8 + l]) return false;
+      return true;
+    };
+    const join = (i, j, n) => {
+      if (n === 1 || (n < 8 && full(i, j, n))) {
+        const m = n - 1,
+          a = quads[i * 8 + j]?.[0];
+        if (a === undefined) return;
+        const b = quads[i * 8 + j + m][1],
+          c = quads[(i + m) * 8 + j + m][2],
+          d = quads[(i + m) * 8 + j][3];
+        square.plain.push(a, b, d, b, c, d);
+      } else {
+        const h = n / 2;
+        join(i, j, h);
+        join(i + h, j, h);
+        join(i, j + h, h);
+        join(i + h, j + h, h);
+      }
+    };
+    join(0, 0, 8);
+    for (const q of quads) if (q) square.fine.push(q[0], q[1], q[3], q[1], q[2], q[3]);
+    if (square.fine.length) this.squares.set(key, square);
   }
   mesh(material) {
     const g = new T.BufferGeometry();
@@ -309,9 +350,11 @@ function* inland(land, zone, material) {
     yield;
     for (let Z = zone.z - 90; Z < zone.z + 96; Z += 6) {
       if (!waterAt(X + 3, Z + 3, 5.4) || (Z >= zone.z + 90 && zone.z < 0)) continue;
+      const quads = [];
       for (let x = X; x < X + 6; x += size)
         for (let z = Z; z < Z + 6; z += size) {
           const mid = waterAt(x + size / 2, z + size / 2, 1.1);
+          quads.push(null);
           if (!mid) continue;
           const at = [
             [x, z],
@@ -319,13 +362,15 @@ function* inland(land, zone, material) {
             [x + size, z + size],
             [x + size, z],
           ].map(([a, b]) => {
-            const w = waterAt(a, b, 3) || mid,
-              hole = Math.hypot(a - icehole.x, b - icehole.z) < icehole.r + 0.35,
+            const hole = Math.hypot(a - icehole.x, b - icehole.z) < icehole.r + 0.35,
               ice = Number(mid.ice && !hole),
-              ground = land(a, b);
-            // A lid of ice lies a finger above its own ground, so the two never flicker.
-            const depth = mid.ice ? Math.max(-w.gap * 0.5, hole ? 1.3 : -1) : mid.level - ground;
-            return sheet.corner(a, b, mid.level + (ice ? 0.035 : 0), {
+              // A lid of ice lies a finger above its own ground, so the two never flicker.
+              level = mid.level + (ice ? 0.035 : 0),
+              known = sheet.at(a, b, level);
+            if (known !== undefined) return known;
+            const w = waterAt(a, b, 3) || mid,
+              depth = mid.ice ? Math.max(-w.gap * 0.5, hole ? 1.3 : -1) : mid.level - land(a, b);
+            return sheet.corner(a, b, level, {
               depth,
               dx: w.dx,
               dz: w.dz,
@@ -334,10 +379,12 @@ function* inland(land, zone, material) {
             });
           });
           sheet.quad(...at);
+          quads[quads.length - 1] = at;
         }
+      sheet.close(X, Z, quads);
     }
   }
-  return sheet.index.length ? sheet.mesh(material) : null;
+  return sheet.index.length ? { mesh: sheet.mesh(material), squares: [...sheet.squares.values()] } : null;
 }
 // The sea lies finely cut along the coast and coarsely further out.
 function sea(land, material) {
@@ -475,20 +522,31 @@ function sprayMaterial(clock) {
   });
 }
 
-export function* waters(scene, height, clock) {
+// From these metres to those the water melts away, and south of the last number there is none. Around the heart
+// the ground itself is painted as water from afar (stage/ground.js), and the sea begins at the shore. `alone`,
+// the sea is one of these sheets and melts into the haze of the painted horizon.
+const RIM = new T.Vector3(300, 410, 89),
+  ALONE = new T.Vector3(150, 275, 1e5);
+export function* waters(scene, height, clock, alone, addSheet = (mesh) => scene.add(mesh)) {
   const { land } = height,
-    material = sheetMaterial(clock);
+    material = sheetMaterial(clock, { value: alone ? ALONE : RIM });
+  if (alone) scene.add(sea(land, material));
   for (const zone of zones) {
     const sheet = yield* inland(land, zone, material);
-    if (sheet) scene.add(sheet);
+    if (!sheet) continue;
+    addSheet(sheet.mesh, sheet.squares, { reach: (alone ? ALONE : RIM).y, plainly: 110 });
   }
-  scene.add(sea(land, material));
   yield;
   const running = falls.filter((f) => !f.ice && f.top - f.foot > 0.5);
   if (!running.length) return;
   const drop = new T.Mesh(curtain(running), curtainMaterial(clock));
   drop.renderOrder = -3;
-  scene.add(drop);
+  // Fall by fall, so that only those in sight are drawn.
+  const { array } = drop.geometry.index,
+    long = array.length / running.length;
+  addSheet(drop, running.map((_, i) => ({ fine: array.slice(i * long, (i + 1) * long), plain: [] })), {
+    reach: 900, plainly: Infinity,
+  });
   const each = 16,
     card = new T.PlaneGeometry(1, 1),
     rand = random(88),

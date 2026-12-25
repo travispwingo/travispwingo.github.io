@@ -1,7 +1,8 @@
 import * as T from './lib/three.module.min.js';
-import { pelt, peltMaterial } from './pelt.js';
-import { recede } from './distance.js';
+import { pelt } from './pelt.js';
 import { extremes } from './ground.js';
+import { piece } from './moulds.js';
+export { species } from './moulds.js';
 
 // A clay table for creatures. A sculpture is a set of named bones, soft volumes that melt into one another, and
 // hard details such as tusks, plates and tufts. Everything ends up in one skinned mesh, so an animal of any
@@ -241,6 +242,23 @@ export class Sculpt {
     { step = 0.06, fine = [], layer = pelt.fur, grain = 1.1, lie = 1, coat = true, soft } = {},
   ) {
     this.volumes.push(...volumes);
+    const made = piece(this.mesh(volumes, paint, { step, fine, soft }));
+    if (!made) return;
+    const { points, normals, colors, skins, faces } = made,
+      start = this.position.length / 3,
+      code = layer + flowing + (coat ? dyed : 0);
+    points.forEach((p, i) => {
+      this.position.push(p.x, p.y, p.z);
+      this.normal.push(normals[i].x, normals[i].y, normals[i].z);
+      this.uv.push(grain, lie, code);
+      this.skin.push(...skins[i].skin);
+      this.weight.push(...skins[i].weight);
+    });
+    for (const n of colors) this.color.push(n);
+    for (const f of faces) this.faces.push(start + f);
+  }
+  // The skin itself, in steps (moulds.js).
+  *mesh(volumes, paint, { step, fine, soft }) {
     const low = [0, 0, 0],
       high = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
@@ -290,6 +308,7 @@ export class Sculpt {
               ease = m * m * v.k * 0.25;
             field[i] = v.carve ? Math.max(old, d) + ease : Math.min(old, d) - ease;
           }
+      yield;
     }
     for (let i = 0; i < field.length; i += nx)
       for (let x = 0; x < half; x++) field[i + x] = field[i + nx - 1 - x];
@@ -334,6 +353,7 @@ export class Sculpt {
             else faces.push(v, r, q, q, l, v);
           }
         }
+    yield;
     // Ridges stand out from the average of their neighbours, creases sink below it.
     const drift = points.map(() => [0, 0, 0, 0]);
     for (let i = 0; i < faces.length; i += 3)
@@ -358,10 +378,10 @@ export class Sculpt {
     g.setIndex(faces);
     g.computeVertexNormals();
     const colors = [],
-      uv = [],
       normals = [],
       skins = [];
-    points.forEach((p, i) => {
+    for (const [i, p] of points.entries()) {
+      if (i % 300 === 0) yield;
       const n = new T.Vector3().fromBufferAttribute(g.attributes.normal, i);
       normals.push(n);
       const [x, y, z, count] = drift[i];
@@ -382,20 +402,9 @@ export class Sculpt {
       const tone = lerp(0.34, 1, clamp(open * 1.15, 0, 1)) * (1 + 1.1 * ridge);
       const col = paint(Math.abs(p.x), p.y, p.z, n);
       colors.push(col.r * tone, col.g * tone, col.b * tone);
-      uv.push(grain, lie);
       skins.push(this.weigh(p.x, p.y, p.z, volumes, soft));
-    });
-    const start = this.position.length / 3,
-      code = layer + flowing + (coat ? dyed : 0);
-    points.forEach((p, i) => {
-      this.position.push(p.x, p.y, p.z);
-      this.normal.push(normals[i].x, normals[i].y, normals[i].z);
-      this.uv.push(uv[i * 2], uv[i * 2 + 1], code);
-      this.skin.push(...skins[i].skin);
-      this.weight.push(...skins[i].weight);
-    });
-    for (const n of colors) this.color.push(n);
-    for (const f of faces) this.faces.push(start + f);
+    }
+    return { points, normals, colors, skins, faces };
   }
   // Sweep an oval along a spine of [x, y, z, width, depth, tone] rings. `tint` may be a list blended root to tip.
   tube(
@@ -876,47 +885,4 @@ function refine(rings, steps) {
   }
   out.push(full.at(-1));
   return out;
-}
-
-// One geometry per species, however many are on screen. Each call returns a fresh group with its own skeleton.
-// `perform(rig, group)` returns the pose function.
-export function species(draw, perform, { spirit = false, scale = 1, dyes = null } = {}) {
-  let cast;
-  return (tint) => {
-    cast ??= draw().finish();
-    const group = new T.Group(),
-      rig = {};
-    const bones = cast.bones.map(({ name, parent, at }, i) => {
-      const bone = new T.Bone();
-      bone.name = name;
-      const up = parent === null || parent === undefined ? null : cast.bones[parent];
-      bone.userData.rest = up ? at.clone().sub(up.at) : at.clone();
-      bone.userData.touch = cast.touch[i];
-      bone.position.copy(bone.userData.rest);
-      rig[name] = bone;
-      return bone;
-    });
-    cast.bones.forEach(({ parent }, i) =>
-      (parent === null || parent === undefined ? group : bones[parent]).add(bones[i]),
-    );
-    const mesh = new T.SkinnedMesh(cast.geometry, peltMaterial(tint, spirit, dyes, cast.creases));
-    mesh.boundingSphere = cast.reach.clone();
-    mesh.castShadow = true;
-    recede(mesh);
-    mesh.bind(new T.Skeleton(bones, cast.inverses), new T.Matrix4());
-    group.add(mesh);
-    group.scale.setScalar(scale);
-    // Names hang just over the head, however tall it is.
-    group.userData.height = cast.geometry.boundingBox.max.y * scale;
-    const pose = perform(rig, group);
-    // A mount sheds its saddle and blanket under a robe, which would only poke through the skirt.
-    group.userData.pose = !cast.bare
-      ? pose
-      : (...now) => {
-          const robed = group.parent?.children.some((o) => o.userData.body?.geometry.userData.cloth?.skirt);
-          mesh.geometry = robed ? cast.bare : cast.geometry;
-          pose(...now);
-        };
-    return group;
-  };
 }

@@ -5,6 +5,7 @@ import { abilities, schools } from './abilities.js';
 import { species, ranks } from './bestiary.js';
 import { strikeOdds, woundOdds, spellOdds, rollOn, share, spellCrit } from './odds.js';
 import { guard } from './sheet.js';
+import { LAST } from './tables/climb.js';
 
 const words = { miss: 'Miss', dodge: 'Dodge', parry: 'Parry', resist: 'Resist' };
 // Armour and shields only help against these.
@@ -174,12 +175,15 @@ export const combat = {
     const p = this.p,
       s = species[e.species],
       rank = ranks[e.rank];
-    e.until = this.time + (e.summoned ? 1e9 : rank.respawn * (0.85 + Math.random() * 0.3));
+    // Out in the open land the road goes on, and whoever comes back soon should find it as he left it. A place that
+    // somebody clears foe by foe stays cleared until he is done, and a while longer.
+    const back = typeof e.id === 'string' ? Math.max(e.lair ? 900 : 240, rank.respawn) : rank.respawn;
+    this.gone(e, this.time + (e.summoned ? 1e9 : back * (0.85 + Math.random() * 0.3)));
     e.fell = this.time;
     this.settle(e);
     this.sound('slay', own);
     this.sound('death', false, { at: e, kind: e.species });
-    for (const m of this.entities)
+    for (const m of this.around)
       if (m.summoned === e && this.live(m)) {
         m.until = 1e9;
         m.fell = this.time;
@@ -199,15 +203,16 @@ export const combat = {
       }
     }
     // With nobody left to fight, the hero can sit down to eat almost at once.
-    if (!this.entities.some((m) => m.engaged)) this.lastHit = this.time - 2.5;
+    if (!this.around.some((m) => m.engaged)) this.lastHit = this.time - 2.5;
     if (e.summoned) return this.tell('slay', by, e);
     p.tally.kills++;
     if (e.rank === 'rare') p.tally.rares++;
     if (e.species in p.tally) p.tally[e.species]++;
-    this.advance('kill', e.species);
-    this.advance('drop', e.species);
+    this.advance('kill', e.species, e);
+    this.advance('drop', e.species, e);
     const gap = p.level - e.level;
-    const base = gap > 6 ? 2 : (26 + e.level * 8) * rank.xp * Math.max(0.2, 1 - Math.max(0, gap - 2) * 0.2);
+    // Whoever is far above the last level is worth no more than one who has it.
+    const base = gap > 6 ? 2 : (26 + Math.min(LAST, e.level) * 8) * rank.xp * Math.max(0.2, 1 - Math.max(0, gap - 2) * 0.2);
     const earned = this.xp(base * (1 - this.party.length * 0.06), true);
     this.log(e.name + ' defeated' + (earned ? ' · +' + earned + ' XP' : ''));
     this.tell('slay', by, e, { xp: earned });
@@ -295,6 +300,6 @@ export const combat = {
     u.hp = 0;
     u.down = this.time + (u === this.pet ? 25 : 1e9);
     this.log((u.name || 'Your pet') + ' has fallen!', 'yell');
-    for (const e of this.entities) e.threat?.delete(u);
+    for (const e of this.around) e.threat?.delete(u);
   },
 };

@@ -9,7 +9,7 @@ const TAU = Math.PI * 2;
 export const cells = [
   'glow', 'flame', 'lick', 'smoke', 'mist', 'streak', 'glint', 'shard',
   'leaf', 'ring', 'bubble', 'glyphA', 'glyphB', 'feather', 'flake', 'wings',
-  'impact', 'claw', 'star', 'cross', 'petal', 'drop', 'crest', 'hammer',
+  'impact', 'claw', 'star', 'cross', 'petal', 'drop', 'crest', 'hammer', 'quill',
 ].reduce((map, name, i) => ({ ...map, [name]: i }), {});
 export const floors = [
   'seal', 'rune', 'dawn', 'scorch', 'rime', 'shock', 'cracks', 'wreath',
@@ -356,6 +356,19 @@ const paint = {
     shape(c, [[-68, -44], [68, -44], [64, -12], [46, -18], [-46, -18], [-64, -12]], 0.62);
     for (let i = 0; i < 4; i++) spike(c, (i * TAU) / 4, 0, 20, 5, 1);
   },
+  // A long feather of a wing: the quill to the left, the tip to the right, each barb a stroke of its own.
+  quill(c) {
+    mark(c, -122, 4, 0, -34, 124, 10, 60, 0.5, 0.5);
+    for (let i = 0; i < 26; i++)
+      for (const side of [-1, 1]) {
+        const u = i / 25,
+          x = -104 + u * 206,
+          y = 4 - 22 * Math.sin(Math.PI * (0.08 + u * 0.84)) + 8 * u,
+          w = (side < 0 ? 21 : 33) * Math.sin(Math.PI * (0.1 + u * 0.78)) ** 0.7;
+        mark(c, x, y, x + 13, y + side * w * 0.6, x + 34, y + side * w, 9, side < 0 ? 0.86 : 0.6 - 0.12 * (i % 3), 0.95);
+      }
+    mark(c, -124, 6, 0, -38, 122, 8, 6, 1);
+  },
 };
 // Curling gold inlay between two rims, after the dais on the title screen.
 function inlay(c, inner, outer, points) {
@@ -575,7 +588,7 @@ export function brushes() {
     map.anisotropy = 4;
     return map;
   };
-  sheets = { sprites: sheet(paint, 8, 3, 256), ground: sheet(ground, 4, 2, 512) };
+  sheets = { sprites: sheet(paint, 8, 4, 256), ground: sheet(ground, 4, 2, 512) };
   return sheets;
 }
 // Shared by every painted spell shader. `gain` cools a particle as it ages.

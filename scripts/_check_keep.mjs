@@ -24,6 +24,7 @@ import { rules } from '../embervale/heroes.js';
 import { newHero, restore } from '../embervale/save.js';
 import { fromLegacy, gear, uniques } from '../embervale/items.js';
 import { random } from '../embervale/realm.js';
+import { LAST } from '../embervale/tables/climb.js';
 
 const folder = new URL('./saves/', import.meta.url);
 const files = readdirSync(folder)
@@ -386,7 +387,7 @@ sections.forgive = () => {
     }
   // Newer than this page: kindly refused, and not touched.
   assert.deepEqual(lift({ ...good, version: 4 }), { newer: true });
-  for (const level of [21, 27]) assert.deepEqual(check({ ...good, level }, rules), { newer: true });
+  for (const level of [LAST + 1, LAST + 7]) assert.deepEqual(check({ ...good, level }, rules), { newer: true });
   assert.deepEqual(check({ ...good, race: 5 }, rules), { newer: true });
   assert.deepEqual(lift('x'), { broken: 'nothing' });
   assert.deepEqual(lift({ name: 'A' }), { broken: 'version' });

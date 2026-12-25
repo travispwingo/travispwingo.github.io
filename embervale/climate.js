@@ -554,13 +554,20 @@ const spell = {
   fog: { pall: 0xb2c4c4, cover: 0.62, sun: 0.5, sky: 1.08, thick: 2.7, hide: 0.88 },
 };
 for (const s of Object.values(spell)) s.pall = new T.Color(s.pall);
+// Out in the made land the light of a region reaches farther than its snow lies. `like` is the region whose specks
+// and leaves fill the air there, or null in the heart, and `white` how much of what falls comes as snow and not
+// as rain.
+export const aloft = { like: null, white: 1 };
 export function breathe(game, weights, dt) {
   const seconds = weatherClock(game),
     near = Object.fromEntries(kinds.map((key) => [key, 0]));
   weights.forEach((w, id) => {
     if (w <= 0) return;
     const { kind, amount } = weatherAt(id, seconds);
-    if (amount) near[kind] += w * amount;
+    if (!amount) return;
+    const frozen = kind === 'snow' ? aloft.white : 1;
+    near[kind] += w * amount * frozen;
+    near.rain += w * amount * (1 - frozen);
   });
   // A hero who steps out of a dungeon, or off a skywing, meets the new weather within a second or two.
   const quick = Math.min(1, dt * 1.6);
@@ -603,7 +610,7 @@ const moonGrey = new T.Color(0x3c4c74);
 export function phases(hour) {
   const night = 1 - ease(hour, 4.7, 6.3) * (1 - ease(hour, 18.8, 20.3)),
     morning = 1 - ease(hour, 6.4, 9.4),
-    evening = ease(hour, 14.2, 17);
+    evening = ease(hour, 16.4, 18.4);
   return {
     night,
     dawn: morning * (1 - night),

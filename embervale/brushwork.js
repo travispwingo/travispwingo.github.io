@@ -20,6 +20,10 @@ function board(w, h) {
   return c;
 }
 
+// What was painted, as { data, width, height }.
+export const bytesOf = (art) =>
+  art.data ? art : art.getContext('2d').getImageData(0, 0, art.width, art.height);
+
 export class Easel {
   constructor(w, h) {
     this.w = w;

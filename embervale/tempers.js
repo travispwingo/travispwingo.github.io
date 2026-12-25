@@ -7,13 +7,15 @@ import { footing } from './ground.js';
 const { clamp, smoothstep } = MathUtils;
 const roamers = ['Boar', 'Hedgebreaker', 'Wolf', 'Timber wolf', 'Red fox', 'Spirit fox', 'Spirit wolf', 'Grimjaw'];
 roamers.push('Frost wolf', 'Fire hound', 'Amber bear', 'Snow leopard', 'Red stag', 'Spirit stag', 'Doe');
+// Those of made land lie down on their bellies to sleep, with their legs folded under them (stride.js).
+const grazers = ['Dapple doe', 'Dapple stag', 'Woolback sheep', 'Woolback ram', 'Meadow hare', 'Snow hare', 'Dusk hare'];
 const heavies = ['Ice giant', 'Hrimgar', 'Halvard', 'Yeti', 'Bog beast', 'Gargoyle', 'Hawk', 'Owl', 'Vulture'];
 const own = {
   daze: [...heavies, 'Wasp', 'Murk frog', 'Ashsting', 'Skarrax'],
   fear: [...heavies, 'Ashsting', 'Skarrax'],
-  sleep: [...heavies, 'Wasp', 'Murk frog', 'Ashsting', 'Skarrax'],
+  sleep: [...heavies, ...grazers, 'Wasp', 'Murk frog', 'Ashsting', 'Skarrax'],
   sting: [...heavies, 'Wasp', 'Murk frog', 'Ashsting', 'Skarrax'],
-  flinch: [...heavies, ...roamers, 'Wasp', 'Murk frog'],
+  flinch: [...heavies, ...roamers, ...grazers, 'Wasp', 'Murk frog'],
 };
 const trunkNames = ['root', 'chest', 'hips', 'belly', 'belly2'];
 
@@ -107,12 +109,13 @@ function winking(group, bones) {
   const eyes = bones.filter((bone) => /^eye\d/.test(bone.name)),
     lids = bones.filter((bone) => /^lid\d/.test(bone.name));
   if (!eyes.length) return;
-  const { pose } = group.userData,
-    own = (born = (born + 1.7) % 5.3);
+  const { pose } = group.userData;
+  // Seconds by which this one winks earlier than the clock.
+  group.userData.wink = born = (born + 1.7) % 5.3;
   let last;
   group.userData.pose = (t, ...now) => {
     pose(t, ...now);
-    const { temper, fall = 0 } = group.userData,
+    const { temper, fall = 0, wink: own } = group.userData,
       wink = 1 - Math.min(1, Math.abs(((t + own) % 5.3) - 0.12) / 0.12),
       shut = Math.max(wink, smoothstep(temper?.sleep ?? 0, 0.2, 0.7), smoothstep(fall, 0.5, 1)),
       open = 1 - 0.97 * shut;

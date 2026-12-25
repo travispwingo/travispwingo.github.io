@@ -1,22 +1,14 @@
 import * as T from './lib/three.module.min.js';
-import { everyCell, sheet, spot } from './pages.js';
-import { bleed } from './brushwork.js';
+import { easel } from './beside.js';
+import { cell, knownCells, paint, paintCell, sheet, spot } from './pages.js';
+import { bleed, bytesOf } from './brushwork.js';
+import { inSteps } from './steps.js';
 import { depth, even } from './forge.js';
 import './garments.js';
 import './homespun.js';
 
-// Paint coordinates for a cell, measured from its top left corner.
-export function cell(name) {
-  const [x, y, w, h] = spot(name);
-  return { x: (x + 0.5) / sheet.w, y: 1 - (y + 0.5) / sheet.h, w: (w - 1) / sheet.w, h: (1 - h) / sheet.h };
-}
+export { cell, paint };
 
-// How the shader should treat a patch of paint. `gilt`, `forge` and `stone` ignore the sheet layout and tile
-// a patch over any shape's own coordinates. The last three are for rich cells: armour on a first dye of
-// metal, dress on one of cloth, leather, hair or skin, and gems that shine by themselves.
-const mode = {
-  raw: 0, plate: 1, cloth: 2, skin: 3, glow: 4, gilt: 5, forge: 6, stone: 7, armour: 8, dress: 9, gem: 10,
-};
 export const metals = {
   steel: 0x343c55,
   iron: 0x2f3143,
@@ -27,7 +19,8 @@ export const metals = {
   dusk: 0x463a6c,
   verdant: 0x254f2a,
 };
-// Each trim is mixed from three paints: the crease, the body and the lit edge.
+// Each trim is mixed from three paints: the crease, the body and the lit edge. They stand in the order of
+// `trims` in pages.js.
 const trims = {
   gold: [0x2c1406, 0x97642a, 0xf0c983],
   brass: [0x25140a, 0x7a522a, 0xcfa668],
@@ -51,53 +44,41 @@ const leaves = {
   silver: 0xb4c0d2,
   blood: 0xa04a3c,
 };
-const trimNames = Object.keys(trims);
-export const paint = (kind, trim = 'gold') => 32 + mode[kind] + 16 * trimNames.indexOf(trim);
 
-// The painted sheet, bottom row first. It is made once and shared by every renderer.
-let pixels, waiting;
-function paintNext() {
-  const { at, paint } = waiting.pop(),
-    [x, y] = at,
-    art = paint(),
-    { data, width, height } = art.data ? art : art.getContext('2d').getImageData(0, 0, art.width, art.height);
-  for (let r = 0; r < height; r++)
-    pixels.set(
-      data.subarray(r * width * 4, (r + 1) * width * 4),
-      ((sheet.h - 1 - (y - bleed + r)) * sheet.w + x - bleed) * 4,
-    );
-}
-function begin() {
-  if (pixels) return;
-  pixels = new Uint8Array(sheet.w * sheet.h * 4);
-  waiting = everyCell().reverse();
-}
-// Paint the sheet a few cells at a time, for `slice` milliseconds each, so that the page never stops moving.
-// A message lets the page draw in between and comes back at once. A timer would sleep for four milliseconds.
-export async function fillWardrobe(slice = 14) {
-  begin();
-  const { port1, port2 } = new MessageChannel();
-  while (waiting.length) {
-    const until = performance.now() + slice;
-    while (waiting.length && performance.now() < until) paintNext();
-    await new Promise((done) => {
-      port1.onmessage = done;
-      port2.postMessage(0);
-    });
-  }
-  port1.close();
-}
+// The painted sheet, bottom row first. It is made once and shared by every renderer. Each cell is painted beside
+// the page where that can be, or here. The shaders that read it can be made before that.
+let pixels,
+  maps = [];
+const pixelsOf = () => (pixels ??= new Uint8Array(sheet.w * sheet.h * 4));
+const cells = easel(() => knownCells().map((name) => ({
+  order: { what: 'cell', name },
+  paint: () => bytesOf(paintCell(name)),
+  lay({ data, width, height }) {
+    const [x, y] = spot(name);
+    for (let r = 0; r < height; r++)
+      pixelsOf().set(
+        data.subarray(r * width * 4, (r + 1) * width * 4),
+        ((sheet.h - 1 - (y - bleed + r)) * sheet.w + x - bleed) * 4,
+      );
+  },
+})), () => {
+  for (const map of maps) map.needsUpdate = true;
+  maps = null;
+});
+// The same `slice` milliseconds at a time, so that the page never stops moving.
+export const fillWardrobe = (slice = 14) => inSteps(cells.work(), undefined, slice);
+// `now` paints all that is missing at once, for whoever is drawn this very moment.
+export const { begin: beginWardrobe, work: wardrobeWork, now: wardrobeNow } = cells;
 export function wardrobeMap() {
-  begin();
-  while (waiting.length) paintNext();
-  const map = new T.DataTexture(pixels, sheet.w, sheet.h);
+  const map = new T.DataTexture(pixelsOf(), sheet.w, sheet.h);
   map.name = 'Embervale wardrobe';
   map.colorSpace = T.NoColorSpace;
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.generateMipmaps = true;
   map.anisotropy = 4;
-  map.needsUpdate = true;
+  if (maps) maps.push(map);
+  else map.needsUpdate = true;
   return map;
 }
 

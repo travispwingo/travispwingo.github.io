@@ -455,7 +455,7 @@ export function stall(y, x, z, yaw, stripes, wares = 'supplies') {
             plain,
           );
       }
-    } else {
+    } else if (wares === 'herbs') {
       for (let k = 0; k < 6; k++) {
         const px = -0.95 + k * 0.38;
         y.drum(

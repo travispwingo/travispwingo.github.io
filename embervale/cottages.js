@@ -10,7 +10,7 @@ const { oak, brass } = ink;
 
 // ——— Hearthvale: buttressed stone, jettied plaster and tall slate hats ———
 export function hearthHouse(y, n, o = {}) {
-  const c = palettes[0],
+  const c = y.look ?? palettes[0],
     inn = o.kind === 'inn';
   const w = inn ? 6.2 : 5.3,
     d = inn ? 5 : 4.8,
@@ -215,7 +215,7 @@ export function hearthHouse(y, n, o = {}) {
   }
 }
 export function hearthTower(y) {
-  const c = palettes[0];
+  const c = y.look ?? palettes[0];
   y.drum(
     c.stone,
     0,
@@ -330,7 +330,7 @@ export function hearthTower(y) {
 }
 const autumn = [0xd8621c, 0xf0962a, 0xb23a1a, 0xf4bb3c];
 export function amberHouse(y, n, o = {}) {
-  const c = palettes[1],
+  const c = y.look ?? palettes[1],
     inn = o.kind === 'inn',
     w = inn ? 5.6 : 4.9,
     d = inn ? 5 : 4.6;
@@ -483,8 +483,9 @@ export function amberHouse(y, n, o = {}) {
   if (o.kind === 'stable') hay(y, -w * 0.42, 0, d / 2 + 1.9, 0.3);
   else barrel(y, w * 0.44, 0.5, d / 2 + 0.75, 0.85);
 }
-export function windmill(y) {
-  const c = palettes[1];
+// `leaves` are the colours of what climbs up its foot.
+export function windmill(y, leaves = autumn) {
+  const c = y.look ?? palettes[1];
   y.drum(
     c.stone,
     0,
@@ -597,7 +598,7 @@ export function windmill(y) {
       );
   };
   y.moving(0, 8.4, 2.6, 0, sails, (o, t) => (o.rotation.z = 0.34 * t));
-  ivy(y, 0.8, 0, 2.15, 2, 3, 0.5, autumn);
+  ivy(y, 0.8, 0, 2.15, 2, 3, 0.5, leaves);
 }
 export function lookout(y) {
   // A living platform wrapped about an old trunk.
@@ -665,7 +666,7 @@ export function lookout(y) {
     from: 7.4,
     to: 11.4,
     r: 2.9,
-    color: palettes[1].roof,
+    color: (y.look ?? palettes[1]).roof,
     sides: 15,
     rows: 8,
     moss: 0x8a6a25,
@@ -682,6 +683,6 @@ export function lookout(y) {
   for (let k = 0; k < 9; k++)
     y.strut([1 + 0.02 * k, 0.5 + k * 0.5, -0.45], [1 + 0.02 * k, 0.5 + k * 0.5, 0.45], 0.09, 0.09, 0x795336);
   for (const s of [-1, 1]) y.strut([1, 0, s * 0.42], [1.3, 5.1, s * 0.42], 0.1, 0.1, 0x553527);
-  y.at(0, 0, 0, 0.4, () => banner(y, 0, 4.95, 2.5, 1.1, 2.4, palettes[1].cloth));
+  y.at(0, 0, 0, 0.4, () => banner(y, 0, 4.95, 2.5, 1.1, 2.4, (y.look ?? palettes[1]).cloth));
   lantern(y, -1.6, 5, 1.7, 0.8);
 }

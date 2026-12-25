@@ -15,7 +15,7 @@ const amethyst = 0xb04cff,
   azure = 0x63b8ff;
 
 export function violetHouse(y, n, o = {}) {
-  const c = palettes[4],
+  const c = y.look ?? palettes[4],
     inn = o.kind === 'inn',
     r = inn ? 3 : 2.75,
     h = inn ? 3.6 : 3.1;
@@ -165,7 +165,7 @@ export function violetHouse(y, n, o = {}) {
   ivy(y, 0.4, 0, r + 0.24, 1.5, 3, -1.2, [0x6b4aa8, 0x8f5fd0, 0x4a7a5a, 0xd57ae0]);
 }
 export function violetTower(y) {
-  const c = palettes[4];
+  const c = y.look ?? palettes[4];
   y.drum(
     c.stone,
     0,
@@ -289,7 +289,7 @@ function rail(y, w, h, z, tall = 0.36) {
   }
 }
 export function frostHouse(y, n, o = {}) {
-  const c = palettes[5],
+  const c = y.look ?? palettes[5],
     inn = o.kind === 'inn',
     w = 5.8,
     d = 5,
@@ -446,7 +446,7 @@ export function frostHouse(y, n, o = {}) {
   barrel(y, (n % 2 ? 1 : -1) * 2.1, 0, face + 1.15, 0.95);
 }
 export function frostTower(y) {
-  const c = palettes[5];
+  const c = y.look ?? palettes[5];
   y.box(c.stone, 0, -0.3, 0, 4, 8.3, 4, { tile: surface.wall, top: [2.9, 2.9], cell: 1.9 });
   for (const a of [-1, 1])
     for (const b of [-1, 1])

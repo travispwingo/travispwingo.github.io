@@ -21,7 +21,7 @@ const pool = (y, r, h, color, kind = 'pool') =>
 
 // ——— Bellwick ———
 function fountain(y) {
-  const c = palettes[0];
+  const c = y.look ?? palettes[0];
   y.drum(
     dressed, 0, 0, [[-0.3, 2.95], [0.17, 2.9], [0.18, 2.3]], { sides: 16, across: 16, tile: surface.rock }
   );
@@ -196,7 +196,7 @@ function bunting(y, p, q, colors, sag = 0.5) {
   }
 }
 function harvestpole(y) {
-  const c = palettes[1];
+  const c = y.look ?? palettes[1];
   y.drum(c.stone, 0, 0, [[-0.2, 1.1], [0.22, 1], [0.24, 0.3]], { sides: 12, across: 6, tile: surface.rock });
   y.sweep(
     [[0, 0, 0, 0.19], [0.03, 3.6, 0, 0.15], [0, 7.4, 0, 0.1]], 0x8a5a34, { sides: 8, tile: surface.bark }
@@ -231,7 +231,7 @@ function harvestpole(y) {
 
 // ——— Reedwatch ———
 function wakelight(y) {
-  const c = palettes[2];
+  const c = y.look ?? palettes[2];
   // Three crooked trunks lashed together lean out over the landing.
   const mast = [
     [-0.2, 3.4, -0.5, 0.26], [0, 5.6, -0.42, 0.23], [0, 7.6, 0.2, 0.2], [0, 8.5, 1.3, 0.15],

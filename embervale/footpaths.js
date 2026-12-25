@@ -1,7 +1,7 @@
 // The way on foot through a town, a camp or a ruin. A walker who cannot go straight is led around houses and
 // tents, through doors and gates.
 import { origins, barriers, townAt } from './plots.js';
-import { haunts } from './realm.js';
+import { haunts, railings } from './realm.js';
 
 const cell = 0.5, // metres
   body = 0.5, // room that a walker needs on each side
@@ -28,7 +28,12 @@ function gridOf(x, z, side, circles) {
   return { x, z, side, half, index, middle, taken, circles, fields: new Map() };
 }
 const towns = [];
-const town = (id) => (towns[id] ??= gridOf(...origins[id], 180, barriers(id)));
+// All of a town lies within it, the fence of its churchyard as well: what stands on the rim hides the way
+// out.
+// Its bridge has a railing, and one steps on to it at its ends.
+const town = (id) => (towns[id] ??= gridOf(...origins[id], 200, [...barriers(id), ...rails(id)]));
+const rails = (id, [X, Z] = origins[id]) =>
+  railings.map((s) => [s.x - X, s.z - Z, s.r, s.h]).filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) < 50);
 // Camps, dens, lairs and the places with a story, each in a square of its own.
 let wilds = null;
 const wild = (at) => {
@@ -58,7 +63,8 @@ function open(circles, ax, az, bx, bz) {
 // How far every square lies from a goal, walked outward from it. The country around the town counts as open.
 function fieldTo(grid, x, z) {
   const { side, half, index, middle } = grid;
-  const outside = Math.max(Math.abs(x), Math.abs(z)) > half - cell;
+  const rim = half - cell,
+    outside = Math.max(Math.abs(x), Math.abs(z)) > rim;
   const key = outside ? Math.round(x / 4) + ':' + Math.round(z / 4) : index(x) + ',' + index(z);
   let field = grid.fields.get(key);
   if (field) return field;
@@ -72,13 +78,17 @@ function fieldTo(grid, x, z) {
   const steps = [
     [1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [-1, 1, 14], [1, -1, 14], [-1, -1, 14],
   ];
-  if (outside)
+  // One leaves on the side where the goal lies, and by no square that something solid stands on. On the other
+  // sides the line to the goal would lead back in.
+  if (!outside) reach(index(z) * side + index(x), 0);
+  else
     for (let n = 1; n < side - 1; n++)
-      for (const [i, j] of [[n, 1], [n, side - 2], [1, n], [side - 2, n]])
-        reach(
-          j * side + i, Math.min(60000, Math.round((Math.hypot(middle(i) - x, middle(j) - z) / cell) * 10))
-        );
-  else reach(index(z) * side + index(x), 0);
+      for (const [i, j, sees] of [[n, 1, z < -rim], [n, side - 2, z > rim], [1, n, x < -rim],
+        [side - 2, n, x > rim]]) {
+        const far = Math.hypot(middle(i) - x, middle(j) - z);
+        if (sees && grid.taken[j * side + i] < 2)
+          reach(j * side + i, Math.min(60000, Math.round((far / cell) * 10)));
+      }
   for (let d = 0; d < queue.length; d++)
     for (const k of queue[d] || []) {
       if (field[k] < d) continue;
@@ -105,6 +115,15 @@ export function detour(from, to) {
   const next = led(town(id), from, to),
     grid = wild(from);
   return grid ? led(grid, from, next) : next;
+}
+// The same for a village or a camp of the open land: { x, z, r, circles } with circles of [x, z, radius, height], all
+// in metres of the world. Whoever comes from outside is led to its gate.
+const places = new WeakMap();
+export function through(place, from, to) {
+  const { x, z, r, circles } = place;
+  if (!places.has(place))
+    places.set(place, gridOf(x, z, Math.ceil((r + 8) / cell) * 2, circles.map(([a, b, ...rest]) => [a - x, b - z, ...rest])));
+  return led(places.get(place), from, to);
 }
 function led(grid, from, to) {
   const { x: X, z: Z, side, half, index, middle, taken } = grid,

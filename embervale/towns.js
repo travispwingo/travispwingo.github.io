@@ -3,6 +3,8 @@ import * as T from './lib/three.module.min.js';
 import { zones, sites, levels } from './realm.js';
 import { towns, graveyards } from './plots.js';
 import { Yard } from './masonry.js';
+import { finished } from './handover.js';
+import { lull } from './steps.js';
 import { palettes } from './joinery.js';
 import { houses, towers } from './buildings.js';
 import { leafMaterial } from './woodland.js';
@@ -91,19 +93,27 @@ export function settle(scene, seed, height, material) {
   const foliage = leafMaterial(clock, sight),
     liquid = liquidMaterial(clock),
     linen = linenMaterial(material, clock);
+  // One corner of each, never to be seen: whoever sets out far from any town finds their shaders ready all the same.
+  const corner = new T.BufferGeometry().setFromPoints([1, 2, 3].map(() => new T.Vector3()));
+  for (const stuff of [foliage, liquid, linen]) {
+    const sample = new T.Mesh(corner, stuff);
+    Object.assign(sample, { visible: false, castShadow: stuff === foliage });
+    scene.add(sample);
+  }
   const moving = [];
   function raise(work) {
     const y = new Yard(seed + work.x * 3 + work.z * 7 + work.reach);
     y.at(work.x, levels[work.id], work.z, 0, () => work.draw(y));
-    work.mesh = y.mesh(material);
+    work.mesh = finished(y, material);
     // The roof of the inn throws the shadow for all that stands below it.
-    if (work.fine < 24) work.mesh.castShadow = false;
+    work.casts = work.fine >= 24;
+    work.mesh.geometry.computeBoundingBox();
     if (y.canopy) work.mesh.add(y.canopy.mesh(foliage));
     if (y.liquids.length) work.mesh.add(pour(y.liquids, liquid));
     if (y.cloth) work.mesh.add(hang(y.cloth, linen));
     for (const { yard, frame, act } of y.movers) {
       const mount = new T.Group(),
-        part = yard.mesh(material, true);
+        part = finished(yard, material, true);
       frame.decompose(mount.position, mount.quaternion, mount.scale);
       mount.add(part);
       work.mesh.add(mount);
@@ -126,20 +136,26 @@ export function settle(scene, seed, height, material) {
         yield;
       }
     },
-    update(camera, player, time) {
+    update(camera, player, time, beam) {
       clock.value = time;
       sight.value = camera.position.distanceTo(player);
-      // Build whatever is in sight at once. Fill in the rest of the world between frames.
+      // Build whatever is in sight at once, and between frames what will be soon. Whoever wanders through the open
+      // land needs none of it.
       inSight(player).forEach(raise);
-      const missing = works.filter((w) => !w.mesh);
-      if (missing.length && ++wait > 12) {
-        wait = 0;
-        raise(missing.sort((a, b) => range(a, player) - range(b, player))[0]);
+      const next = works.filter((w) => !w.mesh && range(w, player) < w.reach + 90)
+        .sort((a, b) => range(a, player) - range(b, player))[0];
+      if (next && ++wait > 12) {
+        wait = -Infinity;
+        lull().then(() => {
+          wait = 0;
+          if (!next.mesh) raise(next);
+        });
       }
       for (const w of works)
         if (w.mesh) {
           w.mesh.visible = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < w.reach;
           w.mesh.userData.simplify(camera.position, w.fine);
+          w.mesh.castShadow = w.casts && (!beam || beam.meets(w.mesh.geometry.boundingBox));
         }
       pets(player, time);
       // Only what is near enough to be seen moving is moved.

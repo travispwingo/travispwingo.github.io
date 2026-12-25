@@ -17,6 +17,7 @@ export function studio() {
     queue = [];
   // The hero of the character window is kept, with the way he faces, for the next time it is drawn.
   let busy = false,
+    closed = false,
     doll,
     dressed,
     turn = 0.35;
@@ -62,9 +63,8 @@ export function studio() {
     camera.position.copy(aim).add(new T.Vector3(0.52, 0.16, 0.83).multiplyScalar(far + size.z * 0.18));
     camera.lookAt(aim);
   }
-  function paint({ build, mood, done }) {
+  function paint({ mood, done }, body) {
     setStage(FACE, FACE);
-    const body = build();
     // The hero in the character window steps aside while someone else sits for a portrait.
     const other = doll?.parent;
     doll?.removeFromParent();
@@ -94,14 +94,27 @@ export function studio() {
       0.9,
     );
   }
-  // Paint one face at a time between frames, so meeting a crowd never stalls the world.
+  // Paint one face at a time between frames, so meeting a crowd never stalls the world. The body is made first, then
+  // its shader, on the side, and only then does it sit.
   function work() {
     const job = queue.shift();
     busy = !!job;
     if (!job) return;
     setTimeout(() => {
-      paint(job);
-      work();
+      if (closed) return;
+      setStage(FACE, FACE);
+      const body = job.build(),
+        paints = [...renderer.compile(body, camera, scene)],
+        waits = () => paints.some((m) => renderer.properties.get(m).currentProgram?.isReady() === false);
+      (function sit() {
+        if (closed) return;
+        if (waits()) return void setTimeout(sit, 8);
+        setTimeout(() => {
+          if (closed) return;
+          paint(job, body);
+          work();
+        }, 20);
+      })();
     }, 60);
   }
   // With `peek` a face is only looked up. Whoever is asked for again is wanted now and sits next.
@@ -201,6 +214,7 @@ export function studio() {
     },
     dispose() {
       queue.length = 0;
+      closed = true;
       if (!renderer) return;
       disposeModelTexture(renderer);
       renderer.dispose();

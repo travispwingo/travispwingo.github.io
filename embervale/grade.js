@@ -59,6 +59,7 @@ const growFragment = `
   varying vec2 coord;
   uniform sampler2D source;
   uniform vec2 texel;
+  uniform float share;
   void main(){
     vec3 c=texture2D(source,coord).rgb*.25;
     for(int i=0;i<4;i++){
@@ -66,7 +67,7 @@ const growFragment = `
       c+=texture2D(source,coord+texel*corner).rgb*.0625;
       c+=texture2D(source,coord+texel*(i<2?vec2(corner.y,0.):vec2(0.,corner.y))).rgb*.125;
     }
-    gl_FragColor=vec4(c*.82,1.);
+    gl_FragColor=vec4(c*share,1.);
   }
 `;
 // March from each pixel toward the sun across open sky. Leaves and towers cut the light into shafts.
@@ -167,7 +168,8 @@ export function finishingPass(renderer) {
   const gl = renderer.getContext();
   const samplesFor = (format) => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES);
   let samples = 0;
-  if (hdr && innerWidth >= 760) {
+  const small = innerWidth < 760;
+  if (hdr && !small) {
     const depthCounts = samplesFor(gl.DEPTH_COMPONENT24);
     const counts = Array.from(samplesFor(gl.RGBA16F)).filter(
       (n) => n >= 2 && n <= 4 && depthCounts.includes(n),
@@ -177,8 +179,9 @@ export function finishingPass(renderer) {
   const type = hdr ? T.HalfFloatType : T.UnsignedByteType;
   const depth = new T.DepthTexture(1, 1, T.UnsignedIntType);
   const frame = new T.WebGLRenderTarget(1, 1, { type, depthTexture: depth, samples });
-  // Glow at a quarter, an eighth, a sixteenth and a thirty-second of the picture.
-  const halos = [2, 3, 4, 5].map(() => new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false }));
+  // Glow at a quarter, an eighth, a sixteenth and a thirty-second of the picture. On a small screen the last is
+  // a handful of dots, and the one before it shines for both.
+  const halos = (small ? [2, 3, 4] : [2, 3, 4, 5]).map(() => new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false }));
   const shafts = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const seeds = new T.InstancedMesh(
     new T.PlaneGeometry(),
@@ -239,7 +242,7 @@ export function finishingPass(renderer) {
   const shrink = pass(shrinkFragment, { source: null, texel: new T.Vector2() });
   const grow = pass(
     growFragment,
-    { source: null, texel: new T.Vector2() },
+    { source: null, texel: new T.Vector2(), share: 0.82 },
     { transparent: true, blending: T.AdditiveBlending },
   );
   const march = pass(shaftFragment, { surfaceDepth: depth, sun: new T.Vector2(), aspect: 1 });
@@ -330,7 +333,10 @@ export function finishingPass(renderer) {
       if (seeds.instanceColor) seeds.instanceColor.needsUpdate = true;
       renderer.render(seeds, camera);
       for (let i = 1; i < halos.length; i++) blur(shrink, halos[i - 1], halos[i], camera);
-      for (let i = halos.length - 1; i > 0; i--) blur(grow, halos[i], halos[i - 1], camera);
+      for (let i = halos.length - 1; i > 0; i--) {
+        grow.uniforms.share.value = small && i === halos.length - 1 ? 1.49 : 0.82;
+        blur(grow, halos[i], halos[i - 1], camera);
+      }
       castShafts(scene.userData.sunlight, camera);
       const { look } = scene.userData;
       hue(develop.uniforms.shade.value, look.shade, 0.055);

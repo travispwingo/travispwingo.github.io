@@ -98,8 +98,9 @@ export function openChamber(rate, answer) {
     worker.onmessage = answer;
     ask = (message) => worker.postMessage(message);
   } catch {
-    // Without workers the same work is done here, a few milliseconds at a time.
-    const port = { postMessage: (data) => answer({ data }) };
+    // Without workers the same work is done here, a few milliseconds at a time. The answer comes a moment later,
+    // as it does from a worker, for whoever asks has to have this function in hand first.
+    const port = { postMessage: (data) => queueMicrotask(() => answer({ data })) };
     chamber(port, workshops, 3);
     ask = (data) => port.onmessage({ data });
   }

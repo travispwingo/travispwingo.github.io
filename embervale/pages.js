@@ -64,8 +64,24 @@ export function spot(name) {
   if (!page) throw new Error('No cell is called ' + name);
   return (shelves[page].placed ??= pack(page))[name];
 }
-// Every cell with its place, for whoever paints the sheet.
-export const everyCell = () =>
-  Object.values(shelves).flatMap(({ cells }) =>
-    [...cells].map(([name, { draw, size }]) => ({ name, at: spot(name), paint: () => draw(...size) })),
-  );
+// Every cell by name, and its picture.
+export const knownCells = () => [...homes.keys()];
+export function paintCell(name) {
+  const { size, draw } = shelves[homes.get(name)].cells.get(name);
+  return draw(...size);
+}
+
+// Paint coordinates for a cell, measured from its top left corner.
+export function cell(name) {
+  const [x, y, w, h] = spot(name);
+  return { x: (x + 0.5) / sheet.w, y: 1 - (y + 0.5) / sheet.h, w: (w - 1) / sheet.w, h: (1 - h) / sheet.h };
+}
+
+// How the shader should treat a patch of paint. `gilt`, `forge` and `stone` ignore the sheet layout and tile
+// a patch over any shape's own coordinates. The last three are for rich cells: armour on a first dye of
+// metal, dress on one of cloth, leather, hair or skin, and gems that shine by themselves.
+const mode = {
+  raw: 0, plate: 1, cloth: 2, skin: 3, glow: 4, gilt: 5, forge: 6, stone: 7, armour: 8, dress: 9, gem: 10,
+};
+const trims = ['gold', 'brass', 'verdant', 'sapphire', 'amethyst', 'rust', 'iron', 'silver', 'blood'];
+export const paint = (kind, trim = 'gold') => 32 + mode[kind] + 16 * trims.indexOf(trim);

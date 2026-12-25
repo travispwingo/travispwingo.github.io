@@ -227,6 +227,7 @@ const sections = {
       const scene = await page.evaluate(async () => {
         const { openGallery } = await import('./gallery.js'),
           { scenery } = await import('./terrain.js'),
+          { atmosphere } = await import('./atmosphere.js'),
           { landscape, zones } = await import('./realm.js'),
           { Realm } = await import('./simulation.js'),
           { newHero } = await import('./save.js'),
@@ -234,27 +235,25 @@ const sections = {
         await openGallery();
         function plant(seed) {
           const scene = new T.Scene(),
-            update = scenery(scene, seed, landscape(seed)),
+            air = atmosphere(scene),
             rows = [];
+          scenery(scene, seed, landscape(seed));
           scene.traverse((o) => o.isInstancedMesh && rows.push(o.instanceMatrix.array.slice()));
-          return { scene, update, rows };
+          return { scene, air, rows };
         }
         const cold = plant(1234).rows,
-          { rows: warm, scene, update } = plant(1234);
+          { rows: warm, scene, air } = plant(1234);
         const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
         const game = new Realm(newHero('Light', 0, 0, 1234), {});
-        const camera = new T.PerspectiveCamera(56, 1, 0.12, 310);
-        // Settle the same camera, clock and sky that the renderer uses, then read the light.
+        // Settle the same clock and sky that the game uses (view.js), then read the light.
         function sample({ x, z }, hour, start) {
-          camera.position.set(x, 3, z + 8);
-          camera.updateMatrixWorld();
           Object.assign(game.p, { x, z, hour });
           game.time = start;
           for (let i = 0; i < 40; i++) {
             game.time += 0.5;
-            update(camera, new T.Vector3(x, 0, z), 0, game);
+            air.lighting(new T.Vector3(x, 0, z), 0, game);
           }
-          return scene.userData.terrain.sky.material.uniforms.night.value;
+          return air.sky.material.uniforms.night.value;
         }
         const fog = zones.map((z, i) => {
           sample(z, 9, i * 30);
@@ -790,7 +789,7 @@ const sections = {
     assert.notEqual(rescued.z, data.z);
     await close();
     // A file cannot come in either, and then nothing changes.
-    const incoming = newHero('Linden', 0, 0, 758);
+    const incoming = Object.assign(newHero('Linden', 0, 0, 758), { stable: [0] });
     await upload(file(incoming));
     await title('A Look Inside');
     await page.locator('#panel .primary').click();
@@ -871,7 +870,7 @@ const sections = {
 
   async travel() {
     const world = realm.createWorld(SEED);
-    await begin({ coin: 40 });
+    await begin({ coin: 40, stable: [0] });
     await key('r');
     await says('#guidance', 'Riding');
     await key('r');
@@ -1056,8 +1055,9 @@ const sections = {
     await point('touchMove', r.x + r.width, r.y + r.height / 2);
     await page.waitForTimeout(1500);
     await point('touchEnd');
+    // Nobody is born with a horse. The button says who lends one.
     await page.tap('[aria-label=Mount]');
-    await says('#guidance', 'Riding');
+    await page.getByText('A stable master lends you a pony.').first().waitFor();
     await page.setViewportSize({ width: 844, height: 390 });
     await shot('landscape');
     // The small screen has no button of its own for the menu. It lies in the drawer with the other doors.
@@ -1066,8 +1066,13 @@ const sections = {
     await page.tap('#tools [aria-label="Game menu"]');
     await title('Game menu');
     const [moved] = await exported();
-    assert(moved.x > 1 && moved.riding && moved.job === 1 && moved.quests[0] === 0);
+    assert(moved.x > 1 && !moved.riding && moved.job === 1 && moved.quests[0] === 0);
     assert.equal(moved.potions, 3);
+    // Whoever is grown and has bought one rides.
+    await begin({ level: 8, stable: [0] }, { isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+    await page.tap('[aria-label=Mount]');
+    await says('#guidance', 'Riding');
+    assert((await saved()).riding);
     console.log('Touch creation, quest, map, drawer, long press, thumbstick and riding passed');
   },
 
@@ -1105,6 +1110,8 @@ const sections = {
     says,
     send,
     saved,
+    exported,
+    importHero,
     beside,
     shot,
     SEED,
@@ -1113,6 +1120,11 @@ const sections = {
     sections,
     require('./_check_screen.cjs')(tools, () => ({ page, realm, newHero })),
     require('./_check_crowd.cjs')(tools, () => ({ page })),
+    require('./_check_roads.cjs')(tools, () => ({ page })),
+    require('./_check_stories.cjs')(tools, () => ({ page })),
+    require('./_check_away.cjs')(tools, () => ({ page })),
+    require('./_check_gates.cjs')(tools, () => ({ page })),
+    require('./_check_wide.cjs')(tools, () => ({ page })),
   );
   if (process.argv.includes('--list')) return console.log(Object.keys(sections).join('\n'));
   const wanted = Object.keys(sections).filter((name) => process.argv.includes('--' + name));

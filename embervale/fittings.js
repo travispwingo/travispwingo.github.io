@@ -243,7 +243,7 @@ export function casement(y, x, h, z, w, tall, o = {}) {
   const top = (u) => tall + arch * (1 - (2 * u - 1) ** 2);
   y.at(x, h, z, o.yaw || 0, () => {
     y.sheet((u, v) => [(u - 0.5) * w, v * top(u), 0.03], tint, glow, {
-      sub: [4, 4],
+      sub: y.still ? [w > 0.7 ? 4 : 2, 3] : [4, 4],
       tone: (u, v) => 0.34 + 0.6 * Math.sin(Math.PI * (0.2 + v * 0.62)) * Math.sin(Math.PI * (0.1 + u * 0.8)),
     });
     const n = Math.max(2, Math.round(w / 0.3));

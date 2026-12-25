@@ -2,8 +2,8 @@ import { MathUtils } from './lib/three.module.min.js';
 import { chain } from './gait.js';
 import { footing } from './ground.js';
 
-// How four-legged beasts move. The body is posed first, from a handful of blended moods, and then each leg reaches
-// for the spot where its foot belongs, so paws stay planted while the weight above them shifts.
+// How four-legged beasts move. The body is posed first, from a handful of blended moods, and then each leg
+// reaches for the spot where its foot belongs, so paws stay planted while the weight above them shifts.
 const { lerp, clamp, smoothstep } = MathUtils;
 const tau = Math.PI * 2;
 const wrap = (n) => n - Math.floor(n);
@@ -30,8 +30,15 @@ function reachFor(hinge, goal, limb) {
 }
 const near = (a) => a - tau * Math.round(a / tau);
 
-// One foot through one stride: planted and drawn back for the first `duty` of it, then lifted, folded and swung
-// forward. Returns height, place, the turn of the bone above the foot, and the turn of the foot itself.
+// How long and how far a foot has to stay down so that it does not slide over the ground: as fast as the
+// ground passes, but never further than the leg can `reach`. The faster the run, the shorter the touch.
+function planted(hold, pace, rate) {
+  const duty = Math.min(hold.duty, (2 * hold.reach * rate) / Math.max(pace, 0.01));
+  return { ...hold, duty, reach: (pace * duty) / (2 * rate), front: 1 };
+}
+// One foot through one stride: planted and drawn back for the first `duty` of it, then lifted, folded and
+// swung forward. Returns height, place, the turn of the bone above the foot, and the turn of the foot
+// itself.
 function footfall(u, { duty, reach, lift, fold, rear, drag = 0 }) {
   if (u < duty) {
     const s = u / duty,
@@ -87,6 +94,10 @@ const manners = {
     head: -0.12,
     gape: 0.12,
   },
+  // `plant` ties the feet to the ground that passes, `poise` adds a posture of its own (see at ease, below).
+  plant: false,
+  poise: null,
+  hang: [0.5, -1.1, 0.5, 0.4],
   attack: { kind: 'bite', time: 0.8, lunge: 0.52, rise: 0.26, dip: 0.3, toss: 0.75 },
   stand: [0.05, -0.05, -0.06, 0.07],
   breath: 2.1,
@@ -99,9 +110,19 @@ const manners = {
 };
 export const manner = (over = {}) => {
   const all = { ...manners, ...over };
+  if (over.bed) all.bed = { ...bedded, ...over.bed };
   for (const key of ['walk', 'run', 'attack', 'tail']) all[key] = { ...manners[key], ...over[key] };
   return all;
 };
+
+// What a posture can add: how far the body is moved and tipped, how neck, head and ears turn, and how far
+// the forefeet have left the ground to `hang`. Asleep on the belly: where each link of a leg points,
+// counted from straight down, forward below zero, and how far neck, crest and head are bowed and laid to
+// the side. `sunk` is how much of the weight lies on the brisket and not on the folded legs, 0 to 1.
+const bedded = { fore: [0.75, -1.5, 1.35, 1.4], hind: [-1.15, 1.2, -1.45, -1.2], neck: [0.5, 0.5],
+  crest: [0.4, 0.5],
+  head: [0.1, 0.3], sunk: 0.7 };
+const atEase = { dy: 0, dz: 0, pitch: 0, flex: 0, neck: 0, crest: 0, head: 0, look: 0, ears: 0, paws: 0 };
 
 export function roam(rig, group, over) {
   const m = manner(over);
@@ -130,6 +151,17 @@ export function roam(rig, group, over) {
   };
   const foreLimb = limb('armL', 'foreL', 'pawL'),
     hindLimb = limb('hipL', 'shinL', 'hockL');
+  // The turns that lead from standing to lying, link by link.
+  const lying = Object.fromEntries(
+    [['fore', ['arm', 'fore', 'paw', 'toe']], ['hind', ['hip', 'shin', 'hock', 'foot']]].map(([half,
+      names]) => {
+      const turns = m.bed?.[half].map((to, i) => {
+        const next = names[i + 1];
+        return i > 2 ? to : near(to - Math.PI - angle(...from(rest[names[i] + 'L'], rest[next + 'L'])));
+      });
+      return [half, turns?.map((a, i) => (i ? near(a - turns[i - 1]) : a))];
+    }),
+  );
   const tails = chain(rig, 'tail'),
     tall = rest.chest[0];
   const soil = footing(rig),
@@ -176,7 +208,8 @@ export function roam(rig, group, over) {
     // Whatever cannot fold out of the way in time holds the body up for a moment.
     rig.root.position.y += Math.max(0, -0.03 - soil.lowest(all));
   }
-  // Where a rider's hips belong right now, in the group's own parent space. `rest` is that height standing still.
+  // Where a rider's hips belong right now, in the group's own parent space. `rest` is that height standing
+  // still.
   if (m.seat) {
     const [y, z] = m.seat.map((v) => v * group.scale.y);
     group.userData.seat = { y, z, pitch: 0, rest: y };
@@ -204,16 +237,19 @@ export function roam(rig, group, over) {
     state.wind = lerp(state.wind, Number(!!casting), ease(6));
     state.run = lerp(state.run, Number(pace > 2.6), ease(6));
     const fall = group.userData.fall || 0,
-      alive = 1 - smoothstep(fall, 0, 0.3);
+      alive = 1 - smoothstep(fall, 0, 0.3),
+      sleep = m.bed ? smoothstep(group.userData.temper?.sleep ?? 0, 0, 1) * alive : 0;
     const go = state.go * alive,
       run = state.run,
       wind = state.wind * alive,
       still = 1 - go;
-    const rate = lerp(
-      clamp(pace / m.walk.stride, 0.55, 1.5),
-      m.run.rate * clamp(0.8 + pace * 0.03, 0.9, 1.12),
-      run,
-    );
+    const tread = clamp(pace / m.walk.stride, 0.55, 1.5),
+      bound = m.run.rate * clamp(0.8 + pace * 0.03, 0.9, 1.12),
+      rate = lerp(tread, bound, run),
+      walking = m.plant ? planted(m.walk, pace, tread) : m.walk,
+      running = m.plant ? planted(m.run, pace, bound) : m.run,
+      q = m.poise ? { ...atEase, ...m.poise({ t, user: group.userData, go, run, still, alive,
+        ease }) } : atEase;
     state.phase = state.phase === null ? t * rate : state.phase + dt * rate;
     const c = wrap(state.phase),
       w = go * (1 - run),
@@ -254,17 +290,18 @@ export function roam(rig, group, over) {
         g * (bounce.bob * wave(c, 0.94) - bounce.low) * tall -
         (0.1 + 0.05 * gore) * tall * coil +
         m.attack.rise * 0.4 * lash * (1 - gore) -
-        0.05 * sting,
-      dz = g * bounce.surge * wave(c, 0.3) - 0.17 * coil + m.attack.lunge * lash - 0.09 * sting - 0.05 * wind;
+        0.05 * sting + q.dy,
+      dz = q.dz + g * bounce.surge * wave(c,
+        0.3) - 0.17 * coil + m.attack.lunge * lash - 0.09 * sting - 0.05 * wind;
     const pitch =
         -g * (bounce.pitch * wave(c, 0.24) + bounce.lean) +
         w * 0.018 * wave(2 * c, 0.3) +
         (rear ? -0.07 : 0.07 + 0.13 * gore) * coil -
         (rear ? 0.55 : gore ? -0.05 : 0.09) * lash * (m.attack.rise / 0.16) -
         0.05 * wind -
-        0.06 * sting,
+        0.06 * sting + q.pitch,
       flex =
-        g * bounce.flex * wave(c, 0.93) +
+        q.flex + g * bounce.flex * wave(c, 0.93) +
         0.3 * coil -
         0.25 * lash +
         0.015 * breath +
@@ -298,10 +335,10 @@ export function roam(rig, group, over) {
       0.62 * wind +
       0.25 * sting +
       0.3 * fall;
-    const drop = -0.62 * pc * (1 - roll);
+    const drop = -0.62 * (pc - q.pitch) * (1 - roll);
     turn(
       rig.neck,
-      drop * 0.6 +
+      q.neck + drop * 0.6 +
         nod +
         g * bounce.neck +
         0.02 * breath -
@@ -310,25 +347,25 @@ export function roam(rig, group, over) {
         m.roar * 0.7 * wind -
         0.2 * sting +
         0.22 * roll,
-      glance * 0.55 - 0.24 * roll + 0.24 * sting,
+      glance * 0.55 + 0.4 * q.look - 0.24 * roll + 0.24 * sting,
       0.06 * roll,
     );
     turn(
       rig.crest,
-      drop * 0.4 + nod * 0.5 + g * bounce.neck * 0.3 + 0.1 * lash - m.roar * 0.45 * wind + 0.05 * roll,
-      glance * 0.6 - 0.1 * roll,
+      q.crest + drop * 0.4 + nod * 0.5 + g * bounce.neck * 0.3 + 0.1 * lash - m.roar * 0.45 * wind + 0.05 * roll,
+      glance * 0.6 + 0.3 * q.look - 0.1 * roll,
       0,
     );
     turn(
       rig.head,
-      -nod * 0.9 +
+      q.head - nod * 0.9 +
         g * bounce.head -
         0.02 * breath +
         (gore ? 0.05 : -0.24) * coil -
         0.14 * lash -
         m.roar * 0.1 * wind -
         0.12 * roll,
-      glance * 0.5 + 0.2 * sting,
+      glance * 0.5 + 0.4 * q.look + 0.2 * sting,
       0.05 * Math.sin(t * 0.7) * still * alive + 0.12 * glance + (kind === 'bite' ? 0.22 * lash : 0),
     );
     turn(rig.jaw, jawOpen);
@@ -343,7 +380,7 @@ export function roam(rig, group, over) {
         0.3 * hill(wrap(t * 0.17 + 0.3 * s) * 7, 0, 1);
       turn(
         rig['ear' + side],
-        -0.34 * g - 0.45 * Math.max(coil, lash, wind) - 0.3 * sting + 0.1 * flick * alive,
+        q.ears - 0.34 * g - 0.45 * Math.max(coil, lash, wind) - 0.3 * sting + 0.1 * flick * alive,
         s * flick * alive,
         s * -0.12 * g,
       );
@@ -386,8 +423,12 @@ export function roam(rig, group, over) {
           ...hold,
           rear: hind,
           reach: hold.reach * (hind ? 1 : (hold.front ?? 1)),
+          // A long heel folds away by itself.
+          fold: hold.fold * (hind ? (hold.hind ?? 1) : 1),
         });
-      if (go > 0.002) goal = mix(goal, mix(amble(m.walk), amble(m.run), run), go);
+      if (go > 0.002) goal = mix(goal, mix(amble(walking), amble(running), run), go);
+      // Whoever stands on his heels lifts them to go, and never presses them into the ground.
+      if (hind && m.run.heel) goal[2] = clamp(goal[2] + go * lerp(m.walk.heel, m.run.heel, run), 0, 0.85);
       // Hind feet drive the lunge. Forefeet leave the ground to strike.
       if (hot) {
         const leap = hill(n, 0.2, 0.62);
@@ -406,7 +447,7 @@ export function roam(rig, group, over) {
           goal[3] += 0.3 * leap;
         }
       }
-      goal[1] += dz * (hot ? 0 : 0.25) * (1 - go);
+      goal[1] += (dz - q.dz) * (hot ? 0 : 0.25) * (1 - go);
       goal[0] = Math.max(goal[0], clear(foot, goal[3]) - 0.012);
       const ground = plus(rest[foot], [goal[0], goal[1]]);
       const base = hind ? root : chest,
@@ -432,14 +473,31 @@ export function roam(rig, group, over) {
         : [0.3 - 0.3 * low, -0.1 + 0.35 * low, 0.5, 0.35];
       const bones = names.map((name) => rig[name]);
       if (!hind) turn(rig['blade' + s], lerp(blade - pc, 0.05, loose), 0, 0);
+      const free = hind ? 0 : q.paws * (1 - loose);
       const splay = lerp(left * 0.02 * weight * (hind ? 1 : 0.6), low ? 0.04 : -0.34, loose);
-      turn(bones[0], lerp(near(a - (hind ? tip : blade)), slack[0], loose), 0, splay);
-      turn(bones[1], lerp(near(b - a), slack[1], loose), 0, loose * (low ? 0 : -0.1));
-      turn(bones[2], lerp(near(goal[2] - b), slack[2], loose));
-      turn(bones[3], lerp(near(goal[3] - goal[2]), slack[3], loose));
+      const bend = [near(a - (hind ? tip : blade)), near(b - a), near(goal[2] - b),
+        near(goal[3] - goal[2])].map(
+        (n, k) => lerp(lerp(lerp(n, m.hang[k], free), slack[k], loose), sleep &&
+          lying[hind ? 'hind' : 'fore'][k], sleep),
+      );
+      turn(bones[0], bend[0], 0, splay + left * (hind ? 0.3 : 0.12) * sleep);
+      turn(bones[1], bend[1], 0, loose * (low ? 0 : -0.1));
+      turn(bones[2], bend[2]);
+      turn(bones[3], bend[3]);
     }
-    if (fall > 0) settleDown(roll);
-    else if (hot || wind > 0.01) keepClear();
+    if (sleep) {
+      const [neck, crest, head] = [m.bed.neck, m.bed.crest, m.bed.head].map((v) => v.map((a) => a * sleep));
+      rig.neck.rotation.set(neck[0] + rig.neck.rotation.x * (1 - sleep), neck[1], 0);
+      rig.crest.rotation.set(crest[0] + rig.crest.rotation.x * (1 - sleep), crest[1], 0);
+      rig.head.rotation.set(head[0] + rig.head.rotation.x * (1 - sleep), head[1], 0);
+      // The legs fold, and the body comes down with them until it rests on them or on its brisket.
+      soil.place(rig.root);
+      const { sunk } = m.bed,
+        high = lerp(soil.lowest(all), soil.lowest(trunk), sunk);
+      rig.root.position.y -= high - 0.004 * tall * Math.sin(t * 1.4) * sleep;
+      keepClear();
+    } else if (fall > 0) settleDown(roll);
+    else if (hot || wind > 0.01 || q.neck > 0.05) keepClear();
     const seat = group.userData.seat;
     if (seat) {
       const p = plus(loin, spin(from(rest.loin, m.seat), pl));

@@ -12,6 +12,9 @@
 //   seen           milliseconds since 1970: when he was last saved
 //   bound, ward    where the lantern leads, and the last safe spot on a road
 //   known, gates   places visited, gates passed
+//   where          [name, region]: the land he stands in and the region of the heart it is like, for the list
+//                  of heroes; null as long as nobody has written it down
+//   walked         what he has seen of the open land, one short text (discovery.js)
 //   world          { pins: { land: card }, cells: { key: { g: { n: until }, o: [n], d: [place] } } }: only
 //                  what has changed. Gone until (in seconds of play), opened, done. The key is the number
 //                  of FOUNDATION.md
@@ -67,6 +70,8 @@ const third = {
   ward: () => null,
   known: () => ['h:0:town'],
   gates: () => [],
+  where: () => null,
+  walked: () => '',
   map: () => ({}),
   found: () => [],
   world: () => ({ pins: {}, cells: {} }),
@@ -83,6 +88,7 @@ const third = {
     told: {},
     sides: {},
     main: {},
+    open: {},
   }),
   crafts: () => ({ awake: ['smithing', 'alchemy'], known: [], best: {}, practised: {} }),
   market: () => [],
@@ -160,7 +166,11 @@ const settle = ({ x, z }) => {
   const [space, east] = x > 700 ? halls[x < 1150 ? 0 : x < 1450 ? 1 : 2] : ['world', 0];
   return { space, x: x - east, z };
 };
-const unsettle = ({ space, x, z }) => ({ x: x + (halls.find(([name]) => name === space)?.[1] ?? 0), z });
+const eastOf = (space) => halls.find(([name]) => name === space)?.[1] ?? 0;
+const unsettle = ({ space, x, z }) => ({ space, x: x + eastOf(space), z });
+// Whoever knows his space keeps it. Without one, everything far in the east is a hall.
+const settled = (place) =>
+  typeof place.space === 'string' ? { space: place.space, x: place.x - eastOf(place.space), z: place.z } : settle(place);
 // The middles of the six towns, for the list of known places.
 const towns = [
   [0, 0],
@@ -172,16 +182,17 @@ const towns = [
 ];
 const square = ([x, z]) => Math.floor((z + 270) / 18) * WIDE + Math.floor((x + 90) / 18);
 
-// The rules of the six regions still play with the chart, the metres and the hearth of version 2. They get a
-// hero in that shape, with everything else of his untouched, and give him back the same way.
+// The rules of the game still play with the chart and the hearth of version 2, and in a hall with its metres. They
+// get a hero in that shape, with everything else of his untouched, and give him back the same way.
 export function toHeart(hero) {
-  const { space, map, found, ...p } = hero;
+  const { map, found, ...p } = hero;
   p.chart = toChart(map['0:0'], found);
   Object.assign(p, unsettle(hero));
   p.corpse = hero.corpse && unsettle(hero.corpse);
+  // Where the metres say it already, his body needs no word for the space it lies in.
+  if (p.corpse && settle(p.corpse).space === p.corpse.space) delete p.corpse.space;
   // The rest of the map travels along under a name the old rules do not know.
   p.tiles = Object.fromEntries(Object.entries(map).filter(([k]) => k !== '0:0'));
-  if (!halls.some(([name]) => name === space) && space !== 'world') p.space = space;
   return p;
 }
 export function fromHeart(p) {
@@ -189,9 +200,8 @@ export function fromHeart(p) {
   const old = fromChart(chart);
   hero.map = { ...old.map, ...tiles };
   hero.found = old.found;
-  Object.assign(hero, settle(p));
-  if (p.space) Object.assign(hero, { space: p.space, x: p.x, z: p.z });
-  hero.corpse = p.corpse && settle(p.corpse);
+  Object.assign(hero, settled(p));
+  hero.corpse = p.corpse && settled(p.corpse);
   if (/^h:\d:inn$/.test(p.bound ?? 'h:0:inn')) hero.bound = 'h:' + p.hearth + ':inn';
   return hero;
 }

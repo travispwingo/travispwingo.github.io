@@ -15,12 +15,14 @@ function sorted(mesh) {
   mesh.updateWorldMatrix(true, false);
   const m = mesh.matrixWorld.elements,
     from = position.array,
-    points = new Float32Array(from.length);
+    // A house is drawn where it stands, and its own corners will do.
+    still = m.every((v, i) => v === (i % 5 ? 0 : 1)),
+    points = still ? from : new Float32Array(from.length);
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
     bottom = -Infinity;
-  for (let i = 0; i < from.length; i += 3) {
+  for (let i = 0; i < from.length && !still; i += 3) {
     const [x, y, z] = [from[i], from[i + 1], from[i + 2]];
     points[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
     points[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];

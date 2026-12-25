@@ -4,6 +4,8 @@ import * as T from './lib/three.module.min.js';
 
 const cellSize = 22.5,
   plain = new T.Color(1, 1, 1);
+// Seen while a list is written, but without a shadow in the picture.
+const others = [];
 const cellId = (x, z) => Math.floor(x / cellSize) * 100 + Math.floor(z / cellSize);
 export function instancer(scene, height, defaultMaterial) {
   const batches = new Map(),
@@ -14,7 +16,9 @@ export function instancer(scene, height, defaultMaterial) {
     turn = new T.Quaternion(),
     up = new T.Vector3(0, 1, 0);
   const frustum = new T.Frustum(),
-    matrix = new T.Matrix4();
+    matrix = new T.Matrix4(),
+    ahead = new T.Vector3(),
+    gap = new T.Vector3();
   function place(mesh, x, z, scale = 1, yaw = 0, y = height(x, z), options = {}) {
     const geo = mesh.geometry;
     if (!batches.has(geo)) {
@@ -84,17 +88,36 @@ export function instancer(scene, height, defaultMaterial) {
           }
         }
         const bound = box.translate(mesh.position).getBoundingSphere(new T.Sphere());
-        groups.push({ bound, chunk });
+        groups.push({ bound, fine: chunk });
       }
     }
     geo.index.setUsage(T.DynamicDrawUsage);
     ground.push({ mesh, groups, reach });
     scene.add(mesh);
   }
+  // A sheet of water, cut into `squares` with a fine and a plain list of corners each. It melts away `reach`
+  // metres in front of the lens, and from `plainly` on the plain list does.
+  function addSheet(mesh, squares, { reach, plainly }) {
+    const { index, attributes } = mesh.geometry,
+      list = index.array.constructor,
+      corner = new T.Vector3();
+    const groups = squares.map(({ fine, plain }) => {
+      const box = new T.Box3();
+      for (const i of fine) box.expandByPoint(corner.fromBufferAttribute(attributes.position, i));
+      return { bound: box.getBoundingSphere(new T.Sphere()), fine: list.from(fine), plain: list.from(plain) };
+    });
+    index.setUsage(T.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    ground.push({ mesh, groups, reach, plainly });
+    scene.add(mesh);
+  }
   // Something drawn once that is not worth sending to the graphics card from far away.
   function addPiece(mesh, reach = 170) {
-    mesh.geometry.computeBoundingSphere();
-    pieces.push({ mesh, reach, bound: mesh.geometry.boundingSphere.clone().translate(mesh.position) });
+    const geo = mesh.geometry;
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    pieces.push({ mesh, reach, casts: mesh.castShadow, box: geo.boundingBox.clone().translate(mesh.position),
+      bound: geo.boundingSphere.clone().translate(mesh.position) });
     scene.add(mesh);
   }
   function finish() {
@@ -102,6 +125,9 @@ export function instancer(scene, height, defaultMaterial) {
       const mesh = new T.InstancedMesh(geo, b.material, b.total);
       mesh.castShadow = b.shadow;
       mesh.receiveShadow = true;
+      // What throws no shadow into the picture stands last in the list, and its shadow is not drawn.
+      mesh.onBeforeShadow = () => (mesh.count = b.casters);
+      mesh.onAfterShadow = () => (mesh.count = b.count);
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       b.mesh = mesh;
@@ -115,23 +141,30 @@ export function instancer(scene, height, defaultMaterial) {
       scene.add(mesh);
     }
   }
-  function update(camera) {
+  // `beam` says who throws a shadow into the picture (sunbeam.js). Without it everything near does.
+  function update(camera, beam) {
     const eye = camera.position;
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
-    for (const { mesh, groups, reach } of ground) {
+    camera.getWorldDirection(ahead);
+    for (const { mesh, groups, reach, plainly } of ground) {
       const geo = mesh.geometry;
       let k = 0,
         first = Infinity;
       for (let i = 0; i < groups.length; i++) {
-        const { bound, chunk } = groups[i];
-        const draw = eye.distanceTo(bound.center) < reach + bound.radius && frustum.intersectsSphere(bound);
+        const group = groups[i],
+          { bound } = group;
+        // Water melts by its depth in the picture, which is less than its distance towards the rim.
+        const away = plainly ? gap.subVectors(bound.center, eye).dot(ahead) : eye.distanceTo(bound.center);
+        const draw = away < reach + bound.radius && frustum.intersectsSphere(bound);
         if (draw) {
-          if (groups[i].offset !== k) {
+          const chunk = away - bound.radius > plainly ? group.plain : group.fine;
+          if (group.offset !== k || group.laid !== chunk) {
             geo.index.array.set(chunk, k);
             first = Math.min(first, k);
-            groups[i].offset = k;
+            group.offset = k;
+            group.laid = chunk;
           }
           k += chunk.length;
         } else groups[i].offset = -1;
@@ -143,37 +176,42 @@ export function instancer(scene, height, defaultMaterial) {
       geo.setDrawRange(0, k);
       mesh.visible = k > 0;
     }
-    for (const { mesh, reach, bound } of pieces) {
+    for (const { mesh, reach, bound, box, casts } of pieces) {
       mesh.visible = eye.distanceTo(bound.center) < reach + bound.radius;
+      mesh.castShadow = casts && (!beam || beam.meets(box));
       mesh.userData.simplify?.(eye);
     }
     for (const b of batches.values()) {
       const { mesh, cells, min, max, shadow } = b;
       let count = 0,
         first = Infinity;
+      // An unchanged index alone is insufficient after a whole cell was
+      // culled. Compare with the actual owner of this GPU slot instead.
+      const list = (site) => {
+        if (b.slots[count] !== site) {
+          mesh.setMatrixAt(count, site.transform);
+          if (b.tinted) mesh.setColorAt(count, site.tint || plain);
+          first = Math.min(first, count);
+          b.slots[count] = site;
+        }
+        count++;
+      };
+      others.length = 0;
       for (const { bound, sites } of cells.values()) {
         const distance = eye.distanceTo(bound.center) - bound.radius;
         if (distance > max || (!frustum.intersectsSphere(bound) && (!shadow || distance > 21))) continue;
         for (const site of sites) {
           const d2 = (site.x - eye.x) ** 2 + (site.z - eye.z) ** 2 + (site.y - eye.y) ** 2;
-          if (
-            d2 >= max * max ||
-            d2 < min * min ||
-            ((!shadow || d2 > 441) && !frustum.intersectsSphere(site.bound))
-          ) {
-            continue;
-          }
-          // An unchanged index alone is insufficient after a whole cell was
-          // culled. Compare with the actual owner of this GPU slot instead.
-          if (b.slots[count] !== site) {
-            mesh.setMatrixAt(count, site.transform);
-            if (b.tinted) mesh.setColorAt(count, site.tint || plain);
-            first = Math.min(first, count);
-            b.slots[count] = site;
-          }
-          count++;
+          if (d2 >= max * max || d2 < min * min) continue;
+          const seen = frustum.intersectsSphere(site.bound);
+          if (!shadow) {
+            if (seen) list(site);
+          } else if ((seen || d2 <= 441) && (!beam || beam.reaches(site.bound))) list(site);
+          else if (seen) others.push(site);
         }
       }
+      b.casters = shadow ? count : 0;
+      for (const site of others) list(site);
       // Avoid transferring the full six-zone transform buffer as a few plants
       // cross the edge of the viewport. Three clears ranges after each upload.
       if (first < count) {
@@ -185,8 +223,9 @@ export function instancer(scene, height, defaultMaterial) {
         }
       }
       mesh.visible = count > 0;
-      mesh.count = count;
+      mesh.castShadow = b.casters > 0;
+      mesh.count = b.count = count;
     }
   }
-  return { place, addLand, addPiece, finish, update };
+  return { place, addLand, addSheet, addPiece, finish, update, batches };
 }

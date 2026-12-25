@@ -1,15 +1,22 @@
-import { bones, costume, jewels, joints, parents } from './attire.js';
+import { bones, jewels, joints, parents, tailoring } from './attire.js';
 import { complexionOf } from './portraits.js';
 import { buildOf, usually } from './builds.js';
 import { drape } from './drapery.js';
 import { paces, perform } from './motion.js';
 import { relics, rift } from './relics.js';
-import { metals, wardrobeMap, wardrobeShader } from './wardrobe.js';
+import { metals, paint, wardrobeMap, wardrobeNow, wardrobeShader } from './wardrobe.js';
+import { strength } from './forge.js';
 import { sculpt } from './tailor.js';
-import { gear } from './items.js';
+import { gear, stepOf } from './items.js';
+import { late } from './tables/wares.js';
+import { COSTUMES } from './tables/costumes.js';
+import { TRADES } from './tables/trades.js';
 import * as T from './lib/three.module.min.js';
 import { coat, texture, swatch } from './paint.js';
 import { recede } from './distance.js';
+import { jointed } from './pelt.js';
+import { spent } from './leafcraft.js';
+import { atOnce } from './steps.js';
 
 // A recurved leaf outline with gilded ridges, visible in the chase view.
 const bowProfile = [
@@ -265,22 +272,36 @@ const matrix = new T.Matrix4(),
   q = new T.Quaternion(),
   angles = new T.Euler(),
   size = new T.Vector3();
-const flat = new T.MeshStandardMaterial({
-  vertexColors: true,
-  metalness: 0.08,
-  roughness: 0.62,
-  side: T.DoubleSide,
-});
-// Cached props outlive their viewport. Their shader's atlas belongs to the
-// renderer and is invisible to the usual material.map disposal pass.
+// Cached props outlive their viewport. Their shader's atlas belongs to the renderer and is invisible to the
+// usual material.map disposal pass.
 const pigments = new WeakMap();
-flat.onBeforeCompile = (shader, renderer) => {
-  if (!pigments.has(renderer))
-    pigments.set(renderer, { atlas: texture('materials'), wardrobe: wardrobeMap() });
-  const maps = pigments.get(renderer);
-  coat(shader, maps.atlas, true);
-  wardrobeShader(shader, maps.wardrobe);
-};
+// `joints` is how many bones each body has that wears it, for those that throng.js draws together.
+function painted(joints) {
+  const material = new T.MeshStandardMaterial({
+    vertexColors: true,
+    metalness: 0.08,
+    roughness: 0.62,
+    side: T.DoubleSide,
+  });
+  // Nobody is drawn without paint.
+  material.onBeforeRender = wardrobeNow;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (!pigments.has(renderer))
+      pigments.set(renderer, { atlas: texture('materials'), wardrobe: wardrobeMap() });
+    const maps = pigments.get(renderer);
+    coat(shader, maps.atlas, true);
+    wardrobeShader(shader, maps.wardrobe);
+    jointed(shader, joints);
+  };
+  material.userData.joints = joints;
+  return material;
+}
+const flat = painted(0),
+  clothes = new Map();
+function clothing(joints) {
+  if (!clothes.has(joints)) clothes.set(joints, painted(joints));
+  return clothes.get(joints);
+}
 export function disposeModelTexture(renderer) {
   const maps = pigments.get(renderer);
   pigments.delete(renderer);
@@ -314,6 +335,24 @@ shadowMaterial.onBeforeCompile = (shader) => {
   `,
     );
 };
+// Gear from beyond level 20 is made like every other, only of other stuffs (tables/wares.js): metal takes the
+// colour of the new metal and cloth that of the new dye, each as light or dark as it was. Leather, fur, hair,
+// gold and skin stay.
+const kindsOf = (...names) => names.map((name) => paint(name) % 16),
+  [metallic, woven] = [kindsOf('plate', 'forge', 'armour'), kindsOf('cloth', 'dress')],
+  other = new T.Color(),
+  tone = {};
+function refine(c, tile, { metal, dye, skin }) {
+  const hard = tile >= 32 && metallic.includes(tile % 16);
+  if ((!hard && !(tile >= 32 && woven.includes(tile % 16))) || c.getHex() === skin) return;
+  const { h, s, l } = c.getHSL(tone),
+    brown = h > 0.005 && h < 0.15,
+    grey = s < 0.28 && l > 0.12;
+  if (!hard && brown && !grey && !(s > 0.7 && l < 0.16)) return;
+  other.set(grey || (hard && (s < 0.45 || brown)) ? metal : dye);
+  const light = strength(c.r, c.g, c.b) / strength(other.r, other.g, other.b);
+  c.lerp(other.multiplyScalar(Math.max(0.35, Math.min(3, light))), !hard && grey ? 0.5 : 0.8);
+}
 // Merge all the little painted shapes in a prop into a single draw.
 export class Model {
   constructor() {
@@ -343,6 +382,7 @@ export class Model {
     if (!g.attributes.normal) g.computeVertexNormals();
     normalMatrix.getNormalMatrix(matrix);
     color.set(c);
+    if (this.fine) refine(color, tile, this.fine);
     // A town is dressed from hundreds of thousands of points, so this loop makes nothing new for any of them.
     const { points, uv, joints, weights, colors, dyes, normals, indices, binding, second } = this,
       { uv: art, normal, color: pigment, tone: light } = g.attributes,
@@ -455,7 +495,7 @@ export const blob = (r = 1) => {
 };
 const cache = new Map();
 export function prop(key, draw, glow = false) {
-  if (!cache.has(key)) {
+  if (!cache.has(key) || spent(cache.get(key))) {
     const model = new Model();
     draw(model.part.bind(model));
     cache.set(key, model.mesh(glow ? radiant : flat));
@@ -500,6 +540,7 @@ const looks = {
 // words. What `her` lists is different on women.
 const linen = 0xc9b896;
 const trades = {
+  ...COSTUMES,
   Herbalist: {
     body: 'waistcoat', cloth: 0x5d6b3a, lining: linen, shirt: linen, legs: 0x5a4a38, hem: 0xb08a48,
     hat: 'felt', hatDye: 0x5a5a34, hatBand: 0x8a5a34, feather: 0x9ab05a, things: ['satchel', 'herbs'],
@@ -585,6 +626,8 @@ const trades = {
   Captain: { rank: 4, job: 0 },
 };
 trades.Guard = trades.Warden;
+// The same people with their work in their hands (handiwork.js).
+for (const [name, [tool]] of Object.entries(TRADES)) trades[name + ' at work'] = { ...trades[name], tool, job: 0 };
 const dyes = [0x25397e, 0x2f5c2c, 0x7d1f1f, 0x7b3f1a];
 const linings = [0x1a2650, 0x26422a, 0x3c2420, 0x2f2b2c];
 // Mages and clerics wear the colours of their calling, and hunters those of their home woods.
@@ -676,15 +719,13 @@ function wardrobeOf(race, job, woman, digits, tier, name) {
 // Women and men differ in build as well as in looks. Without a word from whoever draws them, a trade decides
 // and then the custom of their race.
 const womanly = (race, look, woman) => !!(woman ?? trades[look]?.woman ?? usually(race));
-// The actor faces +Z with its feet at the origin. One skinned mesh carries the body, cloak and weapons,
-// so a crowded town costs a single draw call for each person.
-export function person(race, job, worn, ghost = false, look = '', she) {
-  const woman = womanly(race, look, she);
-  job = trades[look]?.job ?? job;
+// Who somebody is by his looks, and the shape that all share who look the same. It is made in steps.
+function* looksOf(race, job, worn, look, woman) {
   const digits = grades(worn);
   const item = worn?.[0];
-  const tier =
-    job === 0 && item && typeof item === 'object' ? Math.min(6, Math.floor((gear(item).tier - 1) / 3)) : 0;
+  const step = item && typeof item === 'object' ? stepOf(gear(item).tier) : 0,
+    // Early steps show in a warrior's plate alone.
+    tier = job === 0 || late[step] ? step : 0;
   const known = looks[look] || trades[look] || look === 'unarmed' ? look : '';
   const key = [race, job, woman, known, looks[look] || trades[look] ? '' : digits.join('') + tier].join();
   let geometry = people.get(key);
@@ -696,7 +737,8 @@ export function person(race, job, worn, ghost = false, look = '', she) {
     place.accent = model.accent.bind(model);
     place.settle = model.settle.bind(model);
     const kit = wardrobeOf(race, job, woman, digits, tier, known);
-    costume(place, kit);
+    model.fine = !known && late[tier] ? { ...late[tier], skin: complexionOf(race, woman) } : null;
+    yield* tailoring(place, kit);
     geometry = model.geometry();
     geometry.userData.cloth = kit.hung;
     geometry.boundingSphere = new T.Sphere(new T.Vector3(0, 1.3, 0), 2.6);
@@ -708,6 +750,18 @@ export function person(race, job, worn, ghost = false, look = '', she) {
     people.delete(oldest);
     stale.dispose();
   }
+  return geometry;
+}
+// Sews what somebody will wear before he is there, for whoever has little time (the arguments of `person`).
+export function* fitting(race, job, worn, ghost = false, look = '', she) {
+  yield* looksOf(race, trades[look]?.job ?? job, worn, look, womanly(race, look, she));
+}
+// The actor faces +Z with its feet at the origin. One skinned mesh carries the body, cloak and weapons,
+// so a crowded town costs a single draw call for each person.
+export function person(race, job, worn, ghost = false, look = '', she) {
+  const woman = womanly(race, look, she);
+  job = trades[look]?.job ?? job;
+  const geometry = atOnce(looksOf(race, job, worn, look, woman));
   // Robes and tabards bring more bones along.
   const rest = joints(race, woman);
   for (const [bone, at] of geometry.userData.cloth?.rest ?? []) rest[bone] = at;
@@ -724,7 +778,7 @@ export function person(race, job, worn, ghost = false, look = '', she) {
     rig,
     rest.map(([x, y, z]) => new T.Matrix4().makeTranslation(-x, -y, -z)),
   );
-  const body = new T.SkinnedMesh(geometry, ghost ? spirit : flat);
+  const body = new T.SkinnedMesh(geometry, ghost ? spirit : clothing(rig.length));
   recede(body);
   body.castShadow = !ghost;
   body.boundingSphere = geometry.boundingSphere;
@@ -740,6 +794,9 @@ export function person(race, job, worn, ghost = false, look = '', she) {
     job,
     rig,
     body,
+    // Several people in the same clothes are drawn as one (throng.js).
+    single: ghost ? undefined : body,
+    share: 'creatures',
     state: {},
     pace: gaitSpeed({ arms: true, race }),
     hipHeight: rest[bones.hips][1],
@@ -750,6 +807,9 @@ export function person(race, job, worn, ghost = false, look = '', she) {
     feet: pick(bones.leg),
   });
   animate(group, 0, false, false, 9);
+  // With the first step a cloak has hung itself on, which brings bones of its own (mantle.js). They count as
+  // well, or throng.js draws one man's cloak with the bones of the next.
+  if (!ghost) body.material = clothing(skeleton.bones.length);
   return group;
 }
 export function gaitSpeed({ arms, race, mountKind }) {

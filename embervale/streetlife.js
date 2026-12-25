@@ -20,7 +20,7 @@ function piece(
     },
     color,
     tile,
-    { sub: [6, 6], both: true, tone: tone ?? ((u, v) => 0.82 + 0.2 * cos(u * 9 + v * 2)) },
+    { sub: b.still ? [4, 3] : [6, 6], both: true, tone: tone ?? ((u, v) => 0.82 + 0.2 * cos(u * 9 + v * 2)) },
   );
 }
 const peg = (y, x) => y.box(0xd9b27a, x, rope(x) - 0.07, 0.015, 0.035, 0.13, 0.04, { tile: plain });

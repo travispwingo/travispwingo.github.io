@@ -266,28 +266,34 @@ function weatherwatch(scene, { sky, sun, hemi, fill, lantern }) {
     texel = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x;
   let shownHour,
     last = 0,
-    land = null;
-  // The panorama turns into the next one over a few seconds, once the hero is truly in another land.
-  function turnPanorama(time) {
+    land = null,
+    place = null;
+  // The panorama turns into the next one over a few seconds, once the hero is truly in another land. Only
+  // whoever has come there by a leap finds it hanging already.
+  function turnPanorama(time, leapt) {
     const next = weights.indexOf(Math.max(...weights));
-    if (land === null || weights[next] === 1) {
+    if (land === null || leapt) {
       land = { from: next, to: next, since: -9 };
-    } else if (next !== land.to && u.turning.value === 1) {
+    } else if (next !== land.to && weights[next] > 0.6 && u.turning.value === 1) {
       land = { from: land.to, to: next, since: time };
     }
     u.turning.value = T.MathUtils.clamp((time - land.since) / 4, 0, 1);
     u.oldLand.value = scenes[land.from];
     u.newLand.value = scenes[land.to];
   }
-  return (player, yaw, game) => {
+  // `shares` says how much of each land is in the light, where the place of the hero does not tell.
+  return (player, yaw, game, shares) => {
     const { p, zone, time } = game,
-      cave = interiors[zone.id];
+      cave = interiors[zone.id],
+      leapt = place && Math.hypot(player.x - place.x, player.z - place.z) > 40;
+    place = { x: player.x, z: player.z };
     // Changing the clock in the menu sweeps quickly through the hours instead of cutting.
     if (shownHour === undefined) shownHour = p.hour;
     const gap = ((p.hour - shownHour + 36) % 24) - 12;
     shownHour = Math.abs(gap) < 0.05 ? p.hour : (shownHour + gap * 0.045 + 24) % 24;
     const hour = shownHour;
-    for (const region of zones) weights[region.id] = regionWeight(region, player.x, player.z, skyBlendRadius);
+    for (const region of zones)
+      weights[region.id] = shares?.[region.id] ?? regionWeight(region, player.x, player.z, skyBlendRadius);
     if (cave) weights.fill(0);
     breathe(game, weights, T.MathUtils.clamp(time - last, 0, 0.5));
     last = time;
@@ -295,7 +301,7 @@ function weatherwatch(scene, { sky, sun, hemi, fill, lantern }) {
     if (!cave) {
       night = blend(outside, weights, hour).night;
       overcast(outside, night);
-      turnPanorama(time);
+      turnPanorama(time, leapt);
     }
     const mood = cave || outside;
 
@@ -528,7 +534,7 @@ export function atmosphere(scene) {
   uniforms.turning = { value: 1 };
   uniforms.sunward = { value: new T.Vector3() };
   const sky = new T.Mesh(
-    new T.SphereGeometry(248, 48, 24),
+    new T.SphereGeometry(1, 48, 24),
     new T.ShaderMaterial({
       uniforms,
       side: T.BackSide,
@@ -537,6 +543,7 @@ export function atmosphere(scene) {
       fragmentShader: skyFragment,
     }),
   );
+  sky.scale.setScalar(248);
   sky.renderOrder = 100;
   const hemi = new T.HemisphereLight(),
     sun = new T.DirectionalLight(),
@@ -553,5 +560,5 @@ export function atmosphere(scene) {
   sun.shadow.radius = 2.4;
   scene.fog = new T.FogExp2(0x87a3ba, 0.0082);
   scene.add(sky, sun, sun.target, fill, fill.target, hemi, lantern);
-  return { sky, sun, lighting: weatherwatch(scene, { sky, sun, hemi, fill, lantern }) };
+  return { sky, sun, fill, hemi, lantern, lighting: weatherwatch(scene, { sky, sun, hemi, fill, lantern }) };
 }

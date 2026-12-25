@@ -76,7 +76,7 @@ function evening(zone, { playing = true, hours = 1, then } = {}) {
     },
   };
   const band = minstrels(stage),
-    g = { p: { x: zones[zone].x + 40, z: zones[zone].z - 45 }, zone: zones[zone], entities: [], night: false, time: 0 };
+    g = { p: { x: zones[zone].x + 40, z: zones[zone].z - 45 }, zone: zones[zone], around: [], night: false, time: 0 };
   for (; t < hours * 3600; t += 0.12) {
     g.night = t > hours * 1800;
     g.time = t;

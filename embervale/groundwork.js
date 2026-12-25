@@ -7,7 +7,8 @@ import { groundDye } from './woodland.js';
 import { cobbles } from './layout.js';
 import { soilPaint } from './paint.js';
 
-const roads = [0xa8926c, 0xa08a66, 0x6c8478, 0x8c7a70, 0x868aa8, 0xb8ccdc].map((c) => new T.Color(c));
+// The earth of the roads and squares of each land.
+export const roads = [0xa8926c, 0xa08a66, 0x6c8478, 0x8c7a70, 0x868aa8, 0xb8ccdc].map((c) => new T.Color(c));
 // The rock under each land: limestone, sandstone, slate, basalt, violet schist and blue granite.
 export const bedrock = [
   0xb7a88e,

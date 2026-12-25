@@ -2,6 +2,7 @@ import { contact, fallTime, flinchTime, windUp } from './motion.js';
 import { gestures } from './moves.js';
 import { abilities } from './abilities.js';
 import { species } from './bestiary.js';
+import { SEATED } from './tables/trades.js';
 import { clamp, dist, zones } from './realm.js';
 import { jumpTime } from './steering.js';
 
@@ -113,10 +114,13 @@ export function actors(game) {
     const d = dist(p, e),
       home = zones[e.zone] ?? p,
       toward = Math.atan2(p.x - e.x, p.z - e.z),
+      // In the villages of the open land everybody has a place of his own and looks at his work.
+      idle = home.number === undefined
+        ? Math.atan2(home.x - e.x, home.z - e.z) + 0.5 * Math.sin((e.nr ?? 0) * 2.4) : e.yaw,
       aside = wrap(toward - way.yaw);
     way.heed = d < (way.heed ? 8 : 6) && !p.corpse;
     way.glance = d < 14 && !p.corpse && Math.abs(aside) < 1.9 ? clamp(aside, -1.1, 1.1) : 0;
-    return way.heed ? toward : Math.atan2(home.x - e.x, home.z - e.z) + 0.5 * Math.sin(e.id * 2.4);
+    return way.heed ? toward : idle;
   }
   function other(mesh, e, alive) {
     const u = mesh.userData;
@@ -133,6 +137,8 @@ export function actors(game) {
     way.owed = e.hurt === game.swing ? contact[p.job] : 0;
     // Nobody puts a weapon away while falling.
     if (alive) u.alert = e.kind === 'enemy' ? !!e.engaged : !!e.companion && game.fighting;
+    // A herd tells how each of its members holds itself.
+    if (e.herd) Object.assign(u, { alert: e.herd.alert, look: e.herd.look, graze: e.herd.graze });
     // Bleeding does not make anybody jump.
     if (e.hurt !== way.hurt) {
       way.hurt = e.hurt;
@@ -144,7 +150,7 @@ export function actors(game) {
       // Beasts show what ails them (daze, fear, sleep, a wound that stings) while the pose goes on.
       const temper = (u.temper ??= { daze: 0, fear: 0, sleep: 0, sting: 0 }),
         ease = 1 - Math.exp(-dt * 9),
-        mood = { daze: +held, fear: +!!e.fleeing, sleep: +!!e.asleep, sting: +(way.numb === e.hurt && now - e.hurt < 0.3) }; // prettier-ignore
+        mood = { daze: +held, fear: +!!e.fleeing, sleep: e.herd ? e.herd.sleeps : +!!e.asleep, sting: +(way.numb === e.hurt && now - e.hurt < 0.3) }; // prettier-ignore
       for (const key in temper) temper[key] += ((alive ? mood[key] : 0) - temper[key]) * ease;
       return { held, since: now - last, casting: !!e.casting, moving: alive && !!e.moving && !held };
     }
@@ -153,7 +159,9 @@ export function actors(game) {
     u.talk = e.speaking > now;
     // Travellers stop to pick the herb they came for.
     const picking = e.kind === 'player' && !e.companion && e.delay > 0 && e.stage === 0 && e.goal === null;
-    u.task = held ? 'daze' : picking ? 'kneel' : e.asleep ? 'sit' : undefined;
+    u.task = held ? 'daze' : picking ? 'kneel' : e.asleep || e.sits ? 'sit' : undefined;
+    // Whoever has his work in his hands goes on with it, and on a bench he plants a long handle before him.
+    u.work = held || !alive ? undefined : e.work && e.sits && !SEATED.has(e.work) ? 'lean' : e.work;
     // Foreseen: the next plain attack once rested and within reach, or the end of a special move.
     const c = e.casting;
     let due = 9;
@@ -181,7 +189,7 @@ export function actors(game) {
   function falling(mesh, e, lying) {
     const u = mesh.userData;
     if (!u.rig) return clamp((lying - (u.way?.owed ?? 0)) / 0.55, 0, 1) || +!!e.down;
-    u.sprawl = !u.job && (e.id ?? 0) % 3 === 1;
+    u.sprawl = !u.job && (e.nr ?? 0) % 3 === 1;
     if (lying >= 0) return clamp((lying - u.way.owed) / fallTime, 0, 1);
     const goal = e.down ? 1 : 0;
     if (!u.fall && !goal) return 0;

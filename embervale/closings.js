@@ -1,165 +1,21 @@
 // The ten outer roads and what has closed them. Each is drawn from the last flagstone outward: x runs along
-// the edge of the map, z leads away from it, and heights are those of the world. The hero stops two metres
-// before z = 0.
+// the edge of the map, z leads away from it, and heights are those of the world. In front of a closed one the
+// hero stops two metres before z = 0.
 import * as T from './lib/three.module.min.js';
 import { ends, seaLevel } from './relief.js';
 import { Yard, ink, glow, plain, snowy } from './masonry.js';
+import { finished } from './handover.js';
 import { palettes } from './joinery.js';
 import { surface } from './paint.js';
-import { ripples } from './waters.js';
-import { broken } from './rubble.js';
+import { arrival } from './steps.js';
 import { crystal } from './shards.js';
+import {
+  barrel, crate, heap, lampPost, lantern, notice, pick, radiance, ruin, wheel, wreck,
+} from './wayside.js';
+import { thresholds } from './thresholds.js';
 
 const { sin, cos, abs, min, max, PI } = Math;
 const { oak, pale, iron, brass } = ink;
-const scale = new T.Matrix4();
-const pick = (y, list) => list[Math.floor(y.rand() * list.length)];
-
-/* Things that lie about where a road has ended */
-
-function lantern(y, x, h, z, tint) {
-  y.part('eaves', iron, x, h + 0.33, z, 0.44, 0.2, 0.44, 0, 0.78, 0, plain);
-  y.part('ball', tint, x, h, z, 0.33, 0.48, 0.33, 0, 0, 0, glow);
-  y.part('eaves', iron, x, h - 0.29, z, 0.36, 0.12, 0.36, 0, 0.78, 0, plain);
-  y.light(x, h, z, tint);
-}
-function lampPost(y, x, z, base, tint, lean = 0) {
-  y.at(x, base, z, 0, () => {
-    y.sweep([[0, -0.8, 0, 0.13], [0, 1.6, 0, 0.11], [0, 3.1, 0, 0.09]], oak, { tile: surface.wood });
-    y.sweep([[-0.05, 2.9, 0, 0.07], [0.35, 3.12, 0, 0.06], [0.72, 3, 0, 0.05]], oak, { tile: surface.wood });
-    lantern(y, 0.72, 2.6, 0, tint);
-  }, 1, lean * 0.6, lean);
-}
-// A board nailed to a stake: the road is closed.
-function notice(y, x, z, base, yaw, cloth) {
-  y.at(x, base, z, yaw, () => {
-    y.strut([0, -0.5, 0], [0.04, 2, 0], 0.16, 0.16, oak);
-    y.part('beam', pale, 0.02, 1.62, -0.12, 1.5, 0.62, 0.09, 0, 0, 0.05, surface.wood);
-    y.part('beam', cloth, 0.02, 1.62, -0.18, 0.94, 0.13, 0.03, 0, 0, 0.72, plain);
-    y.part('beam', cloth, 0.02, 1.62, -0.185, 0.94, 0.13, 0.03, 0, 0, -0.62, plain);
-  });
-}
-function crate(y, x, h, z, s, yaw) {
-  y.at(x, h, z, yaw, () => {
-    y.box(0x9b6d3e, 0, 0, 0, s, s, s, { tile: surface.wood });
-    for (const e of [-1, 1])
-      for (const v of [0.06, 0.94]) {
-        y.part('beam', oak, 0, s * v, (e * s) / 2, s * 1.06, 0.12, 0.09);
-        y.part('beam', oak, (e * s) / 2, s * v, 0, 0.09, 0.12, s * 1.06);
-      }
-  });
-}
-function barrel(y, x, h, z, s = 1, roll = 0) {
-  y.at(x, h, z, 0.4 * x, () => {
-    y.drum(0x8a5a32, 0, 0, [[0, 0.32], [0.3, 0.42], [0.66, 0.42], [0.96, 0.32], [0.97, 0.02]], {
-      tile: surface.wood,
-      sides: 12,
-    });
-    for (const [v, r] of [[0.2, 0.41], [0.74, 0.42]])
-      y.drum(iron, 0, 0, [[v, r], [v + 0.09, r]], { tile: plain, sides: 12 });
-  }, s, 0, roll);
-}
-function wheel(y, x, h, z, yaw, pitch, r = 0.62) {
-  y.at(x, h, z, yaw, () => {
-    const rim = [];
-    for (let k = 0; k <= 14; k++) rim.push([r * cos((k * PI) / 7), r * sin((k * PI) / 7), 0, 0.07]);
-    y.sweep(rim, 0x7a5230, { tile: surface.wood });
-    for (let k = 0; k < 4; k++) {
-      const a = (k * PI) / 4;
-      y.strut([-r * cos(a), -r * sin(a), 0], [r * cos(a), r * sin(a), 0], 0.08, 0.08, 0x8a5f38);
-    }
-    y.part('ball', iron, 0, 0, 0, 0.26, 0.26, 0.24, 0, 0, 0, plain);
-  }, 1, pitch);
-}
-// A cart that did not make it.
-function wreck(y, x, z, base, yaw, roll, load) {
-  y.at(x, base, z, yaw, () => {
-    for (let k = 0; k < 6; k++)
-      y.part('beam', k % 2 ? 0x8d6038 : 0x7b5230, -0.62 + k * 0.25, 0.72, 0, 0.23, 0.09, 2.6);
-    for (const s of [-1, 1]) {
-      for (const v of [0.95, 1.24]) y.part('beam', 0x8a5b33, s * 0.8, v, 0.05, 0.08, 0.24, 2.6, 0.02 * s);
-      for (const e of [-1.2, 0, 1.2]) y.strut([s * 0.84, 0.6, e], [s * 0.9, 1.45, e], 0.1, 0.1, oak);
-      y.strut([s * 0.5, 0.66, -1.2], [s * 0.42, 0.24, -3.1], 0.11, 0.11, oak);
-    }
-    wheel(y, 0.98, 0.6, 0.3, PI / 2, 0);
-    wheel(y, -1.35, 0.12, 0.8, 0.3, PI / 2 - 0.12);
-    if (load) {
-      barrel(y, 0.3, 0.78, 0.6, 0.72);
-      y.at(
-        -0.25,
-        1.05,
-        -0.3,
-        0.2,
-        () => y.box(0xc9b48a, 0, -0.28, 0, 0.8, 0.5, 0.6, {
-          tile: surface.fabric,
-          top: [0.5, 0.36],
-          bulge: 0.1,
-        }),
-      );
-    }
-  }, 1, 0, roll);
-}
-// Stones heaped over the road, wide at the foot and lower towards the sides.
-function heap(y, g, { from, to, half, tall, tints, count, white }) {
-  const crest = (x, z) => {
-    const u = (z - from) / (to - from);
-    return u < 0 || u > 1
-      ? 0
-      : tall * sin(PI * u ** 0.72) ** 0.8 * (1 - 0.45 * (x / half) ** 2) * (0.85 + 0.15 * sin(x * 1.3 + z));
-  };
-  // Rubble and earth fill the heap, so no light shines through between the stones.
-  const mound = (u, v) => {
-    const x = (u - 0.5) * 2.3 * half,
-      z = from + (to - from) * v;
-    return [-x, g(-x, z) - 0.4 + crest(x, z) * 0.74 + 0.16 * sin(x * 2.3 + z * 1.7) * sin(z * 2.9 - x), z];
-  };
-  y.sheet(mound, white ? 0xffffff : tints[0], white ? snowy : surface.dirt, {
-    across: 6,
-    rise: 5,
-    sub: [4, 3],
-    crop: [0.04, 0.04, 0.96, 0.96],
-  });
-  const stone = (grade, k, x, h, z, s) => y.at(x, h, z, y.rand() * 6.28, () =>
-    y.pour(broken(grade, k), pick(y, tints), scale.makeScale(s * 1.15, s, s), surface.rock,
-      grade === 'chip' ? y.fittings : y.indices),
-  1, (y.rand() - 0.5) * 0.9, (y.rand() - 0.5) * 0.9);
-  // A few great blocks carry the heap, stones that a man could roll fill it, and chips have run out over the
-  // road.
-  const blocks = Math.ceil(count * 0.42);
-  for (let k = 0; k < count * 1.9; k++) {
-    const big = k < blocks,
-      x = (big ? 2 * ((k * 0.618) % 1) - 1 : y.rand() * 2 - 1) * half * 0.98,
-      z = from + (to - from) * (big ? 0.05 + 0.6 * ((k * 0.382 + 0.2) % 1) : 0.01 + 0.62 * y.rand()),
-      top = crest(-x, z),
-      s = (big ? 1.6 + 1.5 * y.rand() : 0.7 + 0.6 * y.rand()) * (0.6 + 0.5 * (top / tall));
-    stone(big ? 'block' : 'stone', k, x, g(x, z) - 0.2 + top * 0.86 + s * (big ? 0.12 : 0.2), z, s);
-    // The wind has packed snow behind the stones.
-    if (white && k % 4 === 1) y.part(
-      'drift', 0xffffff, x + 0.6, g(x, z) - 0.35 + top * 0.8, z + 0.3 * s, 1.9, 0.8, 1.5, -0.4, k, 0, snowy
-    );
-  }
-  for (let k = 0; k < count * 2.4; k++) {
-    const x = (y.rand() * 2 - 1) * half,
-      far = y.rand() ** 1.7,
-      z = from + 0.5 - 2.7 * far,
-      s = (0.2 + 0.42 * y.rand() ** 2) * (1.15 - 0.5 * far);
-    stone('chip', k, x, g(x, z) + s * 0.16, z, s);
-  }
-}
-// A course of masonry whose top is broken off in steps.
-function ruin(y, color, x0, x1, z, foot, tops, deep) {
-  const w = (x1 - x0) / tops.length;
-  tops.forEach((top, k) => y.box(
-    color,
-    x0 + (k + 0.5) * w,
-    foot,
-    z,
-    w + 0.02,
-    top - foot,
-    deep - 0.05 * (k % 2),
-    { tile: surface.wall, cell: 1.4 },
-  ));
-}
 
 /* The ten ends */
 
@@ -721,7 +577,7 @@ function runes(y, g, c) {
     }
     y.sweep(ring, brass, { tile: surface.gold, hint: [0, 1, 0] });
   }
-  return { z, base };
+  return { light: { body: seal, z, h: base + 2.5, wide: 6.4, tall: 5.2 } };
 }
 
 const drawn = {
@@ -734,27 +590,6 @@ const drawn = {
   runes,
 };
 
-// Moving light: the seal of the Violet Reach, and what glows at the bottom of the chasm in the Ash March.
-function radiance(clock, body, solid) {
-  return new T.ShaderMaterial({
-    transparent: !solid,
-    depthWrite: solid,
-    side: T.DoubleSide,
-    fog: true,
-    uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.fog), clock, ripples: { value: ripples() } },
-    vertexShader: `varying vec2 at;
-      #include <fog_pars_vertex>
-      void main(){
-        at=uv; vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mvPosition;
-      #include <fog_vertex>
-      }`,
-    fragmentShader: `varying vec2 at; uniform float clock; uniform sampler2D ripples;
-      #include <fog_pars_fragment>
-      void main(){ ${body}
-      #include <fog_fragment>
-      }`,
-  });
-}
 const seal = `
   vec2 q=at*vec2(6.4,5.2);
   float veil=texture2D(ripples,q*.16+vec2(0.,-clock*.06)).a;
@@ -778,31 +613,50 @@ const melt = `
   vec3 rgb=mix(vec3(.035,.012,.016),mix(vec3(.75,.09,.01),vec3(2.1,.9,.16),hot),smoothstep(.12,.6,hot));
   gl_FragColor=vec4(rgb*(.92+.08*sin(clock*1.7)),1.);`;
 
-// `lamps` is the list of everything the lamplighter tends.
-export function closings(height, material, addPiece, clock, lamps) {
-  ends.forEach((end, i) => {
+// `lamps` is the list of everything the lamplighter tends. `footing(x, z, wide)` answers a function that tells how
+// high the ground lies around a place, or a promise of one, and `until` waits for that. Where a road leads on into
+// the land there is a threshold instead (thresholds.js). Answers the fires that burn there and the circles that
+// stop a walker.
+export function* closings(footing, material, addPiece, clock, lamps, leadsOn = () => false, until = arrival) {
+  const fires = [],
+    solids = [],
+    grounds = ends.map((end) => footing(end.x, end.z, 60));
+  for (const [i, end] of ends.entries()) {
     const y = new Yard(900 + i),
+      goes = leadsOn(end),
       [s, c] = [sin(end.yaw), cos(end.yaw)],
-      g = (x, z) => height.land(end.x + c * x + s * z, end.z - s * x + c * z);
-    let mark;
-    y.at(end.x, 0, end.z, end.yaw, () => (mark = drawn[end.kind](y, g, palettes[end.zone], end)));
-    addPiece(y.mesh(material), 190);
+      place = (x, z) => [end.x + c * x + s * z, end.z - s * x + c * z],
+      ground = grounds[i].then ? yield* until(grounds[i]) : grounds[i],
+      g = (x, z) => ground(...place(x, z));
+    let made;
+    y.at(end.x, 0, end.z, end.yaw, () => {
+      made = (goes ? thresholds : drawn)[end.kind](y, g, palettes[end.zone], end) ?? {};
+    });
+    addPiece(finished(y, material), goes && end.kind !== 'slide' ? 300 : 190);
     lamps.push(...y.lights);
-    if (mark) {
-      const light = new T.Mesh(new T.PlaneGeometry(6.4, 5.2), radiance(clock, seal, false));
-      light.position.set(end.x + s * mark.z, mark.base + 2.5, end.z + c * mark.z);
+    fires.push(...y.fires);
+    for (const [x, z, r, h] of made.solids ?? []) {
+      const [X, Z] = place(x, z);
+      solids.push({ x: X, z: Z, r, y: g(x, z) - 1, h: h + 1, wall: true });
+    }
+    if (made.light) {
+      const { body, x = 0, z, h, wide, tall } = made.light,
+        light = new T.Mesh(new T.PlaneGeometry(wide, tall), radiance(clock, body, false)),
+        [X, Z] = place(x, z);
+      light.position.set(X, h, Z);
       light.rotation.y = end.yaw;
       addPiece(light, 190);
     }
-    if (end.gorge) {
-      const lava = new T.Mesh(new T.PlaneGeometry(120, 16).rotateX(-PI / 2), radiance(clock, melt, true)),
-        { uv, position } = lava.geometry.attributes;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, position.getX(k), position.getZ(k));
-      lava.position.set(end.x, g(0, 12) + 1.3, end.z - 13.5);
-      addPiece(lava, 190);
-      const air = new T.Mesh(new T.PlaneGeometry(70, 17), radiance(clock, heat, false));
-      air.position.set(end.x, g(0, 12) + 9.6, end.z - 17.2);
-      addPiece(air, 190);
-    }
-  });
+    yield;
+    if (goes || !end.gorge) continue;
+    const lava = new T.Mesh(new T.PlaneGeometry(120, 16).rotateX(-PI / 2), radiance(clock, melt, true)),
+      { uv, position } = lava.geometry.attributes;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, position.getX(k), position.getZ(k));
+    lava.position.set(end.x, g(0, 12) + 1.3, end.z - 13.5);
+    addPiece(lava, 190);
+    const air = new T.Mesh(new T.PlaneGeometry(70, 17), radiance(clock, heat, false));
+    air.position.set(end.x, g(0, 12) + 9.6, end.z - 17.2);
+    addPiece(air, 190);
+  }
+  return { fires, solids };
 }

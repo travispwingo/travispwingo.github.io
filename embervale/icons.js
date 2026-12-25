@@ -1,687 +1,24 @@
-// Every picture in the interface: abilities, equipment, goods, talents and auras.
+// Every picture in the interface: equipment, goods, talents and auras, with the abilities from works/arts.js.
 // Each is painted once on a small canvas. Backdrops and many subjects are cropped from the game's own
 // paintings; the rest are silhouettes built up with brush strokes, a light from the top left and a dark outline.
 import { painting } from './gallery.js';
 import { abilities, schools } from './abilities.js';
-import { gear } from './items.js';
-import { random } from './realm.js';
+import { gear, stepOf } from './items.js';
+import { washes } from './tables/pigments.js';
+import { gems, late } from './tables/wares.js';
+import { arts } from './works/arts.js';
+import {
+  begin, brushed, SIZE, cell, ground, forge, line, orb, turned, burst, ring, detail, arrow, shield,
+  heart, boot, flame, drop, paw, book, flower, rock, cloak, sword, stars,
+} from './works/brush.js';
 
-const SIZE = 128;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 export const schoolColor = (school) => hex(schools[school] ?? 0xffd36b);
-
-// ——— Pigments: shadow, middle, light, sparkle ———
-const ramps = {
-  steel: ['#141a2b', '#5a6a88', '#b8c8de', '#ffffff'],
-  iron: ['#15131c', '#474658', '#8d8ea6', '#dfe4f2'],
-  gold: ['#4a2006', '#b56a18', '#f6c354', '#fff8cc'],
-  wood: ['#24110a', '#63381a', '#ab6c34', '#e9b070'],
-  leather: ['#270f0a', '#6f3420', '#ae6036', '#efad74'],
-  bone: ['#4b3323', '#ab906b', '#ead9b2', '#fffdec'],
-  ice: ['#0b3166', '#2f86d4', '#9fe2ff', '#ffffff'],
-  ember: ['#5a0c02', '#d9430a', '#ffb12c', '#fff7c4'],
-  leaf: ['#0d3413', '#2f8a2c', '#8fdc46', '#f0ffb0'],
-  violet: ['#23104f', '#6d35bd', '#c08bff', '#f8e8ff'],
-  shadow: ['#0d0718', '#3a2260', '#7d58b8', '#d9c0ff'],
-  light: ['#7a4205', '#e39a1c', '#ffe27a', '#ffffff'],
-  blood: ['#3d0206', '#a3121a', '#ee4a3c', '#ffc9b0'],
-  blue: ['#0a1547', '#1f47b8', '#5f94f6', '#dceaff'],
-  venom: ['#18330a', '#4f9414', '#b2ee3c', '#fbffc6'],
-  cream: ['#6a4a2c', '#c9a878', '#f6e4bd', '#fffdf2'],
-  meat: ['#4a0f12', '#b03a34', '#ea8570', '#ffe2d0'],
-  crust: ['#4a2008', '#b0662a', '#ecb066', '#fff0c4'],
-  stone: ['#1c1b2a', '#55546c', '#9897ac', '#e4e4f0'],
-  rose: ['#5a0a34', '#c93a80', '#ff96bd', '#ffeef6'],
-  wind: ['#0c3d43', '#35938f', '#a7ecd9', '#ffffff'],
-};
-// Which of the nine material paintings lends its surface to a pigment: column, row.
-const hides = { steel: [0, 2], iron: [0, 2], stone: [2, 0], wood: [0, 1], leather: [0, 1], leaf: [2, 2] };
-const washes = {
-  steel: '#8a4a2a',
-  blood: '#9c1016',
-  life: '#1d8a34',
-  storm: '#3a63c4',
-  ward: '#2c62ac',
-  arrow: '#4c7a22',
-  venom: '#46861a',
-  frost: '#1f78c4',
-  wind: '#2f8c8a',
-  fire: '#c43c08',
-  arcane: '#7a36c8',
-  light: '#b9801c',
-  shadow: '#4a2a92',
-  nature: '#35761f',
-  gear: '#2c3760',
-  hearth: '#70452a',
-};
-// ——— Backdrops ———
-// Quiet corners of the sixteen icon paintings: cell, then a square inside it.
-const corners = [
-  [0, 0.02, 0.02, 0.42],
-  [6, 0.62, 0.6, 0.36],
-  [2, 0.56, 0.56, 0.42],
-  [10, 0.0, 0.52, 0.3],
-];
-function cell(c, n, [u, v, s] = [0.015, 0.015, 0.97], { tint, flip, angle = 0, blend = 'hue' } = {}) {
-  const img = painting('icons'),
-    unit = img.naturalWidth / 4;
-  c.save();
-  c.translate(50, 50);
-  c.rotate(angle);
-  c.scale(flip ? -1 : 1, 1);
-  if (angle) c.scale(1.4, 1.4);
-  c.drawImage(
-    img,
-    ((n % 4) + u) * unit,
-    (Math.floor(n / 4) + v) * unit,
-    s * unit,
-    s * unit,
-    -50,
-    -50,
-    100,
-    100,
-  );
-  c.restore();
-  if (!tint) return;
-  c.save();
-  c.globalCompositeOperation = blend;
-  c.fillStyle = tint;
-  c.fillRect(0, 0, 100, 100);
-  c.restore();
-}
-function ground(c, school, n = 0) {
-  const [i, ...rect] = corners[n % 4];
-  cell(c, i, rect, { tint: washes[school] || school, blend: 'color', flip: n % 2 });
-  const glow = c.createRadialGradient(46, 42, 4, 50, 50, 68);
-  glow.addColorStop(0, (washes[school] || school) + 'd0');
-  glow.addColorStop(1, '#05040c00');
-  c.save();
-  c.globalCompositeOperation = 'screen';
-  c.fillStyle = glow;
-  c.fillRect(0, 0, 100, 100);
-  c.restore();
-}
-// ——— Painted silhouettes ———
-let grain = random(7),
-  drawn = false;
-function forge(c, d, pigment, { glow, line = 2.2, strokes = 46, tilt = 0.8 } = {}) {
-  const path = d instanceof Path2D ? d : new Path2D(d),
-    ramp = ramps[pigment] || pigment;
-  drawn = true;
-  c.save();
-  c.lineJoin = c.lineCap = 'round';
-  c.shadowColor = glow || '#000c';
-  c.shadowBlur = glow ? 26 : 9;
-  if (!glow) c.shadowOffsetX = c.shadowOffsetY = 4;
-  c.fillStyle = ramp[1];
-  c.fill(path);
-  if (glow) c.fill(path);
-  c.shadowColor = 'transparent';
-  c.strokeStyle = '#0a0610';
-  c.lineWidth = line * 1.7;
-  c.stroke(path);
-  c.clip(path);
-  const base = c.createLinearGradient(14, 8, 84, 94);
-  base.addColorStop(0, ramp[2]);
-  base.addColorStop(0.45, ramp[1]);
-  base.addColorStop(1, ramp[0]);
-  c.fillStyle = base;
-  c.fillRect(-10, -10, 120, 120);
-  // Loose strokes break up the gradient the way a loaded brush does.
-  for (let i = 0; i < strokes; i++) {
-    const x = grain() * 100,
-      y = grain() * 100,
-      l = 5 + grain() * 17,
-      a = tilt + (grain() - 0.5) * 0.9;
-    const tone = 1 - (x + y) / 200 + (grain() - 0.5) * 0.8;
-    c.strokeStyle = tone > 0.78 ? ramp[3] : tone > 0.48 ? ramp[2] : tone > 0.2 ? ramp[1] : ramp[0];
-    c.globalAlpha = 0.16 + grain() * 0.28;
-    c.lineWidth = 1 + grain() * 4.5;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.quadraticCurveTo(
-      x + (l / 2) * Math.cos(a) + 2,
-      y + (l / 2) * Math.sin(a),
-      x + l * Math.cos(a),
-      y + l * Math.sin(a),
-    );
-    c.stroke();
-  }
-  // Pigment texture from the workshop paintings, so flat areas keep their brushwork.
-  const m = painting('materials'),
-    u = m.naturalWidth / 3,
-    [col, row] = hides[pigment] || [2, 1];
-  c.globalAlpha = 0.55;
-  c.globalCompositeOperation = 'soft-light';
-  c.drawImage(
-    m,
-    u * (col + 0.05 + grain() * 0.3),
-    u * (row + 0.05 + grain() * 0.3),
-    u * 0.55,
-    u * 0.55,
-    0,
-    0,
-    100,
-    100,
-  );
-  c.globalCompositeOperation = 'source-over';
-  // Round the form: shade gathers along the lower right, light along the upper left.
-  const outside = new Path2D('M-60 -60H160V160H-60Z');
-  outside.addPath(path);
-  for (const [color, d, blur, alpha] of [
-    [ramp[0], -8, 15, 1],
-    [ramp[3], 3, 6, 0.5],
-  ]) {
-    c.globalAlpha = alpha;
-    c.shadowColor = color;
-    c.shadowBlur = blur;
-    c.shadowOffsetX = c.shadowOffsetY = d;
-    c.fillStyle = '#000';
-    c.fill(outside, 'evenodd');
-  }
-  c.shadowColor = 'transparent';
-  c.globalAlpha = 0.75;
-  c.lineWidth = 1.1;
-  c.translate(1.3, 1.5);
-  c.strokeStyle = ramp[3];
-  c.stroke(path);
-  c.restore();
-}
-function line(c, d, color, width, glow) {
-  const path = new Path2D(d);
-  c.save();
-  c.lineCap = c.lineJoin = 'round';
-  if (glow) {
-    c.shadowColor = glow;
-    c.shadowBlur = 16;
-  }
-  c.strokeStyle = color;
-  c.lineWidth = width;
-  c.stroke(path);
-  c.restore();
-}
-function orb(c, x, y, r, color, core = '#fff') {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, core);
-  g.addColorStop(0.28, color);
-  g.addColorStop(1, color + '00');
-  c.save();
-  c.globalCompositeOperation = 'lighter';
-  c.fillStyle = g;
-  c.fillRect(x - r, y - r, r * 2, r * 2);
-  c.restore();
-}
-function spark(c, x, y, r, color = '#fff') {
-  c.save();
-  c.translate(x, y);
-  c.shadowColor = color;
-  c.shadowBlur = 10;
-  c.fillStyle = '#fff';
-  const w = r * 0.13;
-  c.fill(new Path2D(`M0 ${-r}L${w} ${-w}L${r} 0L${w} ${w}L0 ${r}L${-w} ${w}L${-r} 0L${-w} ${-w}Z`));
-  c.restore();
-}
-function turned(c, x, y, angle, scale, draw) {
-  c.save();
-  c.translate(x, y);
-  c.rotate(angle);
-  c.scale(scale, scale);
-  c.translate(-50, -50);
-  draw();
-  c.restore();
-}
-const burst = (x, y, r, inner, n, spin = 0) =>
-  Array.from({ length: n * 2 }, (_, i) => {
-    const a = spin + (i * Math.PI) / n,
-      d = i % 2 ? inner : r;
-    return (i ? 'L' : 'M') + (x + Math.sin(a) * d).toFixed(1) + ' ' + (y - Math.cos(a) * d).toFixed(1);
-  }).join('') + 'Z';
-const ring = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0Z`;
-// ——— Details lifted from the hero painting, on a clean edge ———
-let cut;
-export function heroCut() {
-  if (cut) return cut;
-  const img = painting('heroes');
-  cut = document.createElement('canvas');
-  cut.width = img.naturalWidth;
-  cut.height = img.naturalHeight;
-  const c = cut.getContext('2d', { willReadFrequently: true });
-  c.drawImage(img, 0, 0);
-  // The painting keeps a faint halo in its alpha channel. This is the same cutoff as the menu's #cutout filter.
-  const px = c.getImageData(0, 0, cut.width, cut.height);
-  for (let i = 3; i < px.data.length; i += 4) px.data[i] = px.data[i] * 2.5 - 331;
-  c.putImageData(px, 0, 0);
-  return cut;
-}
-function detail(c, [x, y, s], tint) {
-  const layer = document.createElement('canvas');
-  layer.width = layer.height = SIZE;
-  const l = layer.getContext('2d');
-  l.drawImage(heroCut(), x, y, s, s, 0, 0, SIZE, SIZE);
-  if (tint) {
-    l.globalCompositeOperation = 'source-atop';
-    l.globalAlpha = 0.72;
-    const copy = document.createElement('canvas');
-    copy.width = copy.height = SIZE;
-    const t = copy.getContext('2d');
-    t.drawImage(layer, 0, 0);
-    t.globalCompositeOperation = 'color';
-    t.fillStyle = tint;
-    t.fillRect(0, 0, SIZE, SIZE);
-    l.drawImage(copy, 0, 0);
-  }
-  c.save();
-  c.shadowColor = '#000d';
-  c.shadowBlur = 12;
-  c.drawImage(layer, 0, 0, 100, 100);
-  c.restore();
-}
-// ——— Reusable subjects ———
-const arrow = (c, tip = 'steel', glow) => {
-  forge(c, 'M47 24L53 24L53 84L47 84Z', 'wood', { strokes: 20 });
-  forge(c, 'M50 3L64 30L50 24L36 30Z', tip, { glow });
-  forge(c, 'M50 74L62 82L62 97L50 90L38 97L38 82Z', 'cream', { strokes: 20 });
-};
-const shield = (c, face = 'blue', rim = 'gold') => {
-  forge(c, 'M50 6C62 14 76 17 90 16C92 54 76 82 50 96C24 82 8 54 10 16C24 17 38 14 50 6Z', rim);
-  forge(c, 'M50 17C60 23 70 26 80 25C80 54 68 74 50 85C32 74 20 54 20 25C30 26 40 23 50 17Z', face);
-};
-const heart = 'M50 90C18 66 8 50 10 32C12 14 38 8 50 28C62 8 88 14 90 32C92 50 82 66 50 90Z';
-const boot = 'M30 8L64 5L66 48C70 58 88 62 92 74L93 88L56 90L50 84L46 91L22 90C20 70 34 56 30 8Z';
-const flame =
-  'M50 4C56 24 80 34 80 62C80 82 66 95 50 95C32 95 19 82 20 62C21 48 32 44 32 28C40 32 43 38 44 46C52 36 52 20 50 4Z';
-const drop = 'M50 6C62 30 80 46 80 66C80 84 66 95 50 95C34 95 20 84 20 66C20 46 38 30 50 6Z';
-const paw = (c, pigment) => {
-  forge(c, 'M50 46C66 46 80 64 78 78C76 92 60 86 50 86C40 86 24 92 22 78C20 64 34 46 50 46Z', pigment);
-  for (const [x, y, a] of [
-    [20, 44, -0.5],
-    [38, 26, -0.15],
-    [62, 26, 0.15],
-    [80, 44, 0.5],
-  ])
-    turned(c, x, y, a, 0.3, () =>
-      forge(c, 'M50 0C76 10 82 80 50 96C18 80 24 10 50 0Z', pigment, { line: 5 }),
-    );
-};
-const book = (c, cover, sign) => {
-  forge(c, 'M14 18L52 10L88 20L88 82L52 92L14 80Z', cover);
-  forge(c, 'M20 78L52 88L84 79L84 85L52 95L20 84Z', 'cream', { strokes: 24 });
-  forge(c, burst(51, 48, 21, 9, 4), 'gold', { glow: sign });
-  for (const y of [22, 72]) forge(c, `M14 ${y}L26 ${y - 2}L26 ${y + 6}L14 ${y + 7}Z`, 'gold', { strokes: 8 });
-};
-const flower = (c, petal, n = 6) => {
-  line(c, 'M52 96C48 76 52 66 50 46', '#0c260c', 9);
-  line(c, 'M52 96C48 76 52 66 50 46', '#4fa036', 5);
-  forge(c, 'M50 82C30 84 16 72 12 58C32 56 46 66 50 82Z', 'leaf');
-  forge(c, 'M52 78C70 80 86 68 90 52C70 50 56 60 52 78Z', 'leaf');
-  for (let i = 0; i < n; i++)
-    turned(
-      c,
-      50 + 19 * Math.sin((i * 6.283) / n),
-      38 - 19 * Math.cos((i * 6.283) / n),
-      (i * 6.283) / n,
-      0.36,
-      () => forge(c, 'M50 2C84 22 80 78 50 98C20 78 16 22 50 2Z', petal, { line: 4, strokes: 22 }),
-    );
-  forge(c, ring(50, 38, 9), 'light', { glow: '#ffd76a' });
-};
-const rock = (c, vein, glow) => {
-  forge(c, 'M8 66L22 34L44 16L70 20L90 46L92 72L70 90L30 90Z', 'stone');
-  line(c, 'M44 16L48 44L30 90M48 44L90 46M48 44L22 34', '#15131f99', 2.5);
-  for (const [x, y, s, a] of [
-    [34, 52, 0.26, 0.2],
-    [64, 40, 0.3, 0.9],
-    [60, 70, 0.32, -0.4],
-    [80, 62, 0.17, 0.3],
-  ])
-    turned(c, x, y, a, s, () =>
-      forge(c, 'M50 0L88 34L74 92L30 100L8 44Z', vein, { glow, line: 5, strokes: 20 }),
-    );
-};
-const cloak = (c, tint) => {
-  const drape = new Path2D(
-    'M34 10C42 18 58 18 66 10C82 26 90 62 94 92C78 86 72 96 60 90C52 97 46 97 38 91C28 97 20 86 6 92C10 62 18 26 34 10Z',
-  );
-  forge(c, drape, 'blue');
-  c.save();
-  c.clip(drape);
-  const m = painting('materials'),
-    u = m.naturalWidth / 3;
-  c.globalAlpha = 0.9;
-  c.drawImage(m, u * 1.12, u * 2.05, u * 0.76, u * 0.9, 6, 8, 88, 88);
-  c.globalAlpha = 1;
-  if (tint) {
-    c.globalCompositeOperation = 'hue';
-    c.fillStyle = tint;
-    c.fillRect(0, 0, 100, 100);
-  }
-  c.restore();
-  line(c, 'M34 10C42 18 58 18 66 10', '#f6c354', 5);
-  forge(c, ring(50, 18, 6), 'gold');
-};
-const sword = (c, blade = 'steel', glow) => {
-  forge(c, 'M50 2L59 16L57 66L43 66L41 16Z', blade, { glow, tilt: 1.5 });
-  line(c, 'M50 12L50 62', '#0a122766', 2);
-  forge(c, 'M24 62C36 70 64 70 76 62L78 72C64 78 36 78 22 72Z', 'gold');
-  forge(c, 'M45 75L55 75L55 90L45 90Z', 'leather', { strokes: 10 });
-  forge(c, ring(50, 93, 6), 'gold');
-};
-const hare =
-  'M62 92L26 92C12 90 12 72 24 64C30 52 44 52 52 46C44 34 38 14 46 8C56 12 60 28 60 38C64 24 74 14 82 18C84 30 74 42 70 46C82 50 90 58 86 66C80 72 72 70 68 72C70 80 72 88 62 92Z';
-const lion = new Path2D(
-  'M2 74L14 56L39 26L72 14L80 24L95 4L112 2L140 61L127 94L109 124L79 121L64 127L47 146L39 157L4 149L17 130L10 114L14 96L3 89Z',
-);
-export function lionHead(c, x, y, scale, flip) {
-  c.save();
-  c.translate(x, y);
-  c.scale(flip ? -scale : scale, scale);
-  c.clip(lion);
-  c.drawImage(heroCut(), 36, 94, 144, 160, 0, 0, 144, 160);
-  c.restore();
-}
-const stars = (c, list, color) => list.forEach(([x, y, r]) => spark(c, x, y, r, color));
 
 // ——— The catalogue ———
 const flask = (tint) => (c) => cell(c, 10, undefined, { tint });
 const chart = {
-  // Warrior
-  strike: (c) => cell(c, 0),
-  charge(c) {
-    ground(c, 'fire', 0);
-    for (const [y, w] of [
-      [22, 5],
-      [46, 8],
-      [70, 6],
-      [86, 3],
-    ])
-      line(c, `M${56 + w} ${y}L99 ${y - 5}`, '#ffd98acc', w, '#ff6a24');
-    lionHead(c, 4, 4, 0.6);
-  },
-  rend(c) {
-    ground(c, 'blood', 3);
-    for (const [x, s] of [
-      [2, 0.86],
-      [24, 1],
-      [46, 0.86],
-    ])
-      turned(c, 27 + x, 50, 0.42, s, () =>
-        forge(c, 'M50 0C62 30 60 68 46 100C44 66 42 32 50 0Z', 'blood', { glow: '#ff5030', strokes: 20 }),
-      );
-    stars(c, [[70, 18, 12]], '#ff8a60');
-  },
-  wind(c) {
-    ground(c, 'life', 1);
-    forge(c, heart, 'blood', { glow: '#7dff8a' });
-    line(c, 'M4 66C24 40 36 84 52 56C64 36 76 62 97 34', '#e9ffd8', 5, '#59ff6e');
-    stars(
-      c,
-      [
-        [80, 20, 13],
-        [18, 24, 9],
-      ],
-      '#9dff9a',
-    );
-  },
-  thunder(c) {
-    cell(c, 7, [0.1, 0.1, 0.8], { tint: '#3a78ff' });
-    for (const [r, w] of [
-      [40, 3],
-      [27, 5],
-    ])
-      line(
-        c,
-        `M${50 - r} 78a${r} ${r * 0.32} 0 1 0 ${r * 2} 0a${r} ${r * 0.32} 0 1 0 ${-r * 2} 0Z`,
-        '#dff0ff',
-        w,
-        '#5aa0ff',
-      );
-    forge(c, 'M58 2L30 46L48 46L36 82L74 34L54 36L72 2Z', 'light', { glow: '#bfe0ff' });
-  },
-  bash(c) {
-    cell(c, 4, [0.12, 0.1, 0.8]);
-    forge(c, burst(68, 30, 32, 12, 8, 0.2), 'light', { glow: '#ffdf8a' });
-  },
-  wall(c) {
-    ground(c, 'ward', 2);
-    shield(c, 'blue', 'steel');
-    c.save();
-    c.clip(new Path2D('M50 17C60 23 70 26 80 25C80 54 68 74 50 85C32 74 20 54 20 25C30 26 40 23 50 17Z'));
-    const m = painting('materials'),
-      u = m.naturalWidth / 3;
-    c.drawImage(m, u * 1.14, u * 2.06, u * 0.72, u * 0.82, 17, 14, 66, 74);
-    c.restore();
-    stars(c, [[24, 20, 13]], '#9fd8ff');
-  },
-  execute(c) {
-    ground(c, 'blood', 0);
-    turned(c, 50, 52, 0.7, 1.02, () => {
-      forge(c, 'M46 6L54 6L55 98L45 98Z', 'wood');
-      forge(c, 'M54 14C74 4 90 12 94 30C92 50 76 58 54 48Z', 'steel');
-      forge(c, 'M46 14C26 4 10 12 6 30C8 50 24 58 46 48Z', 'steel');
-      forge(c, 'M42 22L58 22L58 40L42 40Z', 'gold');
-    });
-    line(c, 'M22 60C18 70 20 78 18 88M34 74L33 84', '#e0202a', 5, '#ff3a2a');
-  },
-  // Hunter
-  aimed: (c) => cell(c, 1),
-  sting(c) {
-    ground(c, 'venom', 1);
-    turned(c, 50, 48, 0.72, 0.98, () => arrow(c, 'venom', '#a8ff3a'));
-    for (const [x, y, s] of [
-      [22, 70, 0.2],
-      [38, 86, 0.15],
-      [14, 46, 0.13],
-    ])
-      turned(c, x, y, 0, s, () => forge(c, drop, 'venom', { glow: '#a8ff3a', line: 6 }));
-  },
-  mend(c) {
-    ground(c, 'life', 1);
-    turned(c, 50, 50, -0.6, 1, () => {
-      forge(c, 'M6 32L94 32L94 68L6 68Z', 'cream');
-      line(c, 'M20 32L34 68M66 32L80 68', '#8a6a4a99', 3);
-      forge(c, 'M43 36L57 36L57 43L64 43L64 57L57 57L57 64L43 64L43 57L36 57L36 43L43 43Z', 'blood', {
-        strokes: 16,
-      });
-    });
-    turned(c, 24, 24, -0.6, 0.42, () =>
-      forge(c, 'M50 2C84 22 80 78 50 98C20 78 16 22 50 2Z', 'leaf', { line: 4 }),
-    );
-  },
-  daze(c) {
-    ground(c, 'arrow', 0);
-    forge(c, boot, 'leather');
-    turned(c, 48, 46, 2.3, 0.94, () => arrow(c));
-  },
-  multi(c) {
-    ground(c, 'arrow', 1);
-    for (const [x, a] of [
-      [24, -0.36],
-      [76, 0.36],
-      [50, 0],
-    ])
-      turned(c, x, 52, a, 0.94, () => arrow(c, 'gold', '#d8ff7a'));
-  },
-  trap(c) {
-    ground(c, 'frost', 2);
-    line(c, 'M8 62a42 22 0 1 0 84 0a42 22 0 1 0 -84 0', '#eafcff', 5, '#4fc8ff');
-    forge(
-      c,
-      'M8 60C8 34 28 20 50 20C72 20 92 34 92 60L82 60L74 42L68 58L58 36L50 56L42 36L32 58L26 42L18 60Z',
-      'ice',
-      { glow: '#58c8ff' },
-    );
-    forge(
-      c,
-      'M8 64L18 64L26 80L34 66L44 86L50 68L56 86L66 66L74 80L82 64L92 64C92 84 72 94 50 94C28 94 8 84 8 64Z',
-      'steel',
-    );
-  },
-  leap(c) {
-    ground(c, 'wind', 2);
-    for (const [x, y] of [
-      [6, 84],
-      [12, 68],
-      [2, 52],
-    ])
-      line(c, `M${x} ${y}C24 ${y + 6} 34 ${y - 2} 52 ${y - 8}`, '#eafff8', 4, '#7cffe0');
-    turned(c, 60, 44, -0.35, 0.86, () => forge(c, boot, 'leather'));
-    forge(c, 'M24 44C10 30 10 16 14 6C22 16 34 16 44 26C46 34 40 44 24 44Z', 'cream');
-  },
-  rapid(c) {
-    cell(c, 1, [0, 0, 1], { tint: '#e08a1c' });
-    for (const y of [26, 42, 74]) line(c, `M2 ${y + 14}L58 ${y}`, '#fff3b8', 3, '#ffb12c');
-  },
-  // Mage
-  firebolt: (c) => cell(c, 5),
-  blast(c) {
-    cell(c, 5, [0.05, 0.35, 0.55], { flip: true });
-    forge(c, burst(50, 52, 46, 20, 9, 0.2), 'ember', { glow: '#ffb02c' });
-    orb(c, 50, 52, 30, '#ffd76a');
-  },
-  nova(c) {
-    ground(c, 'frost', 2);
-    line(c, ring(50, 50, 42), '#9fe8ff88', 5, '#3fb8ff');
-    for (let i = 0; i < 3; i++)
-      turned(c, 50, 50, (i * Math.PI) / 3, 1, () =>
-        forge(
-          c,
-          'M50 4L56 20L66 16L58 30L55 50L58 70L66 84L56 80L50 96L44 80L34 84L42 70L45 50L42 30L34 16L44 20Z',
-          'ice',
-          { glow: '#68d4ff', strokes: 20 },
-        ),
-      );
-    orb(c, 50, 50, 18, '#a8f0ff');
-  },
-  barrier(c) {
-    ground(c, 'arcane', 2);
-    orb(c, 50, 50, 50, '#8a4ae8', '#e8d0ff66');
-    line(c, ring(50, 50, 39), '#f0deff', 3.5, '#c070ff');
-    line(c, 'M20 38C26 22 40 15 54 15', '#ffffff', 5, '#e0b0ff');
-    forge(c, burst(50, 52, 24, 9, 5), 'light', { glow: '#ffe9a0' });
-  },
-  blink(c) {
-    cell(c, 7, [0.05, 0.05, 0.9], { tint: '#a030ff', angle: 0.6 });
-    for (const [x, a] of [
-      [22, 0.25],
-      [40, 0.5],
-      [62, 1],
-    ]) {
-      c.globalAlpha = a;
-      turned(c, x, 52, 0.12, 0.84, () =>
-        forge(
-          c,
-          'M50 4C60 4 64 14 60 24L74 40L68 58L62 54L66 96L52 96L50 70L44 96L32 96L36 54L30 58L26 40L40 24C36 14 40 4 50 4Z',
-          a === 1 ? 'violet' : 'shadow',
-          { glow: '#d890ff' },
-        ),
-      );
-    }
-    c.globalAlpha = 1;
-  },
-  counter(c) {
-    cell(c, 7, [0.1, 0.1, 0.8], { tint: '#3a48ff' });
-    line(c, ring(50, 50, 34), '#120a30', 13);
-    line(c, ring(50, 50, 34), '#d9b0ff', 7, '#a040ff');
-    line(c, 'M25 25L75 75', '#120a30', 15);
-    line(c, 'M25 25L75 75', '#ffe0a0', 8, '#ff9a3a');
-  },
-  starfall(c) {
-    ground(c, 'arcane', 2);
-    for (const [x, y, r] of [
-      [26, 34, 15],
-      [70, 26, 11],
-      [58, 66, 24],
-      [18, 78, 9],
-    ]) {
-      line(c, `M${x} ${y}L${x + r * 1.7} ${y - r * 2.2}`, '#d9a8ffaa', r * 0.7, '#a040ff');
-      forge(c, burst(x, y, r, r * 0.42, 5, 0.3), 'light', { glow: '#ffdca0', line: 1.6, strokes: 16 });
-    }
-  },
-  hex(c) {
-    ground(c, 'arcane', 0);
-    orb(c, 52, 56, 48, '#8a3ae0', '#d9a0ff');
-    forge(c, hare, 'cream', { glow: '#e0a0ff' });
-    c.fillStyle = '#3a1050';
-    c.fill(new Path2D(ring(74, 56, 2.6)));
-    stars(
-      c,
-      [
-        [20, 24, 12],
-        [86, 82, 9],
-      ],
-      '#f0c0ff',
-    );
-  },
-  // Cleric
-  sunray: (c) => cell(c, 3),
-  restore: (c) => cell(c, 6, undefined, { tint: '#d89a20' }),
-  word(c) {
-    ground(c, 'light', 0);
-    forge(c, 'M16 14L78 8L88 84L24 94Z', 'cream');
-    line(c, 'M52 22L52 80M52 24L32 44M52 24L72 42M34 62L52 50L70 60', '#7a2208', 10);
-    line(c, 'M52 22L52 80M52 24L32 44M52 24L72 42M34 62L52 50L70 60', '#ffb52e', 5, '#ff7a10');
-  },
-  ward(c) {
-    ground(c, 'light', 2);
-    shield(c, 'cream', 'gold');
-    forge(c, burst(50, 50, 26, 13, 8), 'light', { glow: '#ffd04a' });
-  },
-  renew(c) {
-    ground(c, 'life', 1);
-    line(c, 'M12 88C6 40 40 8 84 14C96 50 60 88 22 78', '#fff2a8', 5, '#ffe04a');
-    turned(c, 54, 50, 0.7, 0.86, () => {
-      forge(c, 'M50 2C84 22 84 74 50 98C16 74 16 22 50 2Z', 'leaf', { glow: '#c8ff6a' });
-      line(c, 'M50 12L50 94M50 40L66 28M50 40L34 28M50 62L68 48M50 62L32 48', '#15501acc', 2.5);
-    });
-  },
-  hammer(c) {
-    ground(c, 'light', 0);
-    orb(c, 58, 34, 50, '#ffbf3a', '#fff2b0');
-    turned(c, 50, 54, 0.62, 1, () => {
-      forge(c, 'M46 36L54 36L55 98L45 98Z', 'wood');
-      forge(c, 'M16 8L84 8L90 24L84 42L16 42L10 24Z', 'gold');
-      forge(c, 'M34 4L66 4L66 46L34 46Z', 'steel');
-      forge(c, burst(50, 25, 13, 6, 6), 'light', { glow: '#ffe890' });
-    });
-  },
-  bless(c) {
-    ground(c, 'light', 3);
-    orb(c, 50, 58, 60, '#ff9a2a', '#fff6c0');
-    forge(c, burst(50, 62, 56, 25, 12), 'light', { glow: '#ffcf4a' });
-    forge(c, ring(50, 62, 23), 'gold');
-    forge(c, 'M-4 68C24 56 40 74 58 66C76 58 88 70 104 64L104 104L-4 104Z', 'leaf');
-  },
-  hallow(c) {
-    ground(c, 'light', 2);
-    for (const [x, w, h] of [
-      [24, 12, 70],
-      [50, 20, 90],
-      [76, 12, 70],
-    ]) {
-      const g = c.createLinearGradient(0, 84 - h, 0, 84);
-      g.addColorStop(0, '#fff6c800');
-      g.addColorStop(1, '#fff2b0');
-      c.fillStyle = g;
-      c.fillRect(x - w / 2, 84 - h, w, h);
-    }
-    for (const r of [44, 28])
-      line(
-        c,
-        `M${50 - r} 78a${r} ${r * 0.36} 0 1 0 ${r * 2} 0a${r} ${r * 0.36} 0 1 0 ${-r * 2} 0Z`,
-        '#ffe890',
-        4,
-        '#ffb020',
-      );
-    stars(
-      c,
-      [
-        [50, 30, 18],
-        [24, 48, 9],
-        [78, 44, 9],
-      ],
-      '#ffe07a',
-    );
-  },
+  ...arts,
   // Consumables and materials
   attack: (c) => {
     ground(c, 'steel', 0);
@@ -1056,25 +393,24 @@ const parts = {
   ],
 };
 const mageBlue = '#5a4ad8';
-const gems = ['#d8843a', '#46c04a', '#48a0ff', '#ff6a2a', '#b060ff', '#8ae4ff', '#ffd04a'];
-const gemRamps = ['gold', 'leaf', 'blue', 'ember', 'violet', 'ice', 'light'];
 function equipment(c, it, make) {
-  const tier = Math.min(6, Math.floor((it.tier - 1) / 3)),
+  const tier = stepOf(it.tier),
+    [glow, paint] = gems[tier],
     rare = it.quality >= 3;
   const wash = it.quality === 4 ? '#6a2cb0' : rare ? '#1f4fb0' : it.quality === 2 ? '#1f6a34' : washes.gear;
   if (it.slot === 4) {
-    if (make < 3) return cell(c, make, undefined, { tint: tier % 3 ? gems[tier] : undefined });
+    if (make < 3) return cell(c, make, undefined, { tint: tier % 3 ? glow : undefined });
     ground(c, wash, tier);
     return turned(c, 50, 52, 0.66, 1.04, () => {
       forge(c, 'M46 34L54 34L55 98L45 98Z', 'wood');
-      forge(c, burst(50, 24, 28, 17, 8), 'gold', { glow: gems[tier] });
-      forge(c, ring(50, 24, 13), gemRamps[tier], { glow: gems[tier] });
+      forge(c, burst(50, 24, 28, 17, 8), 'gold', { glow });
+      forge(c, ring(50, 24, 13), paint, { glow });
       forge(c, 'M38 46L62 46L58 56L42 56Z', 'gold');
     });
   }
   ground(c, wash, tier);
-  if (parts[it.slot]) return detail(c, parts[it.slot][make], make === 2 ? mageBlue : null);
-  if (it.slot === 9) return cloak(c, ['', '#2f9a3a', '#8a3ae0', '#c88a20'][make]);
+  if (parts[it.slot]) return detail(c, parts[it.slot][make], late[tier] ? hex(late[tier].dye) : make === 2 ? mageBlue : null);
+  if (it.slot === 9) return cloak(c, late[tier] ? hex(late[tier].dye) : ['', '#2f9a3a', '#8a3ae0', '#c88a20'][make]);
   if (it.slot === 8) {
     c.save();
     c.lineWidth = 15;
@@ -1082,12 +418,12 @@ function equipment(c, it, make) {
     line(c, 'M50 38a27 27 0 1 0 .1 0Z', '#c9822a', 12);
     line(c, 'M28 52C32 42 40 38 48 38', '#fff3b8', 4);
     c.restore();
-    forge(c, 'M50 6L70 18L66 40L50 48L34 40L30 18Z', gemRamps[tier], { glow: gems[tier] });
+    forge(c, 'M50 6L70 18L66 40L50 48L34 40L30 18Z', paint, { glow });
   } else if (it.slot === 2) {
     line(c, 'M12 4C18 40 36 46 50 46C64 46 82 40 88 4', '#2a1406', 7);
     line(c, 'M12 4C18 40 36 46 50 46C64 46 82 40 88 4', '#f0b84a', 3.5);
     forge(c, burst(50, 64, 33, 26, 8), 'gold');
-    forge(c, 'M50 42L68 64L50 86L32 64Z', gemRamps[tier], { glow: gems[tier] });
+    forge(c, 'M50 42L68 64L50 86L32 64Z', paint, { glow });
   } else if (make === 0) {
     forge(
       c,
@@ -1111,7 +447,7 @@ function equipment(c, it, make) {
         : 'M8 78L6 32L26 54L34 20L50 48L66 20L74 54L94 32L92 78Z';
     forge(c, spikes, 'gold', { glow: make === 2 ? '#8a5aff' : '#ffcf5a' });
     forge(c, 'M8 74L92 74L90 90L10 90Z', 'gold');
-    forge(c, 'M50 40L60 56L50 72L40 56Z', gemRamps[tier], { glow: gems[tier] });
+    forge(c, 'M50 40L60 56L50 72L40 56Z', paint, { glow });
   }
 }
 // ——— Finish and cache ———
@@ -1123,13 +459,11 @@ function make(key, draw) {
   canvas.width = canvas.height = SIZE;
   const c = canvas.getContext('2d');
   c.scale(SIZE / 100, SIZE / 100);
-  // The same brush marks every time, whichever icon happens to be painted first.
-  grain = random([...key].reduce((n, x) => n * 31 + x.charCodeAt(0), 7));
-  drawn = false;
+  begin(key);
   draw(c);
   c.setTransform(SIZE / 100, 0, 0, SIZE / 100, 0, 0);
   c.globalAlpha = 1;
-  if (drawn) {
+  if (brushed()) {
     // Deepen our own brushwork to sit beside the richer contrast of the paintings.
     c.globalCompositeOperation = 'overlay';
     c.globalAlpha = 0.42;
@@ -1144,7 +478,7 @@ function make(key, draw) {
   c.fillRect(0, 0, 100, 100);
   line(c, 'M2 98L2 2L98 2', '#ffffff55', 2.4);
   line(c, 'M98 2L98 98L2 98', '#00000099', 3);
-  url = canvas.toDataURL('image/webp', 0.9);
+  url = canvas.toDataURL('image/jpeg', 0.92); // no icon has a hole, and this is ten times as quick as WebP
   cache.set(key, url);
   return url;
 }
@@ -1152,7 +486,7 @@ export const art = (key) => make(key, chart[key] || chart['seal-steel']);
 export function itemArt(item) {
   const it = gear(item),
     job = item.w ?? item.j ?? it.job ?? 0;
-  const key = ['item', it.slot, job, Math.min(6, Math.floor((it.tier - 1) / 3)), it.quality].join();
+  const key = ['item', it.slot, job, stepOf(it.tier), it.quality].join();
   return make(key, (c) => equipment(c, it, job));
 }
 const statArt = {

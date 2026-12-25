@@ -1,6 +1,7 @@
 import { air } from './climate.js';
 import { waterAt } from './relief.js';
-import { towns, origins, roomAt } from './plots.js';
+import { towns, origins } from './plots.js';
+import { roomAt } from './layout.js';
 import { sites } from './realm.js';
 import { stories } from './haunts.js';
 import { species, residents } from './bestiary.js';
@@ -32,7 +33,7 @@ export function voiceOf(kind) {
     pitch: pitch * [1, 1.08, 0.82, 0.9][s.race] };
 }
 export const familiesOf = (g) => {
-  const home = residents[g.zone.id],
+  const home = residents[g.zone.like],
     keys = g.dungeon
       ? [...g.dungeon.packs.flat(), ...g.dungeon.bosses].map(([key]) => key)
       : [...home.wild, home.den, ...home.camp];
@@ -176,13 +177,11 @@ export function surroundings(stage) {
     if (listed === g.zone) return list;
     listed = g.zone;
     list.length = 0;
-    for (const e of g.entities) {
-      if (e.zone !== g.zone.id) continue;
-      if (e.kind === 'portal') list.push({ x: e.x, z: e.z, name: 'hum', far: 26, level: 0.17 });
-      else if (e.kind === 'beacon' || e.kind === 'shrine')
-        list.push({ x: e.x, z: e.z, name: 'hum', far: 11, level: 0.08, pitch: 2 });
-    }
+    const hum = (e) => list.push({ x: e.x, z: e.z, name: 'hum', far: 11, level: 0.08, pitch: 2 });
+    for (const e of g.residents('portal', g.zone.id)) list.push({ x: e.x, z: e.z, name: 'hum', far: 26, level: 0.17 });
+    [...g.residents('beacon', g.zone.id), ...g.residents('shrine', g.zone.id)].forEach(hum);
     if (g.dungeon) return list;
+    if (g.zone.number !== undefined) return abroad(g, hum);
     const [ox, oz] = origins[g.zone.id],
       { props, inn, pets } = towns[g.zone.id];
     for (const [kind, x, z] of props) {
@@ -197,6 +196,16 @@ export function surroundings(stage) {
     for (const s of sites)
       if (s.zone === g.zone.id && s.kind === 'camp') list.push({ x: s.x, z: s.z, name: 'fire', far: 26,
         level: 0.5 });
+    return list;
+  }
+  // The same for a land of the open country: its village and the fires of its camps.
+  function abroad({ world, zone }, hum) {
+    const { things = [], inn, shrine } = world.village(zone.id) ?? {};
+    for (const [kind, x, z] of things) if (heard[kind]) list.push({ x, z, ...heard[kind] });
+    if (shrine) hum(shrine);
+    if (inn) list.push({ x: inn.x, z: inn.z, name: 'murmur', far: 19, level: 0.42, inn });
+    for (const { land, kind, x, z } of world.lairs)
+      if (land === zone.number && kind !== 'haunt') list.push({ x, z, name: 'fire', far: 26, level: 0.5 });
     return list;
   }
   // Water is found by asking the land all round the hero.
@@ -236,7 +245,7 @@ export function surroundings(stage) {
           ? depths[g.dungeon.theme]
           : room
             ? inside
-            : lands[g.zone.id];
+            : lands[g.zone.like];
     const choir = (g.night && mood.night) || mood.day;
     if (choir !== names) {
       names = choir;

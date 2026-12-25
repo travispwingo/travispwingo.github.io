@@ -154,6 +154,8 @@ export function menus(g, api, { map, studio }) {
   };
   // At a shrine the dead may strike a bargain.
   g.events.spirit = talkers.spirit;
+  // And whatever a story has to say where nobody stands to say it.
+  g.events.tale = talkers.found;
   return {
     map,
     show,

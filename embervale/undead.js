@@ -97,7 +97,7 @@ export function ribcage(
 }
 export function pelvis(c, tint = 0xffffff) {
   c.add(
-    carve(
+    () => carve(
       meld(
         0.05,
         ball(0, 0, -0.06, 0.09, 0.08, 0.07),

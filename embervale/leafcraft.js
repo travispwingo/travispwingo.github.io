@@ -125,9 +125,12 @@ class Spray {
   }
 }
 const sprays = new Map();
+// The open land lets the numbers of a shape go as soon as they lie on the card (stage/lighter.js). That card is
+// gone when the next hero sets out in the same page, and so the shape has to be made again for him.
+export const spent = (mesh) => !mesh.geometry.attributes.position.array.length;
 // Like prop(), but for cards. Instances share one buffer per key.
 export function spray(key, draw, at) {
-  if (!sprays.has(key)) {
+  if (!sprays.has(key) || spent(sprays.get(key))) {
     const s = new Spray(at);
     draw(s);
     sprays.set(key, s.mesh());

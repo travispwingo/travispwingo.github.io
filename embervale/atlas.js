@@ -33,7 +33,7 @@ const lands = [
   ['#cfe4f6', 0.86],
 ];
 const canopies = ['#4a8a34', '#d9691e', '#2a7a68', '#8a3226', '#8a44b8', '#3f7f8c'];
-const roofs = ['#2c5ac0', '#a8482a', '#2a6c84', '#8a2e2e', '#6a48b8', '#3a72b8'];
+export const roofs = ['#2c5ac0', '#a8482a', '#2a6c84', '#8a2e2e', '#6a48b8', '#3a72b8'];
 
 const sheet = (w, h) => {
   const canvas = document.createElement('canvas');
@@ -42,7 +42,7 @@ const sheet = (w, h) => {
   return [canvas, canvas.getContext('2d')];
 };
 // One material painting as a small repeating swatch.
-function swatch(col, row, size, tint, strength = 1) {
+export function swatch(col, row, size, tint, strength = 1) {
   const [canvas, c] = sheet(size, size),
     m = painting('materials'),
     u = m.naturalWidth / 3;
@@ -80,15 +80,17 @@ function ground(g, c) {
     }
     c.drawImage(layer, px(z.x) - mid, py(z.z) - mid);
   });
-  // Real elevations, sampled coarsely and smoothed on the way up. Light comes from the north-west.
-  const step = 2.5,
+  // Real elevations, sampled coarsely and smoothed on the way up. Light comes from the north-west. The bare land is
+  // enough: whoever asks for floors and walls beyond the edge wakes the farms there.
+  const { land } = g.height,
+    step = 2.5,
     [relief, r] = sheet(540 / step, 360 / step);
   for (let y = 0; y < relief.height; y++)
     for (let x = 0; x < relief.width; x++) {
       const a = LEFT + x * step,
         b = TOP + y * step,
-        h = g.height(a, b);
-      const light = h * 0.5 + (h - g.height(a - 4, b - 4)) * 1.5;
+        h = land(a, b);
+      const light = h * 0.5 + (h - land(a - 4, b - 4)) * 1.5;
       r.globalAlpha = clamp(Math.abs(light) * 0.055, 0, 0.5);
       r.fillStyle = light > 0 ? '#fff0c8' : '#1a1238';
       r.fillRect(x, y, 1, 1);
@@ -168,8 +170,9 @@ function water(c) {
   }
   c.restore();
 }
-// The roads that lead out of the land are closed. A cross where they stop saves the walk.
-function closings(c) {
+// The roads that lead out of the land are closed, as long as no land lies around it. A cross where they stop saves
+// the walk.
+export function closings(c) {
   c.save();
   c.lineCap = 'round';
   for (const e of ends) {
@@ -417,7 +420,6 @@ export function* atlas(g) {
   water(c);
   for (const z of zones) roads(c, z);
   spans(c);
-  closings(c);
   for (const s of sites) landmark(c, s);
   yield;
   woods(g, c, rand);

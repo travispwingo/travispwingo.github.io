@@ -1,10 +1,8 @@
 import * as T from './lib/three.module.min.js';
 import { surface } from './workshop.js';
-import { zones, random, clamp, roadDistance, sites, waterAt, bridges, railings, trodden } from './realm.js';
+import { zones, random, clamp, roadDistance, sites, waterAt, bridges, railings, trodden, zoneAt } from './realm.js';
 import { built, hallowed } from './layout.js';
 import { settle } from './towns.js';
-import { skyline } from './skyline.js';
-import { atmosphere } from './atmosphere.js';
 import {
   forest,
   meadow,
@@ -18,32 +16,41 @@ import {
   coverMaterial,
 } from './woodland.js';
 import { instancer } from './landmarks.js';
-import { ground, soilMaterial, shadeGround, cast } from './groundwork.js';
+import { cast } from './groundwork.js';
 import { waters } from './waters.js';
 import { crossings } from './crossings.js';
 import { outcrops } from './crags.js';
 import { shallows } from './shallows.js';
-import { borderland } from './borderland.js';
+import { closings } from './closings.js';
+import { outside } from './world.js';
 import { texture, coat, lookPast, materialWork } from './paint.js';
 import { foliageWork } from './foliage.js';
 import { atOnce } from './steps.js';
+// How far the lens may be from the edge of the six regions before their houses and plants are put away.
+const farewell = 340;
+// Everything that stands in the six hand-made regions. The sky and the light are not made here, and the ground
+// only if the regions stand alone: then `earth(seed, height, atlas)` lays it (alone.js).
 // `entities` tells the woods where ore and herbs lie, so that nothing grows on top of them.
 // Built in short steps, so that the curtain in front of it can show how far it has come (view.js).
-export function* growing(scene, seed, height, entities = []) {
-  // Cached geometry uses fixed per-prop seeds. Only world placement consumes this stream.
+export function* growing(scene, seed, height, entities = [], earth = null) {
+  // The shapes of the plants have seeds of their own. This stream only says where they stand.
   const rand = random(seed + 937);
   const clock = { value: 0 };
   yield* materialWork();
   yield* foliageWork();
   const atlas = texture('materials');
-  const { sky, sun, lighting } = atmosphere(scene);
-  const soil = soilMaterial(atlas);
+  // All of it hangs together, so that it can be put away. The lens asks the group for its walls.
+  const home = new T.Group();
+  home.name = 'heart';
+  home.userData.walls = home.children;
+  scene.add(home);
   // How far the lens is from the hero. Leaves in between fold up.
   const sight = { value: 8 };
   const sceneryMaterial = new T.MeshStandardMaterial({
     vertexColors: true,
     flatShading: false,
     roughness: 0.9,
+    alphaToCoverage: true, // for whatever steps aside (aside.js)
   });
   // Walls, towers and rocks stop the lens (cover.js).
   sceneryMaterial.userData.blocks = true;
@@ -86,16 +93,17 @@ export function* growing(scene, seed, height, entities = []) {
       );
   };
   yield;
-  const settled = settle(scene, seed, height, sceneryMaterial);
-  yield;
-  const horizon = skyline(scene, { sky, sun });
+  const settled = settle(home, seed, height, sceneryMaterial);
   // The trunks a walking hero has to step around.
   const trunks = [...railings];
-  scene.userData.terrain = { sky, atlas, hearths: settled.hearths, trunks };
-  const { place, finish, update, addLand, addPiece } = instancer(scene, height, sceneryMaterial);
+  scene.userData.terrain = { atlas, hearths: settled.hearths, trunks };
+  const { place, finish, update, addLand, addSheet, addPiece, batches } = instancer(home, height, sceneryMaterial);
+  // The lens asks which of these copies stands in its way.
+  scene.userData.terrain.copies = batches;
   const foliage = leafMaterial(clock, sight);
   const groundCover = { material: coverMaterial(clock), shadow: false, max: reach.cover };
-  yield* waters(scene, height, clock);
+  const floor = earth?.(seed, height, atlas);
+  yield* waters(home, height, clock, !!floor, addSheet);
   const nodes = entities
     .filter((e) => e.kind === 'ore' || e.kind === 'herb')
     .map(({ x, z, kind }) => ({ x, z, kind, room: kind === 'ore' ? 3.2 : 1.8 }));
@@ -118,12 +126,16 @@ export function* growing(scene, seed, height, entities = []) {
       place(mesh, X, Z, ...rest);
   };
   crossings(height, sceneryMaterial, addPiece);
-  const woods = [];
+  const woods = [],
+    shades = [];
   for (const zone of zones) {
     yield;
     const { x, z } = zone;
-    const land = yield* ground(height, soil, { x, z, wide: 180, deep: 180, step: 1.5, rand });
-    addLand(land);
+    // So many throws have always gone into the ground of a land before its first tree. Without them every
+    // wood would move.
+    const sheet = floor && (yield* floor.lay(zone, rand));
+    if (sheet) addLand(sheet);
+    else for (let i = 0; i < 2 * 121 * 121; i++) rand();
     // Decoration has its own RNG. Increasing meadow density never moves a single tree.
     const scatter = random(seed + 221 + zone.id * 991);
     const stones = outcrops(zone, { place, height, seed, nodes });
@@ -154,6 +166,7 @@ export function* growing(scene, seed, height, entities = []) {
       }
       return shade * clamp((90 - Math.max(Math.abs(X - x), Math.abs(Z - z))) / 5, 0, 1);
     };
+    shades[zone.id] = shadeAt;
     const dye = (X, Z) => cast(groundDye(zone, X, Z, new T.Color()), shadeAt(X, Z));
     const ferny = (X, Z) => ({ ...groundCover, tint: cast(fernDye[zone.id].clone(), shadeAt(X, Z) * 0.7) });
     const [grass, bloom] = [0, 1].map((kind) => meadow(zone, kind));
@@ -215,7 +228,7 @@ export function* growing(scene, seed, height, entities = []) {
       }
     }
     yield;
-    shadeGround(land, shadeAt);
+    if (sheet) floor.shade(sheet, shadeAt);
     yield* carpet(zone, scatter, height, sow, {
       dye,
       cover: groundCover,
@@ -225,35 +238,36 @@ export function* growing(scene, seed, height, entities = []) {
     });
   }
   yield;
-  const plant = (zone, X, Z, scale, yaw, h) => woods[zone.id].plant(X, Z, scale, yaw, h);
-  yield* borderland(seed, {
-    height,
-    soil: soilMaterial(atlas, true),
-    addLand,
-    addPiece,
-    place,
-    plant,
-    material: sceneryMaterial,
-    clock,
-    lamps: settled.hearths.lights,
-  });
-  yield;
+  if (floor)
+    yield* floor.beyond({ addLand, addPiece, place, material: sceneryMaterial,
+      plant: (zone, ...where) => woods[zone.id].plant(...where) });
   finish();
-  function light(camera, player, yaw, game) {
+  // `shown` is false while the hero is in a hall under the earth.
+  function light(camera, player, shown, beam) {
+    const { x, z } = camera.position;
     clock.value = performance.now() * 0.001;
-    update(camera);
-    settled.update(camera, player, clock.value);
-    sky.position.copy(camera.position);
+    home.visible = shown && outside(x, z) < farewell;
+    if (!home.visible) return;
+    update(camera, beam);
+    settled.update(camera, player, clock.value, beam);
     sight.value = camera.position.distanceTo(player);
-    lighting(player, yaw, game);
-    horizon.update(camera, player);
   }
-  // What the hero will see first.
-  function* around(at) {
-    yield* settled.around(at);
-    yield* horizon.around(at);
-  }
-  return { update: light, around };
+  return {
+    update: light,
+    // How deep the ground lies in the shade of the crowns, 0 to 1 (stage/heart.js).
+    shade: (x, z) => shades[zoneAt(x, z).id](x, z),
+    // What the hero will see first.
+    around: settled.around,
+    // What has closed the roads that leave the six regions, save those that lead on. `footing` tells how the
+    // ground lies out there.
+    // Answers the circles that stop a walker there.
+    *close({ footing, leadsOn, until }) {
+      const { lights, fires } = settled.hearths,
+        made = yield* closings(footing, sceneryMaterial, addPiece, clock, lights, leadsOn, until);
+      fires.push(...made.fires);
+      return made.solids;
+    },
+  };
 }
 // The same in one go.
 export const scenery = (...args) => atOnce(growing(...args)).update;

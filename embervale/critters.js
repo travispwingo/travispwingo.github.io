@@ -4,8 +4,8 @@ import { pelt } from './pelt.js';
 import { Beast, frame, loft, lump, slide } from './anatomy.js';
 import { ear, eye } from './features.js';
 
-// The small and harmless: a rabbit, a squirrel, a frog, a skink and two sizes of songbird. Each is drawn about a
-// metre long, where the clay is easy to work, and shrunk when it is set down in the grass.
+// The small and harmless: a rabbit, a squirrel, a frog and a skink. Birds and hares are in beasts/. Each is
+// drawn about a metre long, where the clay is easy to work, and shrunk when it is set down in the grass.
 export const critters = {};
 const { lerp, clamp, smoothstep } = MathUtils;
 const hill = (n, a, b) => (n > a && n < b ? Math.sin((Math.PI * (n - a)) / (b - a)) : 0);
@@ -111,12 +111,6 @@ const lope = (rig, group) => {
   };
 };
 critters.Rabbit = species(rabbit, lope, { scale: 0.42, dyes: [0xf4e8d4, 0xc09c70, 0x8a6644, 0x4a3628] });
-critters['Snow hare'] = species(
-  rabbit, lope, { scale: 0.46, dyes: [0xffffff, 0xeaf2fa, 0xc4d4e8, 0x4a5468] }
-);
-critters['Dusk hare'] = species(
-  rabbit, lope, { scale: 0.42, dyes: [0xf0dcff, 0xb494d8, 0x7a5cac, 0x3a2a60] }
-);
 
 function squirrel() {
   const at = frame([0, 0.68, 0.3], 0.06, 1);
@@ -346,99 +340,3 @@ critters.Skink = species(
   },
   { scale: 0.34, dyes: [0xffe08a, 0xff8a24, 0x9a3a18, 0x2a1c20] },
 );
-
-function songbird(wing) {
-  const at = frame([0, 0.66, 0.24], 0, 1);
-  const s = new Beast([
-    ['root', null, 0, 0.42, 0],
-    ['head', 'root', ...at([0, -0.06, -0.04])],
-    ['wing1L', 'root', 0.14, 0.52, 0.1],
-    ['wing2L', 'wing1L', 0.46, 0.54, 0.12],
-    ['tail1', 'root', 0, 0.4, -0.3],
-    ['legL', 'root', 0.07, 0.26, 0.0],
-  ]);
-  s.hide(
-    [
-      loft(['root', 'root', 'root', 'tail1'], [
-        [0, 0.54, 0.16, 0.13, 0.14, 0.13],
-        [0, 0.44, 0.03, 0.18, 0.17, 0.18],
-        [0, 0.38, -0.18, 0.12, 0.11, 0.12],
-        [0, 0.38, -0.34, 0.06, 0.05, 0.05],
-      ]),
-      at.lump('head', [0, 0.03, 0.02], [0.145, 0.14, 0.15], [0, 0, 0], { k: 0.04 }),
-    ],
-    (x, y, z, n) => {
-      const [a, b, c] = at.home(x, y, z);
-      if (c > -0.12 && b > -0.04) return slide(
-        3, b > 0.09 ? 2 : 1, 0.055, 0.075, Math.hypot(a - 0.12, b - 0.04, c - 0.08)
-      );
-      return n.y > 0 ? 2 : slide(0.9, 0, 0.42, 0.3, y);
-    },
-    {
-      step: 0.09, closer: [[[0, 0.52, 0.1], [0.24, 0.92, 0.5], 0.058]], layer: pelt.sleek, grain: 1.4,
-      legs: 0,
-    },
-  );
-  s.tube(
-    [[0, 0.015, 0.13, 0.08, 0.07], [0, 0.005, 0.22, 0.035, 0.035], [0, -0.01, 0.29, 0]].map(at),
-    [0x5a4a3a, 0x2a2420], { sides: 5, layer: pelt.plain, bone: 'head' }
-  );
-  eye(
-    s, at([0.13, 0.045, 0.08]), at.way([1, 0.1, 0.4]), 0.055, 0x1a1210,
-    { calm: true, slant: 0, hood: 0.05, deep: 0, tall: 0.95, spot: 0.7 }
-  );
-  const vane = { steps: 2, coat: false, bow: 0.04, droop: 0.04 };
-  for (const i of [0, 1])
-    s.quill([0.02 * i, 0.42, -0.28], [0.12 * i, 0.02, -1], 0.42, 0.12, wing, { ...vane, bone: 'tail1' });
-  // Three broad feathers to a joint are a wing at this size.
-  for (let i = 0; i < 3; i++) {
-    s.quill(
-      [0.2 + 0.11 * i, 0.55, 0.14], [0.1 * i, 0, -1], 0.36 + 0.02 * i, 0.19, wing,
-      { ...vane, bone: 'wing1L', pair: true }
-    );
-    s.quill(
-      [0.5 + 0.09 * i, 0.55, 0.13 - 0.03 * i], [0.25 + 0.45 * i, 0, -1], 0.38, 0.17, wing,
-      { ...vane, bone: 'wing2L', pair: true }
-    );
-  }
-  s.tube(
-    [[0.07, 0.3, 0.0, 0.03], [0.075, 0.1, 0.02, 0.022], [0.08, 0.02, 0.1, 0.02], [0.08, 0.015, 0.16, 0]],
-    0x8a5a3a, { sides: 4, layer: pelt.plain, bone: 'legL', pair: true }
-  );
-  return s;
-}
-const flit = (rig, group) => {
-  const feel = follow(),
-    { root, head, tail1 } = rig;
-  return (t, moving) => {
-    const { go } = feel(t, { go: [group.userData.flies ? 1 : 0, 16] });
-    const pick = (1 - go) * smoothstep(Math.sin(t * 1.9), 0.35, 0.6),
-      hop = moving && !group.userData.flies ? Math.abs(Math.sin(t * 13)) : 0,
-      beat = Math.sin(t * 44);
-    root.position.y = root.userData.rest.y + 0.18 * hop;
-    root.rotation.x = 0.75 * pick - 0.45 * go;
-    head.rotation.set(
-      0.35 * pick + 0.4 * go,
-      (1 - go) * 0.5 * Math.sign(Math.sin(t * 2.3)) * smoothstep(Math.abs(Math.sin(t * 2.3)), 0.1, 0.3), 0
-    );
-    tail1.rotation.x = -0.12 * pick + 0.16 * Math.max(0, Math.sin(t * 6)) ** 4 * (1 - go);
-    for (const [side, k] of [['L', 1], ['R', -1]]) { // prettier-ignore
-      const wing = rig['wing1' + side];
-      // Closed, the wing lies flat along the flank. A real one folds in three; this one is drawn in instead, and
-      // nobody can tell at that size.
-      wing.scale.set(lerp(0.3, 1, go), 1, lerp(1.1, 1, go));
-      wing.position.copy(wing.userData.rest);
-      wing.position.x -= k * 0.02 * (1 - go);
-      wing.position.y += 0.02 * (1 - go);
-      wing.rotation.set(lerp(0.06, 0, go), k * lerp(0.2, 0, go), k * lerp(-1.1, 0.15 + 0.95 * beat, go));
-      rig['wing2' + side].rotation.set(0, 0, k * 0.45 * Math.sin(t * 44 - 0.9) * go);
-      rig['leg' + side].rotation.x = 0.9 * go;
-    }
-  };
-};
-const bird = (scale, dyes, wing) => species(() => songbird(wing), flit, { scale, dyes });
-critters.Robin = bird(0.3, [0xf4ece0, 0xe07030, 0x7a6248, 0x3a2c24], [0x8a6e50, 0x4a382c]);
-critters.Tit = bird(0.28, [0xfff4b0, 0xf0f4f8, 0x4a86c4, 0x1c2c4c], [0x5a96d0, 0x2a4470]);
-critters.Crow = bird(0.52, [0x3a3a4c, 0x2c2c3c, 0x24243a, 0x12121c], [0x34344e, 0x1a1a2a]);
-critters.Lilac = bird(0.3, [0xffe8ff, 0xc88af0, 0x7a50c8, 0x38246c], [0x9a70e0, 0x4c3490]);
-critters.Bunting = bird(0.32, [0xffffff, 0xf0f4fa, 0xa8b4c8, 0x343a4a], [0xe4eaf4, 0x4c5466]);

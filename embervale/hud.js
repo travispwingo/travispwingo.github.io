@@ -12,7 +12,10 @@ import { lootWindow } from './loot.js';
 import { surroundings } from './surroundings.js';
 import { brushUp } from './icons.js';
 import { stepInto } from './desk.js';
-import { pin } from './guidebook.js';
+import { pin, tale } from './guidebook.js';
+import { LAST } from './tables/climb.js';
+import { aim, ripe, tally } from './goals.js';
+import { farther } from './roadbook.js';
 
 export function heads(g, { studio, menu, cast }) {
   const { p } = g,
@@ -28,30 +31,43 @@ export function heads(g, { studio, menu, cast }) {
   menu.onEscape(() => (loot.showing ? (loot.close(), true) : around.close()));
 
   // ——— Quests ———
-  const tracker = $('#tracker');
-  let tracked = '';
+  const tracker = $('#tracker'),
+    ways = new Map(); // quest -> { el, metres, at, x, z }: how far it is, measured from where the hero was then
+  let tracked = '',
+    measured = 0;
+  // The way to a goal is looked for along the roads, so there is one search at a time, and none for whoever stands still.
+  function drawWays() {
+    if (g.time - measured < 0.5 && g.time >= measured) return;
+    const stale = [...ways].filter(([q, way]) => q === g.followed || !way.at || Math.hypot(p.x - way.x, p.z - way.z) > 25);
+    const [next] = stale.sort(([a, v], [b, w]) => (b === g.followed) - (a === g.followed) || v.at - w.at);
+    if (!next) return;
+    const [q, way] = next;
+    measured = g.time;
+    Object.assign(way, { at: g.time, x: p.x, z: p.z });
+    const goal = g.flight ? null : g.whereto(q),
+      metres = goal ? g.distanceTo(goal, q === g.followed ? 'lead' : 'track') : 0,
+      words = metres > 40 ? ' · ' + farther(Math.ceil(metres / 10) * 10) : '';
+    if (way.el.textContent !== words) way.el.textContent = words;
+  }
   function drawTracker() {
     // The one he follows comes first, then those of the land he is in.
-    const rank = (q) => (q === g.followed ? 0 : q.zone === g.zone.id ? 1 : 2),
+    const rank = (q) => (q === g.followed ? 0 : q.zone === g.zone.id || q.land === g.zone.id ? 1 : 2),
       list = p.corpse ? [] : g.journal.filter((q) => g.tracked(q)).sort((a, b) => rank(a) - rank(b));
     const numbers = g.journal.map((q) => q.id).join('.');
     const counts = list.map((q) => q.id + ':' + g.progress(q)).join(),
       state = p.corpse ? 'corpse' : counts && [counts, p.follow.quest, numbers].join(' ');
-    // With nothing to do, a quiet line points at the closest person with work.
-    const patron = state || g.flight ? null : g.nearest((e) => g.questMark(e) === '!', 60);
-    const now = state || 'idle' + (patron?.name || '');
+    // With nothing to do, a quiet line points at the closest person with work, or at a land that has some.
+    const call = state || g.flight ? null : g.calling;
+    const now = state || 'idle' + (call?.words || '');
     if (now === tracked) return;
     tracked = now;
     const back = grip(tracker);
     tracker.replaceChildren();
-    if (patron)
+    ways.clear();
+    if (call)
       tracker.append(
-        make(
-          'button.hint',
-          { onclick: () => g.route(patron, true) },
-          make('i', null, '!'),
-          patron.name + ' has work for you',
-        ),
+        make('button.hint', { onclick: () => g.route(call.to, call.to.kind === 'npc') }, make('i', null, '!'),
+          call.words),
       );
     if (!state) return;
     tracker.append(make('button.log', { onclick: () => menu.key('Quests') }, p.corpse ? 'Spirit' : 'Quests'));
@@ -65,13 +81,17 @@ export function heads(g, { studio, menu, cast }) {
         ),
       );
     for (const q of list.slice(0, 4)) {
-      const n = g.progress(q),
-        ready = n >= q.need;
+      const ready = ripe(g, q),
+        count = tally(g, q),
+        far = make('span');
+      ways.set(q, { el: far, at: 0 });
       const words = make(
         'button.name',
         { 'data-at': 'name:' + q.id, onclick: () => g.route(...g.path(q)) },
+        // One step of a longer tale says which.
+        tale(q),
         make('b', null, q.name),
-        make('small', null, ready ? 'Return to ' + q.receiver.name : n + '/' + q.need + ' ' + short(q)),
+        make('small', null, ready || !count ? aim(g, q) : count + ' ' + short(q), far),
       );
       tip(words, () => textTip(q.name, q.task, 'Click to travel there'));
       const off = make('button.off', { onclick: () => (g.trackQuest(q, false), drawTracker()) }, '×');
@@ -91,13 +111,13 @@ export function heads(g, { studio, menu, cast }) {
   const xp = $('#experience');
   function drawExperience() {
     const need = xpFor(p.level),
-      full = p.level === 20;
+      full = p.level >= LAST;
     fill(xp, full ? 1 : p.xp / need);
     xp.style.setProperty('--rest', (full ? 0 : clamp(((p.xp + p.rested) / need) * 100, 0, 100)) + '%');
   }
   tip(xp, () =>
-    p.level === 20
-      ? textTip('Level 20', 'There is nothing left to prove. There is plenty left to do.')
+    p.level >= LAST
+      ? textTip('Level ' + LAST, 'There is nothing left to prove. There is plenty left to do.')
       : textTip(
           'Experience',
           p.xp + ' / ' + xpFor(p.level) + ' to level ' + (p.level + 1),
@@ -183,6 +203,7 @@ export function heads(g, { studio, menu, cast }) {
       frames.update();
       bars.update();
       drawTracker();
+      drawWays();
       drawExperience();
       drawHovered();
       clearNames();
@@ -215,8 +236,8 @@ export function heads(g, { studio, menu, cast }) {
 }
 // A few words for the tracker: what is being counted.
 function short(q) {
+  if (q.short) return q.short;
   if (q.trophy) return q.trophy;
-  if (q.kind === 'visit') return 'Speak with ' + q.receiver.name;
   if (q.kind === 'beacon') return 'Beacon relit';
   if (q.kind === 'herb') return 'Plants gathered';
   if (q.kind === 'goods') return q.goods === 'fish' ? 'Silverfin' : materials[q.goods].name;

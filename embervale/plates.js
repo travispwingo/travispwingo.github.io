@@ -4,6 +4,7 @@ import { species } from './bestiary.js';
 import { options } from './settings.js';
 import { dist } from './realm.js';
 import { $ } from './ui.js';
+import { margins } from './margins.js';
 
 // Words that float in the world: names and health over heads, and the numbers of a fight.
 const spot = new Vector3();
@@ -15,6 +16,15 @@ const drops = [0, -26, -52, -78]; // the same for those that rise from below a n
 const spread = 0.7; // how much of that way they are thrown at once
 const flight = 104; // how far up a number gets, with its own height
 const life = { plain: 1.15, crit: 1.5, words: 1.5 };
+// Five levels above the hero and more: a red skull before the number, in the colour of the word around it. A dark
+// edge keeps it clear of snow and sky.
+export const skull =
+  '<svg class="skull" viewBox="0 0 20 20" width="1.35em" height="1.35em" style="vertical-align:-.3em;margin-right:.15em" ' +
+  'aria-label="Far too strong for you"><path fill="currentColor" stroke="black" stroke-width="1.6" paint-order="stroke" ' +
+  'fill-rule="evenodd" d="M10 1.6c4.9 0 8 3.1 8 7.4 0 2.4-1 4.2-2.6 5.3v2.3c0 1-.7 1.8-1.7 1.8H6.3c-1 0-1.7-.8-1.7-1.8v-2.3' +
+  'C3 13.2 2 11.4 2 9c0-4.3 3.1-7.4 8-7.4ZM6.6 7.4c-1.4 0-2.3 1-2.2 2.3.1 1.3 1.1 2.1 2.4 1.9 1.3-.2 2.2-1.1 2.1-2.4' +
+  '-.1-1.2-1.1-1.8-2.3-1.8Zm6.8 0c-1.2 0-2.2.6-2.3 1.8-.1 1.3.8 2.2 2.1 2.4 1.3.2 2.3-.6 2.4-1.9.1-1.3-.8-2.3-2.2-2.3Z' +
+  'M10 11.4l-1.2 2.3h2.4ZM7.6 15.6v2h1v-2Zm1.9 0v2h1v-2Zm1.9 0v2h1v-2Z"/></svg>';
 
 export function plates(game, camera) {
   const p = game.p,
@@ -67,7 +77,9 @@ export function plates(game, camera) {
       l.el.hidden = false; // or it would measure nothing
       [l.wide, l.high] = [l.el.offsetWidth, l.el.offsetHeight];
     }
-    [l.left, l.bottom] = at;
+    // Nothing is cut off by the edge of the page.
+    const most = innerWidth - l.wide / 2 - 4;
+    [l.left, l.bottom] = [Math.round(Math.max(l.wide / 2 + 4, Math.min(at[0], most))), at[1]];
     if (low !== undefined) l.bottom = Math.max(l.bottom, roof + l.high);
     l.id = id;
     placed.push(l);
@@ -80,10 +92,17 @@ export function plates(game, camera) {
       rank = (l) => (l.id === game.focus ? 0 : passing(l) ? 4 : { npc: 1, enemy: 2 }[l.id.kind] ?? 3);
     // Friends keep their order, or their names would change places at every step.
     placed.sort((a, b) => rank(a) - rank(b) || (a.id.companion && b.id.companion ? 0 : b.bottom - a.bottom));
-    const done = [];
+    // They rise above a line of news and above the sign that leads the way. Under a frame or a list they are not shown.
+    const { fixed, passing: told, sign } = margins(),
+      card = (r) => ({ left: (r.left + r.right) / 2, wide: r.width, top: r.top, high: r.height }),
+      done = told.map(card),
+      under = (l) =>
+        fixed.some((r) => Math.min(l.left + l.wide / 2, r.right) - Math.max(l.left - l.wide / 2, r.left) > 1
+          && Math.min(l.top + l.high, r.bottom) - Math.max(l.top, r.top) > 1);
+    if (sign) done.push(sign);
     for (const l of placed) {
-      const clash = (up) =>
-        done.find(
+      const clash = (up, others = done) =>
+        others.find(
           (o) =>
             Math.abs(o.left - l.left) < (o.wide + l.wide) / 2 + 4 &&
             l.bottom - up > o.top &&
@@ -99,6 +118,18 @@ export function plates(game, camera) {
       l.fresh = !l.el.hidden;
       if (!l.fresh) continue;
       l.top = l.bottom - l.shift - l.high;
+      let hidden = under(l);
+      // Whom he fights keeps his name: without room above the news it stands below them.
+      if (hidden && l.id === game.focus) {
+        const others = [...done, ...fixed.map(card)];
+        let down = 0,
+          above;
+        for (let tries = 5; tries-- && (above = clash(-down, others)); )
+          down = above.top + above.high - l.bottom + l.high + 1;
+        if (!above && down < innerHeight / 3) [l.shift, l.top, hidden] = [-down, l.bottom + down - l.high, false];
+      }
+      l.el.style.visibility = hidden ? 'hidden' : '';
+      if (l.el.style.visibility) continue;
       done.push(l);
       l.el.style.transform =
         'translate(' + l.left + 'px,' + Math.round(l.bottom - l.shift) + 'px) translate(-50%,-100%)';
@@ -119,7 +150,7 @@ export function plates(game, camera) {
     } else if (e.kind === 'player') {
       if (!options.names) return;
       if (e.companion) style += ' companion';
-      else if (d > 15 || d < 1.8 || game.entities.some((n) => n.kind === 'npc' && dist(e, n) < 2.8)) return;
+      else if (d > 15 || d < 1.8 || game.around.some((n) => n.kind === 'npc' && dist(e, n) < 2.8)) return;
       words = (e.speaking > now ? '<b>' + e.speech + '</b>' : '') + words;
     } else if (e.kind === 'enemy') {
       if (!options.plates && e !== game.focus) return;
@@ -131,7 +162,7 @@ export function plates(game, camera) {
       // The name itself tells whether it would begin a fight.
       style += species[e.species].meek && !e.engaged ? ' neutral' : ' hostile';
       if (e.rank !== 'normal') style += ' ' + e.rank;
-      words = '<span><span class="' + hue + '">' + e.level + '</span> ' + words + (e.leads ? ' ❖' : '') + '</span>';
+      words = '<span><span class="' + hue + '">' + (gap > 4 ? skull : '') + e.level + '</span> ' + words + (e.leads ? ' ❖' : '') + '</span>';
       if (e.engaged || e.hp < e.max) words += '<span class="plate"><i></i></span>';
       if (e.casting) words += '<span class="cast"><i></i><em>' + e.casting.name + '</em></span>';
     } else if (e.kind === 'wild') {
@@ -209,7 +240,7 @@ export function plates(game, camera) {
       self = !word && !xp && (f.me || (f.kind === 'heal' && dist(f, p) < 0.6)),
       fall = self && f.kind !== 'heal',
       // Whoever moves on takes the numbers along.
-      whose = f.me || xp ? p : (f.id !== undefined && game.entities.find((e) => e.id === f.id)) || null;
+      whose = f.me || xp ? p : (f.id !== undefined && game.byId(f.id)) || null;
     // The same word twice over one head says nothing new.
     const said = (n) => n.whose === whose && n.f.text === f.text && now - n.born < 1;
     if (word && [...numbers].some(said)) return;
@@ -259,7 +290,7 @@ export function plates(game, camera) {
       if (seen.has(f) || !f.text) continue;
       const age = impactProgress(f, now, p.job);
       if (age < 0) continue;
-      const e = f.id === undefined ? null : game.entities.find((o) => o.id === f.id),
+      const e = f.id === undefined ? null : game.byId(f.id),
         tall = models.get(e)?.userData.height;
       strike(f, tall ? tall * (species[e.species]?.scale || 1) : 2.2);
     }

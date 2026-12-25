@@ -1,7 +1,7 @@
 import * as T from './lib/three.module.min.js';
 import { brushes, cells, ramp } from './brushes.js';
 import { spriteCorners, cellCoord } from './spells.js';
-import { air } from './climate.js';
+import { air, aloft } from './climate.js';
 import { rainfall } from './rainfall.js';
 import { towns, origins, townAt } from './plots.js';
 
@@ -470,7 +470,7 @@ export function weather(scene, g) {
   return (t, camera) => {
     const dt = Math.min(0.1, Math.max(0, t - last));
     last = t;
-    const place = g.dungeon ? depths[g.dungeon.theme] : zones[g.zone.id][g.night ? 'night' : 'day'];
+    const place = g.dungeon ? depths[g.dungeon.theme] : zones[aloft.like ?? g.zone.like][g.night ? 'night' : 'day'];
     // Let the old air clear before the new region's drifts in.
     presence = Math.min(1, Math.max(0, presence + (place === current ? dt : -dt) * 1.4));
     if (place !== current && presence === 0) {

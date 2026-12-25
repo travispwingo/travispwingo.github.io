@@ -1,8 +1,8 @@
-import { MathUtils } from './lib/three.module.min.js';
 import { canvasOf } from './gallery.js';
+import { random, smoothstep } from './rulers.js';
 
-// The brushes behind pelt.js: one painter for each tile of fur, horn, scales, leather, stone and lava. All of them
-// repeat without a seam. A painter may return a second one, whose picture goes into the alpha channel.
+// The brushes behind pelt.js: one painter for each tile of fur, horn, scales, leather, stone and lava. All of
+// them repeat without a seam. A painter may return a second one, whose picture goes into the alpha channel.
 export const size = 512;
 const tau = Math.PI * 2;
 
@@ -137,6 +137,7 @@ function combed(c, rand, { count, wide, long, low, high, stray, shade }) {
 const shaggy = { count: 470, wide: 27, long: 138, low: 0.72, high: 0.88, stray: 0.42, shade: 0.46 };
 // Long flat locks for manes, tails and fringes, running from root (top) to tip.
 function locks(c, rand) {
+  c.lineCap = 'round';
   c.fillStyle = grey(0.62);
   c.fillRect(0, 0, size, size);
   const list = Array.from({ length: 64 }, () => ({
@@ -191,8 +192,8 @@ function locks(c, rand) {
     });
   };
 }
-// Markings for a coat, one kind to a channel: broken rings in red, the shade inside them in green, solid spots in
-// blue. Every edge is soft, so a weak marking is a small one.
+// Markings for a coat, one kind to a channel: broken rings in red, the shade inside them in green, solid
+// spots in blue. Every edge is soft, so a weak marking is a small one.
 function rosettes(c, rand) {
   c.fillStyle = '#000';
   c.fillRect(0, 0, size, size);
@@ -344,7 +345,7 @@ function cells(c, rand, count, pad, crease, near = 2) {
             } else if (d < next) next = d;
           }
       first = Math.sqrt(first);
-      const edge = MathUtils.smoothstep(Math.sqrt(next) - first, 0, crease);
+      const edge = smoothstep(Math.sqrt(next) - first, 0, crease);
       const light = (0.3 + 0.7 * edge) * (0.72 + 0.2 * who.r) * (1.06 - 0.3 * (first / pad)) * 255;
       const at = 4 * (y * size + x);
       image.data[at] = image.data[at + 1] = image.data[at + 2] = Math.min(255, light);
@@ -453,6 +454,7 @@ function scratches(c, rand, count, long, dark) {
 }
 // One plate of shell, from the root tucked under its neighbour (top) to the worn lip (bottom).
 function shell(c, rand) {
+  c.lineCap = 'round';
   daubed(c, rand, 0.66, 0.5);
   const g = c.createLinearGradient(0, 0, 0, size);
   for (const [at, tone, a] of [
@@ -527,6 +529,7 @@ function shell(c, rand) {
 }
 // Cut stone: chipped flakes with one lit edge, and a few long cracks.
 function stone(c, rand) {
+  c.lineCap = 'round';
   daubed(c, rand, 0.66, 0.7);
   for (const { x, y, r, q } of scatter(rand, 46)) {
     const w = 12 + 34 * r * r,
@@ -568,9 +571,11 @@ function stone(c, rand) {
   }
   scratches(c, rand, 20, 40, 0.3);
 }
-// The crust on cooled lava: plates that fit together, each chipped and lit along its upper edge. The second picture
-// says how near the next seam is, so that the shader can open the seams as wide as the heat there asks for.
+// The crust on cooled lava: plates that fit together, each chipped and lit along its upper edge. The second
+// picture says how near the next seam is, so that the shader can open the seams as wide as the heat there
+// asks for.
 function crust(c, rand) {
+  c.lineCap = 'round';
   const cells = 6,
     room = size / cells,
     lay = rand();
@@ -614,8 +619,8 @@ function crust(c, rand) {
           } else if (d < next) next = d;
         }
       const seam = (next - first) / (2 * Math.sqrt(next)),
-        edge = MathUtils.smoothstep(seam, 1, 9),
-        rim = MathUtils.smoothstep(seam, 16, 7) * edge,
+        edge = smoothstep(seam, 1, 9),
+        rim = smoothstep(seam, 16, 7) * edge,
         dx = u - px[who],
         dy = v - py[who];
       // The plate leans a little, and its upper lip catches the light.
@@ -784,7 +789,7 @@ function tileable(c, rect) {
   }
 }
 const third = 1 / 3;
-export const painters = {
+const painters = {
   fur,
   scales,
   hide,
@@ -831,3 +836,26 @@ export const painters = {
   stone,
   crust,
 };
+// The tiles in their order, which is that of `pelt` in pelt.js.
+export const layers = Object.keys(painters);
+const coloured = new Set(['gilt', 'armour', 'rosette']);
+// The bytes of one tile, with its brightness in alpha, where it polishes the raised parts. Grey tiles are
+// balanced around one mid value so that a dye keeps its own lightness whichever tile carries it.
+export function paintCoat(name) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext('2d', { willReadFrequently: true }),
+    relief = painters[name](c, random(layers.indexOf(name) * 97 + 11)),
+    { data: rgb } = c.getImageData(0, 0, size, size);
+  relief?.();
+  const cut = relief && c.getImageData(0, 0, size, size).data;
+  let sum = 0;
+  for (let i = 0; i < rgb.length; i += 4) sum += (rgb[i] / 255) ** 2.2;
+  const level = coloured.has(name) ? 1 : (0.4 / (sum / (size * size))) ** (1 / 2.2);
+  for (let i = 0; i < rgb.length; i += 4) {
+    const value = rgb[i] * 0.3 + rgb[i + 1] * 0.59 + rgb[i + 2] * 0.11;
+    for (let k = 0; k < 3; k++) rgb[i + k] = Math.min(255, rgb[i + k] * level);
+    rgb[i + 3] = cut ? cut[i] : value;
+  }
+  return rgb;
+}

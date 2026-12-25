@@ -52,7 +52,7 @@ export const company = {
     e.down = 0;
     e.goal = null;
     e.stage = 0;
-    for (const m of this.entities) m.threat?.delete(e);
+    for (const m of this.around) m.threat?.delete(e);
     if (e.zone < 6) {
       const z = zones[e.zone];
       e.x = z.x + (Math.random() - 0.5) * 14;
@@ -61,7 +61,7 @@ export const company = {
   },
   // Fill the empty places with whoever this party is missing.
   assemble() {
-    const pool = this.entities.filter((e) => e.kind === 'player' && !e.companion);
+    const pool = this.residents('player').filter((e) => !e.companion);
     const near = (e) => dist(e, this.p);
     pool.sort((a, b) => near(a) - near(b));
     const roles = [this.p.job, ...this.party.map((m) => m.job)];
@@ -129,14 +129,14 @@ export const company = {
         e.cool = t + 2.3 / haste;
         e.cast = t;
         this.heal(hurt.u, 0.22 * (0.4 + 0.6 * heart), { by: e });
-        for (const m of this.entities) if (m.engaged && m.threat) this.threaten(m, e, base * 0.3);
+        for (const m of this.around) if (m.engaged && m.threat) this.threaten(m, e, base * 0.3);
         return;
       }
     }
     let foe = null,
       best = 34;
     const mine = this.focus?.kind === 'enemy' && this.focus.engaged && this.live(this.focus) ? this.focus : null;
-    for (const m of this.entities) {
+    for (const m of this.around) {
       if (m.kind !== 'enemy' || !m.engaged || !this.live(m) || this.held(m, 'hex')) continue;
       let d = dist(m, e);
       // The tank peels loose enemies. Others finish what the hero started, unless their healer is in trouble.
@@ -180,7 +180,7 @@ export const company = {
   get besides() {
     const { x, z } = this.p,
       side = (r) => ({ x: x - r * Math.cos(this.playerYaw), z: z + r * Math.sin(this.playerYaw) });
-    return [side(1.58), side(-1.58)].find((spot) => this.vacant(spot)) || side(1.58);
+    return [side(1.58), side(-1.58)].find((spot) => this.vacant(spot)) || (this.afield && this.trail.at(-2)) || side(1.58);
   },
   updatePet(dt) {
     const p = this.p,
@@ -219,7 +219,8 @@ export const company = {
       pet.z = p.z;
     }
     if (!target) {
-      if (dist(pet, goal) > 0.55) this.walk(pet, goal, dt * Math.min(15, 6.5 + dist(pet, goal)));
+      if (dist(pet, goal) > 0.55)
+        this.walk(pet, !this.afield || this.walkable(pet, goal) ? goal : this.track(pet, goal), dt * Math.min(15, 6.5 + dist(pet, goal)));
       return;
     }
     const range = dist(pet, target);
@@ -231,7 +232,8 @@ export const company = {
     this.nextPet = t + 1.8 / this.haste;
     pet.strike = t;
     const rank = p.pets[p.pet];
-    const dmg = this.power * 0.25 * (1 + rank * 0.05 + (p.pet >= 2 ? 0.15 : 0) + (p.command === 1 ? 0.08 : 0)) * tuning(p, 'pet', 'dmg');
+    const dmg = this.power * 0.2 * (1 + rank * 0.05 + (p.pet >= 2 ? 0.15 : 0) + (p.command === 1 ? 0.08 : 0)) * tuning(p, 'pet', 'dmg') *
+      this.mod(p, 'pack');
     this.assail(target, dmg * (0.9 + Math.random() * 0.2), { by: pet, school: 'blood', crit: 5, plain: true, threat: 2.5 });
   },
   growl(e) {
@@ -258,7 +260,7 @@ export const company = {
     pet.order = what;
     if (what === 'follow') {
       this.auto = false;
-      for (const e of this.entities) if (e.threat?.has(pet)) e.threat.set(pet, 0);
+      for (const e of this.around) if (e.threat?.has(pet)) e.threat.set(pet, 0);
     }
   },
   updateBot(e, dt) {
@@ -267,16 +269,13 @@ export const company = {
       return;
     }
     if (!e.goal) {
-      const choices = this.entities.filter(
-        (a) =>
-          a.zone === e.zone &&
-          a.kind === ['npc', 'enemy', 'herb'][e.stage] &&
-          (e.stage !== 1 || (a.rank === 'normal' && !a.pack && dist(a.home, zones[e.zone]) < 60)),
-      );
+      const all = this.residents(['npc', 'enemy', 'herb'][e.stage], e.zone);
+      const choices =
+        e.stage !== 1 ? all : all.filter((a) => a.rank === 'normal' && !a.pack && dist(a.home, zones[e.zone]) < 60);
       e.goal = choices[Math.floor(Math.random() * choices.length)];
     }
     // Speak from the side so waiting visitors don't stand in front of the quest giver.
-    const approach = e.stage === 0 ? { x: e.goal.x + (e.id % 2 ? 2 : -2), z: e.goal.z - 0.72 } : e.goal;
+    const approach = e.stage === 0 ? { x: e.goal.x + (e.nr % 2 ? 2 : -2), z: e.goal.z - 0.72 } : e.goal;
     if (dist(e, approach) > (e.stage === 0 ? 0.36 : 1.9)) this.walk(e, approach, dt * 3.7);
     else {
       if (e.stage === 0) e.yaw = Math.atan2(e.goal.x - e.x, e.goal.z - e.z);

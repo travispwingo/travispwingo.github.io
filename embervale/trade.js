@@ -1,7 +1,8 @@
 // Belongings and what they are worth: spoils, the bag, vendors, crafting, food, gathering and fishing.
 import { zones, stats, gear, dist, classes } from './realm.js';
 import { roll, money, kinds, mending, resale } from './items.js';
-import { materials, goods, recipes, trades, silverfin, waters } from './crafts.js';
+import { LAST } from './tables/climb.js';
+import { goodInfo, materials, goods, recipes, trades, waters } from './crafts.js';
 
 // How a thing sounds in the hand.
 const feel = (it) =>
@@ -28,8 +29,7 @@ export const trade = {
     else if (key === 'fish') p.fish += n;
     else if (key in p.goods) p.goods[key] += n;
     else p.mats[key] += n;
-    const name = key === 'potion' ? 'Health Potion' : (key === 'fish' ? silverfin : goods[key] || materials[key]).name;
-    this.log('Received · ' + name + (n > 1 ? ' ×' + n : ''), 'loot');
+    this.log('Received · ' + goodInfo(key).name + (n > 1 ? ' ×' + n : ''), 'loot');
   },
   usable(item) {
     return !this.unfit(item);
@@ -138,7 +138,7 @@ export const trade = {
     if (n <= 0) return;
     if (key === 'fish') p.fish -= n;
     else p.mats[key] -= n;
-    p.coin += n * (key === 'fish' ? silverfin : materials[key]).value;
+    p.coin += n * goodInfo(key).value;
     this.sound('coin');
     this.save();
   },
@@ -261,36 +261,43 @@ export const trade = {
     const p = this.p;
     if (!this.live(e)) return;
     if (e.kind === 'chest') {
-      p.chests.push(e.key);
-      const { level } = zones[e.zone];
+      if (typeof e.key === 'number') p.chests.push(e.key);
+      else this.unlock(e);
+      const level = e.level ?? zones[e.zone].level;
       this.loot(roll(level + 2, Math.random() < 0.3 ? 3 : 2, p.job));
       p.coin += 6 + level * 3;
       this.say('You found gear and ' + money(6 + level * 3) + '.');
     } else if (e.kind === 'beacon') {
-      e.until = this.time + 24;
+      this.gone(e, this.time + 24);
       this.advance('beacon', e.zone);
       this.xp(20);
       this.effect(e, 'The beacon burns!', 0xffb13f, null, { kind: 'buff', school: 'fire' });
     } else {
-      const trade = e.kind === 'herb' ? 'herbalism' : 'mining';
-      e.until = this.time + 60;
-      this.gain((e.kind === 'herb' ? 'herb' : 'ore') + e.zone, Math.random() < 0.2 + p.skill[trade] / 200 ? 2 : 1);
-      if (p.skill[trade] < Math.min(100, 20 + e.zone * 18) && Math.random() < 0.75) {
+      // What grows in the open land says itself which of the six sorts it gives.
+      const trade = e.kind === 'herb' ? 'herbalism' : 'mining',
+        good = e.good ?? e.kind + e.zone,
+        sort = Number(good.slice(-1)),
+        abroad = e.good ? this.world.level(e.x, e.z) : 0;
+      this.gone(e, this.time + (abroad ? 240 : 60));
+      this.gain(good, Math.random() < 0.2 + p.skill[trade] / 200 ? 2 : 1);
+      if (p.skill[trade] < Math.min(100, 20 + sort * 18) && Math.random() < 0.75) {
         p.skill[trade]++;
         this.log((trade === 'herbalism' ? 'Herbalism' : 'Mining') + ' increased to ' + p.skill[trade] + '.');
       }
       if (e.kind === 'herb') this.advance('herb', e.zone);
-      this.xp(6 + zones[e.zone].level * 2);
+      this.xp(6 + (abroad || zones[e.zone].level) * 2);
     }
     this.save();
   },
   spoils(e, s) {
     const p = this.p,
       list = [];
+    // Nobody can wear more than the last level gives, so nothing pays more.
     const chance = Math.random,
+      level = Math.min(LAST, e.level),
       big = ['boss', 'world'].includes(e.rank);
     const beast = s.type === 'beast' || s.type === 'giant' || s.type === 'dragon';
-    let coin = Math.round((1 + e.level * 0.9) * (s.type === 'humanoid' ? 2.2 : 0.8) * (0.7 + chance() * 0.6));
+    let coin = Math.round((1 + level * 0.9) * (s.type === 'humanoid' ? 2.2 : 0.8) * (0.7 + chance() * 0.6));
     if (e.rank !== 'normal') coin *= big ? 14 : 3;
     if (beast && chance() < 0.5) list.push({ good: 'meat', n: 1 });
     if (beast && chance() < 0.5) list.push({ good: 'hide', n: 1 });
@@ -298,7 +305,7 @@ export const trade = {
     if ((s.type === 'undead' || s.type === 'elemental') && chance() < 0.5) list.push({ good: 'essence', n: 1 });
     if (chance() < 0.12) list.push({ good: 'potion', n: 1 });
     if (chance() < 0.06) list.push({ good: 'mana', n: 1 });
-    const drop = (q, l = e.level) => list.push({ item: roll(l, q, p.job) });
+    const drop = (q, l = level) => list.push({ item: roll(l, q, p.job) });
     if (e.rank === 'normal') {
       const n = chance();
       if (n < 0.012) drop(3);
@@ -310,8 +317,8 @@ export const trade = {
       if (n < 0.05) drop(3);
       else if (n < 0.4) drop(2);
     } else {
-      drop(chance() < 0.4 ? 3 : 2, e.level + 1);
-      if (big) drop(3, e.level + 1);
+      drop(chance() < 0.4 ? 3 : 2, level + 1);
+      if (big) drop(3, level + 1);
     }
     if (s.loot && (big || e.rank === 'rare' || chance() < 0.7)) {
       const named = (id) =>
@@ -324,7 +331,7 @@ export const trade = {
   },
   // Empty every body within reach in one go.
   takeAll() {
-    for (const e of this.entities) if (this.lootable(e) && dist(e, this.p) <= 6) this.take(e);
+    for (const e of this.around) if (this.lootable(e) && dist(e, this.p) <= 6) this.take(e);
   },
   // Take one thing, or everything, from a fallen enemy.
   take(e, index) {
@@ -352,12 +359,14 @@ export const trade = {
   },
   fish() {
     const p = this.p;
-    if (!p.fishing) return this.error('Learn fishing from Reed beside a village pond.');
-    const lake = this.nearest('lake', 10);
-    if (!lake) return this.error('Stand by the blue pond east of town.');
+    if (!p.fishing)
+      return this.error(this.afield ? 'The fishing trainer of a village has to teach you first.' : 'Learn fishing from Reed beside a village pond.');
+    const lake = this.nearest('lake', 10) || this.bank;
+    if (!lake) return this.error(this.afield ? 'Stand at the water’s edge.' : 'Stand by the blue pond east of town.');
     if (this.fighting) return this.error('You cannot fish in a fight.');
-    const { needs, teaches } = waters[lake.zone],
-      zone = zones[lake.zone];
+    const zone = zones[lake.zone],
+      // The rivers of the open land ask for as much as its beasts.
+      { needs, teaches } = waters[zone.number === undefined ? zone.id : Math.min(5, Math.floor((zone.level - 1) / 3.4))];
     if (p.fishing < needs) return this.error('The fish of ' + zone.name + ' ask for a fishing skill of ' + needs + '.');
     if (!this.fishing) {
       this.clear();

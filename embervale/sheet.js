@@ -43,7 +43,8 @@ export function stats(p) {
   s.parry = p.job === 0 || p.job === 3 ? 5 : 0;
   s.block = p.job === 0 ? 12 : p.job === 3 ? 6 : 0;
   // Damage per second behind every plain blow, and the size of an ability with a strength of one.
-  const rate = p.job < 2 ? arm.rate + (own * 1.25) / pace : arm.rate;
+  const brawn = (own * (p.job ? 1.05 : 1.25)) / pace,
+    rate = p.job < 2 ? arm.rate + brawn : arm.rate;
   s.power = p.job < 2 ? (rate * (arm.speed + pace * 2)) / 3 : (arm.spell || 0) + own * 1.4;
   s.power = Math.round(s.power + (p.race === 2 ? 3 : 0));
   s.swing = arm.speed;
@@ -56,7 +57,7 @@ export function stats(p) {
   s.crit = Math.min(60, s.crit);
   s.haste = Math.min(60, s.haste);
   // One plain blow, from its weakest to its strongest.
-  const muscle = p.job < 2 ? ((own * 1.25) / pace) * arm.speed : 0;
+  const muscle = p.job < 2 ? brawn * arm.speed : 0;
   s.damage = arm.damage.map((n) => Math.round(((n + muscle) * s.power) / before));
   return s;
 }

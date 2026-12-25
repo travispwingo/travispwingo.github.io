@@ -1,20 +1,9 @@
 import * as T from './lib/three.module.min.js';
 import { bones, joints } from './attire.js';
-import {
-  acts,
-  at,
-  blows,
-  dying,
-  leaping,
-  lower,
-  manners,
-  play,
-  size,
-  stances,
-  tasks,
-  wielded,
-} from './moves.js';
+import { acts, at, blows, dying, leaping, lower, manners, play, size, stances, tasks,
+  wielded } from './moves.js';
 import { burden } from './baggage.js';
+import { grasp, toil, works } from './toil.js';
 import { backing, flow, hangOn, put, spot, tailored } from './mantle.js';
 import { contacts, drop, hands, lowest, rest as settle } from './fallen.js';
 import { drape } from './drapery.js';
@@ -45,6 +34,7 @@ export { paces } from './footwork.js';
 //   act       which blow or spell from moves.js the current strike is. 'blow' takes the next weapon stroke in
 //             turn, and empty picks whatever suits the actor's class
 //   task      what it is busy with: 'sit', 'kneel', 'fish' or 'daze'
+//   work      what its hands do meanwhile, a key of `works` in moves.js
 //   tug       true while a fish pulls on the line
 //   talk      true while speaking
 //   saddle    the mount's back: how far it has risen, and how far it tips forward
@@ -56,7 +46,7 @@ export const windUp = 0.3; // a blow that is seen coming may start this much bef
 export const flinchTime = 0.5; // the recoil from a hit
 export const fallTime = 1.25; // from standing to flat on the ground
 // How quickly one mood gives way to another, per second.
-const haste = { go: 9, ready: 7, raise: 9, aim: 14, air: 16, gait: 5, speed: 9, sit: 6, kneel: 8, fish: 6, daze: 8, talk: 5, swim: 5, stroke: 4 }; // prettier-ignore
+const haste = { go: 9, ready: 7, raise: 9, aim: 14, air: 16, gait: 5, speed: 9, sit: 6, kneel: 8, fish: 6, daze: 8, work: 5, talk: 5, swim: 5, stroke: 4 }; // prettier-ignore
 
 const { clamp, lerp, smoothstep } = T.MathUtils;
 const tau = Math.PI * 2;
@@ -146,7 +136,7 @@ const hem = [[0, 0.06, 0.3], [2, -0.48, 0.92], [4, -0.3, 0.42]]; // prettier-ign
 
 // Decide the whole pose for this moment. The result lives in `state.pose`.
 function compose(model, t, moving, riding, since, casting) {
-  const { race, job, rig, state, speed, leap, task, talk } = model.userData,
+  const { race, job, rig, state, speed, leap, task, talk, work } = model.userData,
     { alert = false, flinch = 9, fall = 0, gaze = 0 } = model.userData;
   const { sprawl = race === 3 && !job, swim: afloat = false, wade = 0 } = model.userData;
   const manner = manners[race],
@@ -252,6 +242,12 @@ function compose(model, t, moving, riding, since, casting) {
     busy(pose, name, life, w, model.userData.tug, measure(model).shield);
     if (name !== 'fish') grounded = Math.max(grounded, w);
   }
+  // The hands work on while somebody sits, and rest while he walks.
+  if (work && works[work]) {
+    const w = ease('work', !walking);
+    mix(pose, grasp(model, work), w, lower);
+    toil((name, k, much) => nudge(pose, name, k, much * w), work, life);
+  }
   // Each race carries itself in its own way.
   const bearing = 1 - grounded;
   nudge(pose, 'chest', 0, manner.lean * bearing);
@@ -346,13 +342,13 @@ function compose(model, t, moving, riding, since, casting) {
 // Weapon and shield move between the hands and the back. Returns 0 for in hand to 1 for stowed.
 const reaching = 0.6; // seconds to put a weapon away or take it up at leisure
 function holster(model, { t, dt, since, casting, riding, fall, snap }) {
-  const { job, state, alert, act, task, drawn } = model.userData,
+  const { job, state, alert, act, task, drawn, work } = model.userData,
     using = begin(model, t, since, snap) && wielded.has(state.blow),
     // Spells need both palms. Only somebody who fights hand to hand keeps hold of a staff or a mace.
     blow = using || (act === 'blow' && casting);
   if (snap) state.brawl = -9;
   if (job > 1 && blow) state.brawl = t;
-  let hold = using || task === 'fish';
+  let hold = using || task === 'fish' || !!work;
   if (fall > 0) hold = snap || state.hold;
   else if (riding) hold = false;
   else if (drawn !== undefined) hold = drawn;

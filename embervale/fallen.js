@@ -16,20 +16,26 @@ const ways = Array.from({ length: 80 }, (_, i) => {
   return [Math.sqrt(1 - y * y) * Math.cos(round), y, Math.sqrt(1 - y * y) * Math.sin(round)];
 });
 const parts = 'hips spine chest neck head clavicle arm fore hand leg shin foot'.split(' ');
+// Some ten thousand points of every body are held against all of them, so it is done with plain numbers.
+const [east, upward, south] = [0, 1, 2].map((k) => Float64Array.from(ways, (way) => way[k]));
 export function contacts(position, main, rest) {
-  const found = [];
+  const found = [],
+    from = (i, [x, y, z]) => [position.getX(i) - x, position.getY(i) - y, position.getZ(i) - z];
   for (const bone of parts.flatMap((name) => bones[name]))
-    found[bone] = ways.map(() => ({ far: -9, at: null }));
+    found[bone] = { far: new Float64Array(ways.length).fill(-9), at: new Int32Array(ways.length).fill(-1) };
   main.forEach((bone, i) => {
     if (!found[bone]) return;
-    const p = [position.getX(i), position.getY(i), position.getZ(i)].map((v, k) => v - rest[bone][k]);
-    ways.forEach((way, n) => {
-      const far = p[0] * way[0] + p[1] * way[1] + p[2] * way[2],
-        best = found[bone][n];
-      if (far > best.far) Object.assign(best, { far, at: p });
-    });
+    const { far, at } = found[bone],
+      [x, y, z] = from(i, rest[bone]);
+    for (let n = 0; n < far.length; n++) {
+      const d = x * east[n] + y * upward[n] + z * south[n];
+      if (d > far[n]) {
+        far[n] = d;
+        at[n] = i;
+      }
+    }
   });
-  return found.map((list) => [...new Set(list.map(({ at }) => at).filter(Boolean))]);
+  return found.map(({ at }, bone) => [...new Set(at)].filter((i) => i >= 0).map((i) => from(i, rest[bone])));
 }
 
 // ——— Resting ———

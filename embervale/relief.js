@@ -1,7 +1,8 @@
 // The lie of the land: how high every town stands, the landforms between them, streams, ponds, roads and the
 // ring of hills and sea that closes the map. Everything here is a plain function of a place, so the ground
 // that is drawn, the feet that walk on it, the camera and the map can never disagree.
-import { hollow, shallow, deck, footing, lagoon } from './layout.js';
+import { hollow, shallow, deck, footing, lagoon, beyond } from './layout.js';
+import { dungeonAt } from './dungeons.js';
 const { sin, cos, abs, min, max, hypot, floor, exp, atan2, PI } = Math;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (a, b, v) => {
@@ -284,6 +285,14 @@ export const streams = reaches.map((reach) => {
   Object.assign(reach, { end: { ...q, dx: (q.x - p.x) / l, dz: (q.z - p.z) / l } });
   return line;
 });
+// Ponds are asked for hundreds of thousands of times. As a class of their own they stay quick: a plain object
+// shares its inner shape with every other on the page that begins with the same names, and one of those with
+// something else in it makes all of them slow.
+class Basin {
+  constructor({ x, z, a, b, level, deep, calm = 1, isle = 0, ice = false }) {
+    Object.assign(this, { x, z, a, b, level, deep, calm, isle, ice: !!ice });
+  }
+}
 const basins = [
   ...reaches.filter((r) => r.pond).map(
     (r) => ({
@@ -294,11 +303,10 @@ const basins = [
       level: r.level,
       deep: 2,
       ice: r.ice,
-      reach: r,
     })
   ),
   ...pools,
-];
+].map((p) => new Basin(p));
 // The pond beside each town, for the map.
 export const ponds = basins
   .filter((p) => p.deep > 1.5)
@@ -309,7 +317,7 @@ function shore(p, x, z) {
     dz = z - p.z,
     a = atan2(dz, dx),
     r = 1
-      + (p.calm ?? 1) * (0.09 * sin(2 * a + p.x) + 0.06 * sin(3 * a + p.z) + 0.035 * sin(5 * a + p.x * 2)),
+      + p.calm * (0.09 * sin(2 * a + p.x) + 0.06 * sin(3 * a + p.z) + 0.035 * sin(5 * a + p.x * 2)),
     d = hypot(dx, dz),
     edge = (r * p.a * p.b) / hypot(p.b * cos(a), p.a * sin(a));
   return p.isle ? max(d - edge, p.isle * (0.94 + 0.12 * sin(3 * a)) - d) : d - edge;
@@ -599,7 +607,7 @@ export function landscape(seed, sites) {
     return { from: land(b.x - x, b.z - z), to: land(b.x + x, b.z + z) };
   });
   function height(x, z) {
-    if (x > 700) return 0;
+    if (dungeonAt(x)) return 0;
     const b = spanAt(x, z);
     if (!b) {
       const floor = deck(x, z);
@@ -621,20 +629,26 @@ const shift = (f, [x, z]) =>
 
 /* Questions about a place */
 
+// Whoever knows about a place outside these six regions, or null.
+const afield = (x, z) => (dungeonAt(x) ? null : beyond(x, z));
+
 // Metres of water over the ground, 0 on dry land, on a bridge and on ice.
 export function waterDepth(x, z) {
-  if (x > 700 || spanAt(x, z) || deck(x, z) !== null) return 0;
+  if (afield(x, z)) return afield(x, z).depth(x, z);
+  if (dungeonAt(x) || spanAt(x, z) || deck(x, z) !== null) return 0;
   const w = wet(x, z);
   return w.gap >= 0 || (w.ice && !hole(x, z)) ? 0 : bed(w, x, z);
 }
 // The water at a place, also under a bridge and beneath ice: { gap, level, depth, ice, dx, dz }, or null when
 // it is further than `near` metres away. `gap` counts from the edge, below zero inside.
 export function waterAt(x, z, near = 0) {
-  const w = x > 700 ? none : wet(x, z);
+  if (afield(x, z)) return afield(x, z).water(x, z, near);
+  const w = dungeonAt(x) ? none : wet(x, z);
   return w.gap > near ? null : { ...w, depth: w.gap < 0 ? bed(w, x, z) : 0 };
 }
 export function groundAt(x, z) {
-  if (x > 700) return 'stone';
+  if (dungeonAt(x)) return 'stone';
+  if (afield(x, z)) return afield(x, z).footing(x, z);
   const b = spanAt(x, z);
   if (b) return b.wood ? 'wood' : 'stone';
   const id = landOf(x, z),
@@ -655,6 +669,8 @@ export function groundAt(x, z) {
 export function tooSteep(height, x, z, toX, toZ) {
   const run = hypot(toX - x, toZ - z);
   if (run < 1e-4) return false;
-  const k = 0.7 / run;
-  return height(x + (toX - x) * k, z + (toZ - z) * k) - height(x, z) > 0.86;
+  const from = height(x, z),
+    up = (k) => height(x + (toX - x) * k, z + (toZ - z) * k) - from > 0.86;
+  // Behind a tooth of rock the ground may be low again, so the step itself is asked about as well.
+  return up(0.7 / run) || (run < 0.7 && up(1));
 }
